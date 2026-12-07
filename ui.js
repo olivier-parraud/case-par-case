@@ -803,6 +803,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.8.2', 'Le texte des livres audio s’affiche en phrases entières (plus de « M. » tout seul ni de phrase coupée en deux).'],
   ['2.8', 'Préparer le texte d’un livre audio (Réglages › Livres audio) : retranscription précise faite d’avance sur le Mac, texte prêt et bien calé sur le téléphone. Retranscription en direct mieux calée sur les MP3 et plus solide sur iPhone.'],
   ['2.7.4', 'Plus léger sur iPhone : couvertures sans effets de flou coûteux, petit modèle de retranscription sur téléphone, et garde-fou si la mémoire manque.'],
   ['2.7.3', 'Vraies couvertures pour les livres et les livres audio (pochettes de l’édition audio française quand elles existent).'],
@@ -1050,7 +1051,7 @@ async function boot() {
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // Nouvelle version en ligne : l'appli se recharge d'elle-même (sauf en pleine lecture, elle attend la fin)
   let reloadPending = false;
-  const reloadIfIdle = () => { if (VIEW === 'read') { reloadPending = true; return; } location.reload(); };
+  const reloadIfIdle = () => { if (VIEW === 'read' || (window.PREP && PREP.run)) { reloadPending = true; return; } location.reload(); };
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) reloadIfIdle(); });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {

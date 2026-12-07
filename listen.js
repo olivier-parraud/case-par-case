@@ -82,30 +82,48 @@ function paintChapters() { if (VIEW === 'listen') paintProgress(); }
 function paintTrStatus() {
   const el = $('#trstatus'); if (!el) return;
   let msg = TR.status;
-  if (!msg && !SET.transcribe && TR.src !== 'subs') msg = 'Retranscription désactivée. <button class="link" data-au="tron">L’activer</button>';
+  if (!msg && !SET.transcribe && TR.src === 'asr') msg = 'Retranscription désactivée. <button class="link" data-au="tron">L’activer</button>';
   else if (!msg && TR.src === 'subs') msg = 'Texte : sous-titres du fichier.';
   else if (!msg && TR.busy && !TR.segs.length) msg = 'Retranscription en cours…';
   else if (msg && TR.fail > 3) msg = esc(msg) + ' <button class="link" data-au="retry">Réessayer</button>';
   else if (msg) msg = esc(msg);
   el.innerHTML = msg || ''; el.hidden = !msg;
 }
+// Les morceaux de la reconnaissance coupent souvent une phrase en deux : on les recolle en vraies phrases
+const ABBR = /(?:^|\s)(?:M|MM|Mme|Mmes|Mlle|Mlles|Dr|Pr|Me|Mgr|St|Ste|cf|n°|p|vol|chap)\.$/i;
+let LINES_C = { src: null, n: -1, lines: [] };
+function trLines() {
+  const segs = TR.segs;
+  if (LINES_C.src === segs && LINES_C.n === segs.length) return LINES_C.lines;
+  const out = []; let cur = null;
+  for (const g of segs) {
+    const tx = (g.text || '').trim(); if (!tx) continue;
+    if (!cur) cur = { s: g.s, e: g.e, text: tx };
+    else { cur.text += ' ' + tx; cur.e = g.e; }
+    const end = /[.!?…»"]$/.test(cur.text) && !ABBR.test(cur.text);
+    if (end || cur.text.length > 320) { out.push(cur); cur = null; }
+  }
+  if (cur) out.push(cur);
+  LINES_C = { src: segs, n: segs.length, lines: out };
+  return out;
+}
 function paintTranscript(full) {
   if (VIEW !== 'listen') return;
   const box = $('#trlines'); if (!box) return;
   paintTrStatus();
-  const segs = TR.t && A.tome && TR.t.id === A.tome.id ? TR.segs : [];
+  const segs = TR.t && A.tome && TR.t.id === A.tome.id ? trLines() : [];
   if (!segs.length) {
-    box.innerHTML = SET.transcribe || TR.src === 'subs' ? '<p class="ln wait"><span class="skel" style="display:block;height:1.2em;width:70%;border-radius:8px"></span></p><p class="ln wait"><span class="skel" style="display:block;height:1.2em;width:52%;border-radius:8px"></span></p>' : '';
+    box.innerHTML = SET.transcribe || TR.src !== 'asr' ? '<p class="ln wait"><span class="skel" style="display:block;height:1.2em;width:70%;border-radius:8px"></span></p><p class="ln wait"><span class="skel" style="display:block;height:1.2em;width:52%;border-radius:8px"></span></p>' : '';
     LST.curLine = -1; return;
   }
-  const end = TR.covEnd(AU.currentTime || 0), more = TR.src !== 'subs' && SET.transcribe && end < (AU.duration || Infinity) - 1;
+  const end = TR.covEnd(AU.currentTime || 0), more = TR.src === 'asr' && SET.transcribe && end < (AU.duration || Infinity) - 1;
   box.innerHTML = segs.map((g, i) => '<p class="ln" data-i="' + i + '" data-s="' + g.s.toFixed(2) + '">' + esc(g.text) + '</p>').join('') +
     (more ? '<p class="ln wait"><span class="dots"><i></i><i></i><i></i></span></p>' : '');
   LST.curLine = -1; highlightLine(AU.currentTime || 0, true);
 }
 function highlightLine(time, jump) {
   const box = $('#trlines'); if (!box) return;
-  const segs = TR.segs; if (!segs.length) return;
+  const segs = trLines(); if (!segs.length) return;
   let i = bsearch(segs.map((g) => g.s), time + 0.15);
   if (segs[i].s > time + 0.15) i = -1;
   if (i === LST.curLine && !jump) return;
