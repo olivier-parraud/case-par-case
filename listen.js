@@ -157,6 +157,12 @@ function trLines() {
   for (const g of segs) {
     const tx = (g.text || '').trim(); if (!tx) continue;
     const k = nrmTx(tx); if (k === prevK) continue; prevK = k;
+    // Jonction de deux morceaux de reconnaissance : le dernier mot d'une ligne est parfois redit au début de la suivante
+    const last = cur || out[out.length - 1];
+    if (last && grouped && !/[.,;:!?…»"]$/.test(last.text) && g.s - last.e < 0.5) {
+      const lw = nrmTx(last.text).split(' ').pop(), m = tx.match(/^(\S+)\s+(.*)$/);
+      if (m && lw && nrmTx(m[1]) === lw && m[2] && !cur) { out.push({ s: g.s, e: g.e, text: m[2] }); continue; }
+    }
     if (!cur) cur = { s: g.s, e: g.e, text: tx };
     else { cur.text += ' ' + tx; cur.e = g.e; }
     if (grouped || !(ABBR.test(cur.text) || cur.text.length < 14)) { out.push(cur); cur = null; }
