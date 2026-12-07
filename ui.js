@@ -799,6 +799,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.7.1', 'Les livres audio de ton Drive sont trouvés tout seuls (dossier « Livre Audio ») ; une collection rangée en sous-dossiers (Harry Potter › T1, T2…) donne un livre par tome.'],
   ['2.7', 'Nouvelle section Livres : les romans en PDF s’ouvrent en mode Texte, remis en page pour le téléphone (taille, police et justification dans Aa). Livres audio (mp4, m4a, m4b, mp3) avec chapitres, vitesse, minuterie et retranscription phrase par phrase en direct.'],
   ['2.6', 'Lecteur : toucher la moitié droite pour avancer et la moitié gauche pour reculer (cases et pages), pincer pour zoomer, glisser vers le haut pour voir toutes les pages, bouton capture.'],
   ['2.5', 'La croix pour quitter la lecture passe en haut à droite, un peu plus bas ; le plein écran passe à gauche.'],
@@ -936,7 +937,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (d.settype) { const sid = route().s, nt = d.settype; closeSheet(); setType(sid, nt); toast('Rangée dans les ' + PART_LABEL[nt]); PART = nt; ls.set('cpc:part', nt); renderSeries(sid); renderSide(); return; }
-  if (d.aroot) { AROOT = d.aroot === 'none' ? null : { id: d.aroot, name: d.name }; if (AROOT) ls.set('cpc:aroot', AROOT); else ls.del('cpc:aroot'); closeSheet(); toast(AROOT ? 'Livres audio : « ' + d.name + ' »' : 'Dossier des livres audio retiré'); refreshLibrary(true); if (VIEW === 'settings') renderSettings(); return; }
+  if (d.aroot) { AROOT = d.aroot === 'none' ? null : { id: d.aroot, name: d.name }; if (AROOT) { ls.set('cpc:aroot', AROOT); ls.del('cpc:aroot-off'); } else { ls.del('cpc:aroot'); ls.set('cpc:aroot-off', true); } closeSheet(); toast(AROOT ? 'Livres audio : « ' + d.name + ' »' : 'Dossier des livres audio retiré'); refreshLibrary(true); if (VIEW === 'settings') renderSettings(); return; }
   if (d.root) { ROOT = { id: d.root, name: d.name }; ls.set('cpc:root', ROOT); closeSheet(); LIB = null; ls.del('cpc:lib'); indexLib(); toast('Bibliothèque : « ' + d.name + ' »'); refreshLibrary(true); render(); return; }
   switch (d.act) {
     case 'login': closeSheet(true); login(false); break;

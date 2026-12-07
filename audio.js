@@ -139,9 +139,9 @@ async function wantAudioCover(t) {
   acovTried.add(t.s);
   const s = seriesOf(t.s); if (!s) return;
   try {
-    let u = ''; const f = await gbFind(s.title).catch(() => null);
+    let u = ''; const f = await gbFind(s.q || s.title).catch(() => null);
     if (f && f.cover) u = f.cover;
-    if (!u) { const w = (await wikiSearch(s.title).catch(() => [])).find((x) => x.cover); if (w) u = w.cover; }
+    if (!u) { const w = (await wikiSearch(s.q || s.title).catch(() => [])).find((x) => x.cover); if (w) u = w.cover; }
     if (u) { ACOV[t.s] = u; ls.set('cpc:acov', ACOV); for (const el of $$('.cov[data-c]')) { const tt = TOMES.get(el.dataset.c); if (tt && tt.s === t.s) { const img = $('img', el); img.referrerPolicy = 'no-referrer'; img.onload = () => img.classList.add('in'); img.src = u; } } }
   } catch (e) {}
 }

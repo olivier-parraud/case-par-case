@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.7';
+const VERSION = '2.7.1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -236,7 +236,7 @@ const seriesOf = (id) => ((LIB && LIB.series) || []).find((s) => s.id === id) ||
 async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); })); }
 
 let refreshing = false, statusMsg = '';
-async function scanRoot(rootId, rootName) {
+async function scanRoot(rootId, rootName, audioRoot) {
   const root = await listChildren(rootId);
   const series = [], loose = [];
   const mk = (f, k, sname) => ({ id: f.id, ...tomeLabel(f.name, sname), kind: k, size: +f.size || 0, thumb: k === 'audio' ? '' : f.thumbnailLink || '', ...(k === 'audio' ? { name: f.name, mime: f.mimeType } : {}) });
@@ -249,23 +249,43 @@ async function scanRoot(rootId, rootName) {
       series.push({ id: f.id + ':b', title, tomes: [t], audio: true });
     } else loose.push(mk(f, k, ''));
   }
-  await pool(root.filter((f) => f.mimeType === FOLDER), 4, async (f) => {
-    const kids = await listChildren(f.id), tomes = [], sname = seriesName(f.name), subs = subsOf(kids);
+  // Nom d'un livre rangé dans un sous-dossier : « Harry Potter › T1 - L'Ecole des Sorciers » → « Harry Potter 1 – L'Ecole des Sorciers »
+  const nested = (prefix, name) => {
+    const n = seriesName(name); if (!prefix || n.toLowerCase().startsWith(prefix.toLowerCase())) return { title: n, q: n };
+    const m = n.match(/^(?:t|tome|vol(?:ume)?\.?|livre|book|n°|#)?\s*0*(\d+)\s*(?:[-–:.]\s*(.*))?$/i);
+    if (m) return { title: prefix + ' ' + m[1] + (m[2] ? ' – ' + m[2].trim() : ''), q: prefix + ' ' + (m[2] || m[1]).trim() };
+    return { title: prefix + ' – ' + n, q: prefix + ' ' + n };
+  };
+  const scanFolder = async (f, prefix, depth) => {
+    const kids = await listChildren(f.id), tomes = [], nm = nested(prefix, f.name), sname = nm.title, subs = subsOf(kids);
     for (const k of kids) {
       const kd = kindOf(k.name, k.mimeType);
-      if (kd) tomes.push({ ...mk(k, kd, sname), key: k.name, subId: kd === 'audio' ? subs.get(k.name.replace(/\.[^.]+$/, '').toLowerCase()) || null : undefined });
-      else if (k.mimeType === FOLDER) tomes.push({ id: k.id, ...tomeLabel(k.name, sname), kind: 'dir', size: 0, thumb: '', key: k.name });
+      if (kd) tomes.push({ ...mk(k, kd, seriesName(f.name)), key: k.name, subId: kd === 'audio' ? subs.get(k.name.replace(/\.[^.]+$/, '').toLowerCase()) || null : undefined });
+      else if (k.mimeType === FOLDER) tomes.push({ id: k.id, ...tomeLabel(k.name, sname), kind: 'dir', size: 0, thumb: '', key: k.name, raw: k });
+    }
+    // Dossier des livres audio : un dossier sans fichier audio qui contient des sous-dossiers = une collection (un livre par sous-dossier)
+    if (audioRoot && depth < 3 && !tomes.some((t) => t.kind === 'audio')) {
+      const dirs = tomes.filter((t) => t.kind === 'dir').map((t) => t.raw);
+      if (dirs.length) { const before = series.length; await pool(dirs, 4, (d) => scanFolder(d, sname, depth + 1)); if (series.length > before) return; }
     }
     if (!tomes.length && kids.some((k) => IMG_RE.test(k.name))) tomes.push({ id: f.id, title: sname, sub: '', kind: 'dir', size: 0, thumb: '', key: f.name });
     if (tomes.length) {
-      tomes.sort((a, b) => natural(a.key, b.key)); for (const t of tomes) { delete t.key; if (t.subId === undefined) delete t.subId; }
+      tomes.sort((a, b) => natural(a.key, b.key)); for (const t of tomes) { delete t.key; delete t.raw; if (t.subId === undefined) delete t.subId; }
       const audio = tomes.filter((t) => t.kind === 'audio').length > tomes.length / 2;
       if (audio && tomes.length === 1) { tomes[0].title = 'Livre complet'; tomes[0].sub = ''; }
-      series.push({ id: f.id, title: sname, tomes, audio });
+      series.push({ id: f.id, title: sname, tomes, audio, ...(prefix ? { q: nm.q, group: prefix } : {}) });
     }
-  });
+  };
+  await pool(root.filter((f) => f.mimeType === FOLDER), 4, (f) => scanFolder(f, '', 0));
   if (loose.length) { loose.sort((a, b) => natural(a.title, b.title)); series.push({ id: rootId, title: 'Divers', tomes: loose }); }
   return series;
+}
+// Retrouve tout seul un dossier « Livre(s) audio » dans le Drive, si aucun n'a été choisi
+async function findAudioRoot() {
+  const q = encodeURIComponent("mimeType='" + FOLDER + "' and trashed=false and (name contains 'livre audio' or name contains 'livres audio' or name contains 'audiobook' or name contains 'audio books')");
+  const j = await (await api('files?q=' + q + '&fields=files(id,name)&pageSize=10&' + ALL)).json();
+  const f = (j.files || []).find((x) => /^\s*(livres?\s*audio|audio\s*-?\s*books?)\s*$/i.test(x.name)) || (j.files || [])[0];
+  if (f && f.id !== ROOT.id) { AROOT = { id: f.id, name: f.name }; ls.set('cpc:aroot', AROOT); }
 }
 async function refreshLibrary(manual) {
   if (refreshing) return;
@@ -273,8 +293,9 @@ async function refreshLibrary(manual) {
   refreshing = true; statusMsg = ''; render();
   try {
     const series = await scanRoot(ROOT.id, ROOT.name);
+    if (!AROOT && !ls.get('cpc:aroot-off', false)) await findAudioRoot().catch(() => {});
     if (AROOT && AROOT.id && AROOT.id !== ROOT.id) {
-      try { for (const s of await scanRoot(AROOT.id, AROOT.name)) if (!series.some((x) => x.id === s.id)) { s.aroot = true; series.push(s); } }
+      try { for (const s of await scanRoot(AROOT.id, AROOT.name, true)) if (!series.some((x) => x.id === s.id)) { s.aroot = true; series.push(s); } }
       catch (e) { if (e instanceof NeedAuth) throw e; }
     }
     series.sort((a, b) => natural(a.title, b.title));
