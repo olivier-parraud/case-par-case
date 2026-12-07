@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.7.2';
+const VERSION = '2.7.3';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -399,18 +399,30 @@ function covHTML(t, label, badge, extra) {
   return '<div class="cov' + (extra && extra.cls ? ' ' + extra.cls : '') + '" style="--c1:' + c1 + ';--c2:' + c2 + '" data-c="' + (t ? t.id : '') + '"><span class="lab">' + esc(label) + '</span><img alt="" draggable="false">' +
     (badge ? '<b class="badge">' + esc(badge) + '</b>' : '') + (extra && extra.prog != null ? '<span class="prog"><i style="width:' + extra.prog + '%"></i></span>' : '') + '</div>';
 }
+// Pose une image de couverture ; une pochette carrée (livre audio) est centrée sur un fond flou de ses couleurs
+function setCovImg(img, src) {
+  if (!img) return;
+  const el = img.parentElement;
+  img.referrerPolicy = 'no-referrer';
+  img.onload = () => {
+    const sq = img.naturalWidth / Math.max(1, img.naturalHeight) > 0.85;
+    if (el) { el.classList.toggle('sq', sq); if (sq) el.style.setProperty('--bg', 'url("' + src.replace(/"/g, '%22') + '")'); }
+    img.classList.add('in');
+  };
+  img.onerror = () => { img.classList.remove('in'); };
+  img.src = src;
+}
 function hydrateCovers(root) {
   for (const el of $$('.cov[data-c]', root)) {
     const id = el.dataset.c; if (!id) continue;
     const img = $('img', el), t = TOMES.get(id);
     coverURL(id).then((u) => {
+      // Livres et livres audio : la vraie couverture trouvée en ligne passe avant la première page du PDF
+      const lv = t && (t.kind === 'audio' || (window.seriesType && seriesType(t.s) === 'livre')), on = t && window.ACOV_ && ACOV_()[t.s];
       if (!u) wantCover(t);
-      const src = u || (t && t.kind === 'audio' && window.ACOV_ && ACOV_()[t.s]) || (t && t.thumb && navigator.onLine ? t.thumb : '');
-      if (!src) return;
-      img.referrerPolicy = 'no-referrer';
-      img.onload = () => { img.classList.add('in'); };
-      img.onerror = () => { img.classList.remove('in'); };
-      img.src = src;
+      if (lv && !on && window.wantBookCover) wantBookCover(t);
+      const src = (lv && on) || u || (t && t.thumb && navigator.onLine ? t.thumb : '');
+      if (src) setCovImg(img, src);
     });
   }
 }
@@ -465,7 +477,7 @@ async function ensureCover(t, src) {
       await idbPut('covers', t.id, b);
       const old = COVURL.get(t.id); if (old) URL.revokeObjectURL(old);
       COVURL.set(t.id, URL.createObjectURL(b));
-      for (const el of $$('.cov[data-c="' + t.id + '"]')) { const img = $('img', el); img.onload = () => { img.classList.add('in'); }; img.src = COVURL.get(t.id); }
+      if (!(window.ACOV_ && ACOV_()[t.s])) for (const el of $$('.cov[data-c="' + t.id + '"]')) setCovImg($('img', el), COVURL.get(t.id));
       if (window.onCover) onCover(t.id);
     }
   } catch (e) {} finally { covering.delete(t.id); }

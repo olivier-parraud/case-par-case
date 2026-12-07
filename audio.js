@@ -129,22 +129,46 @@ function mediaSession() {
   const h = { play, pause, seekbackward: () => seekBy(-SET.skipBack), seekforward: () => seekBy(SET.skipFwd), previoustrack: prevChapter, nexttrack: nextChapter, seekto: (d) => seekTo(d.seekTime) };
   for (const [k, f] of Object.entries(h)) try { navigator.mediaSession.setActionHandler(k, f); } catch (e) {}
 }
-const ACOV = ls.get('cpc:acov', {}); // seriesId -> image de couverture trouvée en ligne
+const ACOV = ls.get('cpc:acov2', {}); // seriesId -> image de couverture trouvée en ligne (livres audio et livres)
 window.ACOV_ = () => ACOV;
-function coverFor(t) { const u = COVURL.get(t.id) || ACOV[t.s] || ''; return u && u.startsWith('blob:') ? '' : u; }
-// Couverture d'un livre audio : cherchée par son titre (Google Books, sinon Wikipédia)
+function coverFor(t) { const u = ACOV[t.s] || COVURL.get(t.id) || ''; return u && u.startsWith('blob:') ? '' : u; }
 const acovTried = new Set();
-async function wantAudioCover(t) {
+const nrm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const STOPW = new Set(['le', 'la', 'les', 'l', 'de', 'des', 'du', 'd', 'et', 'a', 'au', 'aux', 'un', 'une', 'en', 'the', 'of', 'and']);
+const JUNK_BOOK = /analyse|fiche de lecture|resume|guide de lecture|quiz|coffret|integrale|summary|study/;
+// Apple Books : couvertures d'éditeur en grand (livres audio : la pochette de l'édition audio française)
+async function itunesCover(q, media) {
+  const r = await fetch('https://itunes.apple.com/search?term=' + encodeURIComponent(q) + '&country=fr&media=' + media + '&limit=20');
+  if (!r.ok) return '';
+  const words = nrm(q).split(' ').filter((k) => k && !STOPW.has(k)); if (!words.length) return '';
+  const x = ((await r.json()).results || []).find((it) => { const tt = nrm(it.trackName || it.collectionName); return words.every((k) => tt.split(' ').includes(k)) && !JUNK_BOOK.test(tt); });
+  return x && x.artworkUrl100 ? x.artworkUrl100.replace(/\/\d+x\d+bb\./, media === 'audiobook' ? '/600x600bb.' : '/600x900bb.') : '';
+}
+// Wikipédia : l'image de la page dont le titre correspond (jeu, film, roman…)
+async function wikiCover(q) {
+  const k = nrm(q); if (!k) return '';
+  for (const lang of ['en', 'fr']) {
+    const d = await wiki(lang, { generator: 'search', gsrsearch: q, gsrlimit: '6', gsrnamespace: '0', prop: 'pageimages', piprop: 'thumbnail', pithumbsize: '600', pilicense: 'any' }).catch(() => null);
+    const pg = ((d && d.query && d.query.pages) || []).sort((x, y) => (x.index || 0) - (y.index || 0)).find((p) => p.thumbnail && nrm(p.title.replace(/\s*\([^)]*\)\s*$/, '')) === k);
+    if (pg) return pg.thumbnail.source;
+  }
+  return '';
+}
+async function wantBookCover(t) {
   if (!t || ACOV[t.s] || acovTried.has(t.s) || !navigator.onLine) return;
   acovTried.add(t.s);
   const s = seriesOf(t.s); if (!s) return;
-  try {
-    let u = ''; const f = await gbFind(s.q || s.title).catch(() => null);
-    if (f && f.cover) u = f.cover;
-    if (!u) { const w = (await wikiSearch(s.q || s.title).catch(() => [])).find((x) => x.cover); if (w) u = w.cover; }
-    if (u) { ACOV[t.s] = u; ls.set('cpc:acov', ACOV); for (const el of $$('.cov[data-c]')) { const tt = TOMES.get(el.dataset.c); if (tt && tt.s === t.s) { const img = $('img', el); img.referrerPolicy = 'no-referrer'; img.onload = () => img.classList.add('in'); img.src = u; } } }
-  } catch (e) {}
+  const full = s.q || s.title, short = full.split(/\s+[—–-]\s+|\s*\(/)[0].trim();
+  const tries = s.audio
+    ? [() => itunesCover(full, 'audiobook'), () => itunesCover(full, 'ebook'), () => gbFind(full).then((f) => (f && f.cover) || ''), () => wikiCover(short)]
+    : [() => itunesCover(full, 'ebook'), () => wikiCover(short), () => gbFind(full).then((f) => (f && f.cover) || '')];
+  let u = '';
+  for (const f of tries) { try { u = await f(); } catch (e) { u = ''; } if (u) break; }
+  if (!u) return;
+  ACOV[t.s] = u; ls.set('cpc:acov2', ACOV);
+  for (const el of $$('.cov[data-c]')) { const tt = TOMES.get(el.dataset.c); if (tt && tt.s === t.s) setCovImg($('img', el), u); }
 }
+const wantAudioCover = wantBookCover;
 
 /* ---------- Chapitres internes et lecture des octets (MP4/M4B, MP3) ---------- */
 async function readRange(t, a, b) {

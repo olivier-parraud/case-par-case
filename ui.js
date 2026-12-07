@@ -379,7 +379,7 @@ async function matchAll() {
   if (matchRun || !navigator.onLine) return;
   // PDF de texte (roman, recueil) : repérés dès qu'ils arrivent, pour aller dans « Livres »
   for (const s of allSeries()) { const t = s.tomes[0]; if (t && t.kind === 'pdf' && !(s.id in TEXTISH) && !TYPES[s.id]) { coverTried.delete(t.id); wantCover(t); } }
-  const todo = allSeries().filter((s) => !MATCH[s.id] || MATCH[s.id].title !== s.title);
+  const todo = allSeries().filter((s) => !s.audio && !s.book && (!MATCH[s.id] || MATCH[s.id].title !== s.title));
   if (!todo.length) return;
   matchRun = true;
   let changed = false;
@@ -802,6 +802,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.7.3', 'Vraies couvertures pour les livres et les livres audio (pochettes de l’édition audio française quand elles existent).'],
   ['2.7.2', 'Les livres de ton Drive sont trouvés tout seuls : le dossier « Livre Audio » et, juste à côté, le dossier « Livre » des PDF (réglable dans Réglages › Livres) ; une collection rangée en sous-dossiers (Harry Potter › T1, T2…) donne un livre par tome.'],
   ['2.7', 'Nouvelle section Livres : les romans en PDF s’ouvrent en mode Texte, remis en page pour le téléphone (taille, police et justification dans Aa). Livres audio (mp4, m4a, m4b, mp3) avec chapitres, vitesse, minuterie et retranscription phrase par phrase en direct.'],
   ['2.6', 'Lecteur : toucher la moitié droite pour avancer et la moitié gauche pour reculer (cases et pages), pincer pour zoomer, glisser vers le haut pour voir toutes les pages, bouton capture.'],
