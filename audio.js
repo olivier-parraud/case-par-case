@@ -591,7 +591,11 @@ async function prepareBook(s) {
         if (words) {
           const lines = unloopLines(groupWords(m.chunks, win.start)); end = win.start + len;
           // Le dernier groupe peut être coupé par la fin du morceau : il sera repris au morceau suivant
-          if (win.start + len < dur - 1 && lines.length >= 2) { end = lines[lines.length - 1].s - 0.05; lines.pop(); }
+          // (les 2,5 dernières secondes d'un morceau sont les moins sûres : tout groupe qui y déborde est refait au morceau suivant)
+          if (win.start + len < dur - 1) {
+            let k = lines.length; while (k > 1 && lines[k - 1].e > win.start + len - 2.5) k--;
+            if (k < lines.length) { end = lines[k].s - 0.05; lines.length = k; }
+          }
           news = lines;
         } else ({ news, end } = winSegs(m, win, len, dur));
         segs = segs.filter((g) => g.s < a - 0.2 || g.s >= end).concat(news);
