@@ -106,6 +106,7 @@ function sleepTick() {
   if (VIEW === 'listen') paintSleep();
 }
 function savePos() { if (A.tome && AU.duration) setPos(A.tome.id, Math.floor(AU.currentTime), Math.floor(AU.duration)); }
+AU.addEventListener('seeked', () => { if (VIEW === 'listen' && window.LST) { LST.scrolledAt = 0; highlightLine(AU.currentTime || 0, true); } TR.kick(); });
 AU.addEventListener('timeupdate', () => { if (VIEW === 'listen') paintProgress(); paintMiniProgress(); TR.tick(AU.currentTime); });
 AU.addEventListener('play', () => { paintPlayer(); paintMini(); clearInterval(A.saveT); A.saveT = setInterval(savePos, 5000); TR.kick(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
 AU.addEventListener('pause', () => { savePos(); clearInterval(A.saveT); paintPlayer(); paintMini(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; });
@@ -376,8 +377,24 @@ function parseSubs(txt) {
   return segs;
 }
 // Morceau retranscrit → phrases datées. La dernière phrase coupée en bout de morceau sera reprise au morceau suivant.
+// Whisper « boucle » parfois sur un bout de phrase (« Il l'utilisait. » ×30) : on ne garde que la première fois
+const nrmTx = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+function unloop(chunks) {
+  const out = [], seen = new Map();
+  for (const c of chunks) {
+    c.text = c.text.replace(/(^|\s)(\S.{2,80}?[.!?,;…]?)(?:\s+\2){2,}(?=\s|$)/g, '$1$2'); // répétition dans un même morceau
+    const k = nrmTx(c.text); if (!k) continue;
+    const prev = out[out.length - 1];
+    if (prev && nrmTx(prev.text) === k) { prev.e = c.e; continue; } // doublon juste à la suite
+    const n = (seen.get(k) || 0) + 1; seen.set(k, n);
+    if (n > 1 && k.length < 60) continue; // même petite phrase revenue dans le même morceau
+    out.push(c);
+  }
+  return out;
+}
+function loopy(chunks) { const m = new Map(); let rep = 0; for (const c of chunks) { const k = nrmTx(c.text); if (!k) continue; const n = (m.get(k) || 0) + 1; m.set(k, n); if (n > 1) rep++; } return rep >= 2; }
 function winSegs(m, win, len, dur) {
-  const chunks = m.chunks.filter((c) => c.text && !JUNK_RE.test(c.text));
+  const chunks = unloop(m.chunks.filter((c) => c.text && !JUNK_RE.test(c.text)));
   let end = win.start + len;
   if (chunks.length >= 2 && chunks[chunks.length - 1].e >= len - 1.5 && win.start + len < dur - 1) { const last = chunks.pop(); end = win.start + Math.max(last.s, 5); }
   return { news: chunks.flatMap((c) => splitSentences(c, win.start)), end };
@@ -393,13 +410,13 @@ const TR = {
   // Téléphone et tablette : petit modèle (la mémoire de Safari sur iPhone est comptée)
   modelName() { return SET.asrModel !== 'auto' ? SET.asrModel : (navigator.gpu ? 'base' : 'tiny'); },
   async open(t) {
-    this.t = t; this.segs = []; this.cov = []; this.src = 'asr'; this.status = ''; this.fail = 0;
+    this.t = t; this.segs = []; this.cov = []; this.src = 'asr'; this.ver = 0; this.status = ''; this.fail = 0;
     if (t.subId) {
       try { this.segs = parseSubs(await (await api('files/' + t.subId + '?alt=media&supportsAllDrives=true')).text()); this.src = 'subs'; this.cov = [[0, 1e9]]; } catch (e) {}
     }
-    if (this.src !== 'subs') { try { const c = await idbGet('trans', t.id); if (c && this.t === t) { this.segs = c.segs || []; this.cov = c.cov || []; if (c.done) this.src = 'prep'; } } catch (e) {} }
-    if (this.src === 'asr' && this.t === t) { // texte préparé à l'avance sur un autre appareil (le Mac) ?
-      try { const p = await prepGet(t); if (p && p.segs && this.t === t) { this.segs = p.segs; this.cov = [[0, 1e9]]; this.src = 'prep'; idbPut('trans', t.id, { segs: p.segs, cov: this.cov, done: true }).catch(() => {}); } } catch (e) {}
+    if (this.src !== 'subs') { try { const c = await idbGet('trans', t.id); if (c && this.t === t) { this.segs = c.segs || []; this.cov = c.cov || []; if (c.done) { this.src = 'prep'; this.ver = c.ver || 1; } } } catch (e) {} }
+    if ((this.src === 'asr' || (this.src === 'prep' && this.ver < 2)) && this.t === t) { // texte préparé à l'avance sur le Mac (ou une version plus précise) ?
+      try { const p = await prepGet(t); if (p && p.segs && this.t === t && (this.src === 'asr' || p.ver > this.ver)) { this.segs = p.segs; this.cov = [[0, 1e9]]; this.src = 'prep'; this.ver = p.ver; idbPut('trans', t.id, { segs: p.segs, cov: this.cov, done: true, ver: p.ver }).catch(() => {}); paintTranscript(true); } } catch (e) {}
     }
     if (this.t === t) { paintTranscript(true); this.kick(); }
   },
@@ -416,7 +433,7 @@ const TR = {
   tick(time) { if (VIEW === 'listen') highlightLine(time); if (!this.busy && time > this.covEnd(time) - 45) this.kick(); },
   worker_() {
     if (this.worker) return this.worker;
-    try { this.worker = new Worker('asr-worker.js?v=21', { type: 'module' }); } catch (e) { this.status = 'Ton navigateur ne peut pas lancer la reconnaissance vocale.'; return null; }
+    try { this.worker = new Worker('asr-worker.js?v=24', { type: 'module' }); } catch (e) { this.status = 'Ton navigateur ne peut pas lancer la reconnaissance vocale.'; return null; }
     this.worker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { this.status = 'Préparation de la reconnaissance vocale (une seule fois, ' + m.mb + ' Mo) : ' + m.pct + ' %'; paintTrStatus(); }
@@ -478,18 +495,18 @@ async function prepIndex(force) {
   if (PREPIX && !force) return PREPIX;
   const ix = new Map(); let tok = '';
   do {
-    const j = await (await api('files?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name)&q=' + encodeURIComponent("name contains 'tr-'") + (tok ? '&pageToken=' + tok : ''))).json();
+    const j = await (await api('files?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name)&q=' + encodeURIComponent("name contains 'tr'") + (tok ? '&pageToken=' + tok : ''))).json();
     for (const f of j.files || []) ix.set(f.name, f.id); tok = j.nextPageToken || '';
   } while (tok);
   PREPIX = ix; return ix;
 }
 async function prepGet(t) {
   if (!navigator.onLine || !tokenOk()) return null;
-  const id = (await prepIndex()).get('tr-' + t.id + '.json'); if (!id) return null;
-  return await (await api('files/' + id + '?alt=media')).json();
+  const ix = await prepIndex(), id2 = ix.get('tr2-' + t.id + '.json'), id = id2 || ix.get('tr-' + t.id + '.json'); if (!id) return null;
+  const j = await (await api('files/' + id + '?alt=media')).json(); j.ver = id2 ? 2 : 1; return j;
 }
 async function prepPut(t, obj) {
-  const ix = await prepIndex(), name = 'tr-' + t.id + '.json', body = JSON.stringify(obj), id = ix.get(name);
+  const ix = await prepIndex(), name = 'tr2-' + t.id + '.json', body = JSON.stringify(obj), id = ix.get(name);
   if (id) { await api('files/' + id + '?uploadType=media', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body }, UPLOAD); return; }
   const mp = '--cpcb\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({ name, parents: ['appDataFolder'] }) + '\r\n--cpcb\r\nContent-Type: application/json\r\n\r\n' + body + '\r\n--cpcb--';
   const j = await (await api('files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=cpcb' }, body: mp }, UPLOAD)).json();
@@ -510,16 +527,18 @@ async function durOf(t) {
 const PREP = { run: false, stop: false, sid: '', title: '', i: 0, n: 0, pct: 0, msg: '' };
 async function prepStatus(s) {
   const ix = await prepIndex().catch(() => new Map()); let done = 0;
-  for (const t of s.tomes) if (t.kind === 'audio' && ix.has('tr-' + t.id + '.json')) done++;
+  for (const t of s.tomes) if (t.kind === 'audio' && ix.has('tr2-' + t.id + '.json')) done++;
   return { done, n: s.tomes.filter((t) => t.kind === 'audio').length };
 }
 async function prepareBook(s) {
   if (PREP.run) return;
-  const model = SET.asrModel === 'auto' ? (navigator.gpu ? 'small' : 'base') : SET.asrModel;
+  // Sur ordinateur avec carte graphique : le grand modèle (Whisper large v3 turbo), bien plus juste en français
+  const mob = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+  const model = navigator.gpu && !mob ? 'turbo' : navigator.gpu ? 'small' : 'base';
   Object.assign(PREP, { run: true, stop: false, sid: s.id, title: s.title, i: 0, n: 0, pct: 0, msg: 'Préparation…' }); prepPaint();
   try {
     await prepIndex(true);
-    const todo = s.tomes.filter((t) => t.kind === 'audio' && !PREPIX.has('tr-' + t.id + '.json'));
+    const todo = s.tomes.filter((t) => t.kind === 'audio' && !PREPIX.has('tr2-' + t.id + '.json'));
     PREP.n = todo.length;
     for (const t of todo) {
       if (PREP.stop) break;
@@ -536,9 +555,9 @@ async function prepareBook(s) {
       }
       if (PREP.stop) break;
       segs.sort((p, q) => p.s - q.s);
-      await idbPut('trans', t.id, { segs, cov: [[0, 1e9]], done: true }).catch(() => {});
+      await idbPut('trans', t.id, { segs, cov: [[0, 1e9]], done: true, ver: 2 }).catch(() => {});
       await prepPut(t, { v: 1, model, dur, segs });
-      if (TR.t && TR.t.id === t.id) { TR.segs = segs; TR.cov = [[0, 1e9]]; TR.src = 'prep'; paintTranscript(false); }
+      if (TR.t && TR.t.id === t.id) { TR.segs = segs; TR.cov = [[0, 1e9]]; TR.src = 'prep'; TR.ver = 2; paintTranscript(false); }
     }
     PREP.msg = PREP.stop ? 'Arrêté' : 'Terminé'; if (!PREP.stop) toast('Texte prêt : « ' + s.title + ' »');
   } catch (e) { PREP.msg = 'Erreur : ' + (e && e.message ? e.message : e); toast('La préparation du texte s’est arrêtée.'); }

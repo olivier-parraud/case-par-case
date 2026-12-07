@@ -10,6 +10,7 @@ const I = {
   fwd30: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M21 3.5V8h-4.5"/><text x="12" y="15.6" text-anchor="middle" font-size="8.2" font-weight="700" fill="currentColor" stroke="none" font-family="-apple-system,system-ui,sans-serif">30</text></svg>',
   prevch: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2.4v14H6zM20 5.6v12.8a.8.8 0 0 1-1.2.7L9.6 12.7a.8.8 0 0 1 0-1.4l9.2-6.4a.8.8 0 0 1 1.2.7z"/></svg>',
   nextch: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.6 5H18v14h-2.4zM4 5.6v12.8a.8.8 0 0 0 1.2.7l9.2-6.4a.8.8 0 0 0 0-1.4L5.2 4.9A.8.8 0 0 0 4 5.6z"/></svg>',
+  expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
   quote: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 11h16M4 16h10"/></svg>',
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
@@ -803,6 +804,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.8.4', 'Texte des livres audio plus juste : préparation avec le grand modèle Whisper (large v3 turbo) sur le Mac, répétitions parasites supprimées, texte remis à jour quand tu avances ou recules. pour lire le texte en grand pendant l’écoute (bouton à côté de « Texte »). L’écran reste allumé, les commandes se cachent toutes seules.'],
   ['2.8.2', 'Le texte des livres audio s’affiche en phrases entières (plus de « M. » tout seul ni de phrase coupée en deux).'],
   ['2.8', 'Préparer le texte d’un livre audio (Réglages › Livres audio) : retranscription précise faite d’avance sur le Mac, texte prêt et bien calé sur le téléphone. Retranscription en direct mieux calée sur les MP3 et plus solide sur iPhone.'],
   ['2.7.4', 'Plus léger sur iPhone : couvertures sans effets de flou coûteux, petit modèle de retranscription sur téléphone, et garde-fou si la mémoire manque.'],
@@ -1015,7 +1017,7 @@ function renderPrepBox() {
 async function openPrepSheet() {
   const list = allSeries().filter((s) => s.audio);
   if (!list.length) { toast('Aucun livre audio dans la bibliothèque.'); return; }
-  openSheet('<div class="phead"><b>Préparer le texte</b><button data-act="closesheet">Annuler</button></div><p class="pnote">Le livre entier est retranscrit avec la reconnaissance précise, puis rangé dans ton Drive. Sur le téléphone, le texte s’affiche alors tout de suite, bien calé sur la voix. Compte environ 10 minutes par heure d’écoute sur le Mac ; garde l’appli ouverte pendant ce temps.</p><div class="cell" id="preplist">' +
+  openSheet('<div class="phead"><b>Préparer le texte</b><button data-act="closesheet">Annuler</button></div><p class="pnote">Le livre entier est retranscrit avec la reconnaissance précise, puis rangé dans ton Drive. Sur le téléphone, le texte s’affiche alors tout de suite, bien calé sur la voix. Sur le Mac, le grand modèle de reconnaissance est téléchargé une fois (1,3 Go), puis compte environ 5 minutes par heure d’écoute ; garde l’appli ouverte pendant ce temps.</p><div class="cell" id="preplist">' +
     list.map((s) => '<button class="it" data-prepsid="' + esc(s.id) + '"><span class="lb"><span>' + esc(s.title) + '</span><small data-pst="' + esc(s.id) + '">…</small></span></button>').join('') + '</div>');
   for (const s of list) prepStatus(s).then((r) => { const el = document.querySelector('[data-pst="' + CSS.escape(s.id) + '"]'); if (el) el.textContent = r.done >= r.n ? 'Texte prêt ✓' : r.done ? r.done + ' chapitres prêts sur ' + r.n : r.n + ' chapitres'; });
 }

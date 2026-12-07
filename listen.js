@@ -30,10 +30,22 @@ function renderListen(r) {
           '<button class="lchip press" data-au="sleep" id="lsleep" aria-label="Minuterie">' + I.moon + '<span></span></button>' +
           '<button class="lchip press" data-au="chapters" aria-label="Chapitres">' + I.list + '</button>' +
           '<button class="lchip press phone-only" data-au="trtoggle" id="ltr" aria-label="Retranscription" aria-pressed="' + trOn + '">' + I.quote + '<span>Texte</span></button>' +
+          '<button class="lchip press" data-au="full" aria-label="Lire le texte en plein écran">' + I.expand + '</button>' +
         '</div>' +
         '<div class="lerr" id="lerr" hidden></div>' +
       '</div>' +
       '<div class="ltrans" id="ltrans"><div class="trstatus" id="trstatus"></div><div class="trlines" id="trlines"></div></div>' +
+      // Plein écran de lecture : le texte en grand, les commandes par-dessus (elles se cachent pendant l'écoute)
+      '<div class="lfbar" id="lfbar">' +
+        '<div class="lft"><span class="lfch" id="lfch"></span><button class="lfx press" data-au="fullexit" aria-label="Quitter le plein écran">' + I.close + '</button></div>' +
+        '<div class="lfb"><div class="lfprog"><i id="lfprog"></i></div><div class="lfctl">' +
+          '<button class="lfa press" data-au="lfsmall" aria-label="Texte plus petit">A<small>−</small></button>' +
+          '<button class="lbtn press" data-au="back" aria-label="Reculer">' + I.back15 + '</button>' +
+          '<button class="lplay press" data-au="toggle" id="lfplay" aria-label="Lecture">' + I.play + '</button>' +
+          '<button class="lbtn press" data-au="fwd" aria-label="Avancer">' + I.fwd30 + '</button>' +
+          '<button class="lfa press big" data-au="lfbig" aria-label="Texte plus grand">A<small>+</small></button>' +
+        '</div></div>' +
+      '</div>' +
     '</div>';
   hydrateCovers(v); applyTint($('#lpage'), t.id);
   const bar = $('#lbar');
@@ -42,13 +54,55 @@ function renderListen(r) {
   const lines = $('#trlines');
   lines.addEventListener('scroll', () => { if (!LST.auto) LST.scrolledAt = Date.now(); }, { passive: true });
   LST.curLine = -1;
+  $('#lpage').style.setProperty('--lf', lfSize() + 'px');
+  if (LST.full) { LST.full = false; enterFull(); }
   paintPlayer(); paintTranscript(true);
 }
+/* ---------- Plein écran de lecture ---------- */
+const lfSize = () => ls.get('cpc:lfSize', wide() ? 40 : 30);
+let wakeLock = null, lfHideT = 0;
+async function keepAwake(on) {
+  try {
+    if (on && 'wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) { wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && LST.full) keepAwake(true); });
+function enterFull() {
+  const p = $('#lpage'); if (!p || LST.full) return;
+  LST.full = true; p.classList.add('full'); document.body.classList.add('lfull');
+  if (!$('#lpage').classList.contains('tr-on')) { p.classList.add('tr-on'); }
+  const de = document.documentElement, standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (!standalone && de.requestFullscreen && !document.fullscreenElement) de.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  keepAwake(true); LST.scrolledAt = 0; lfUi(true); paintProgress(); paintTranscript(true); TR.kick();
+}
+function exitFull(keepFs) {
+  const p = $('#lpage'); LST.full = false; document.body.classList.remove('lfull'); clearTimeout(lfHideT);
+  if (p) { p.classList.remove('full', 'ui'); p.classList.toggle('tr-on', wide() || ls.get('cpc:trOn', true)); }
+  if (!keepFs && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  keepAwake(false); LST.scrolledAt = 0; if (p) paintTranscript(true);
+}
+// Commandes visibles un moment, puis cachées pendant l'écoute
+function lfUi(show) {
+  const p = $('#lpage'); if (!p || !LST.full) return;
+  clearTimeout(lfHideT); p.classList.toggle('ui', show);
+  if (show && !AU.paused) lfHideT = setTimeout(() => lfUi(false), 3500);
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && LST.full && !matchMedia('(display-mode: standalone)').matches) exitFull(true); });
+document.addEventListener('keydown', (e) => {
+  if (!LST.full || VIEW !== 'listen') return;
+  if (e.key === 'Escape') { exitFull(); e.preventDefault(); }
+  else if (e.key === ' ') { toggle(); lfUi(true); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft') { seekBy(-SET.skipBack); lfUi(true); }
+  else if (e.key === 'ArrowRight') { seekBy(SET.skipFwd); lfUi(true); }
+});
 function paintPlayer() {
   if (VIEW === 'listen' && $('#lplay')) {
     const playing = !AU.paused && !AU.ended;
     $('#lplay').innerHTML = A.loading ? '<span class="spin" style="width:26px;height:26px;border-width:3px"></span>' : playing ? I.pause : I.play;
     $('#lplay').setAttribute('aria-label', playing ? 'Pause' : 'Lecture');
+    const fp = $('#lfplay'); if (fp) { fp.innerHTML = A.loading ? '<span class="spin" style="width:22px;height:22px;border-width:3px"></span>' : playing ? I.pause : I.play; fp.setAttribute('aria-label', playing ? 'Pause' : 'Lecture'); }
+    if (LST.full) { if (!playing) lfUi(true); else if ($('#lpage').classList.contains('ui') && !lfHideT) lfUi(true); }
     $('#lspeed').textContent = speedLabel();
     $('#lchap').textContent = A.tome ? chapterLabel() : '';
     const e = $('#lerr'); e.hidden = !A.err; if (A.err) e.innerHTML = esc(A.err) + (!tokenOk() && navigator.onLine ? ' <button class="link" data-act="login" style="color:var(--link);font-weight:600">Se reconnecter</button>' : '');
@@ -68,6 +122,8 @@ function paintProgress() {
   bar.value = d ? Math.round(1000 * c / d) : 0; bar.style.setProperty('--p', (d ? 100 * c / d : 0) + '%');
   $('#lcur').textContent = fmtTime(c); $('#lleft').textContent = '-' + fmtTime((d - c) / (A.rate || 1));
   const ch = $('#lchap'); if (ch && A.chapters.length) { const l = chapterLabel(); if (ch.textContent !== l) ch.textContent = l; }
+  const fp = $('#lfprog'); if (fp) fp.style.width = (d ? 100 * c / d : 0) + '%';
+  const fc = $('#lfch'); if (fc && A.tome) { const l = (A.series ? A.series.title + ' · ' : '') + chapterLabel(); if (fc.textContent !== l) fc.textContent = l; }
 }
 function paintSleep() {
   const b = $('#lsleep'); if (!b) return;
@@ -96,8 +152,10 @@ function trLines() {
   const segs = TR.segs;
   if (LINES_C.src === segs && LINES_C.n === segs.length) return LINES_C.lines;
   const out = []; let cur = null;
+  let prevK = '';
   for (const g of segs) {
     const tx = (g.text || '').trim(); if (!tx) continue;
+    const k = nrmTx(tx); if (k === prevK) continue; prevK = k;
     if (!cur) cur = { s: g.s, e: g.e, text: tx };
     else { cur.text += ' ' + tx; cur.e = g.e; }
     const end = /[.!?…»"]$/.test(cur.text) && !ABBR.test(cur.text);
@@ -136,13 +194,14 @@ function highlightLine(time, jump) {
   // Défilement automatique, sauf si on vient de faire défiler à la main
   if (el && Date.now() - LST.scrolledAt > 4000) {
     LST.auto = true;
-    box.scrollTo({ top: Math.max(0, el.offsetTop - box.clientHeight * 0.32), behavior: jump || reduced ? 'auto' : 'smooth' });
+    box.scrollTo({ top: Math.max(0, el.offsetTop - box.clientHeight * (LST.full ? 0.36 : 0.32)), behavior: jump || reduced ? 'auto' : 'smooth' });
     setTimeout(() => { LST.auto = false; }, 700);
   }
 }
 
 /* ---------- Mini-lecteur ---------- */
 function paintMini() {
+  if (LST.full && VIEW !== 'listen') exitFull();
   const m = $('#miniplayer'); if (!m) return;
   const show = !!A.tome && VIEW !== 'listen' && VIEW !== 'read';
   m.classList.toggle('on', show); document.body.classList.toggle('has-mini', show);
@@ -167,13 +226,16 @@ document.addEventListener('click', (e) => {
   if (!b) { const mp = e.target.closest('#miniplayer'); if (mp && A.tome) go({ v: 'listen', t: A.tome.id }); return; }
   e.stopPropagation();
   switch (b.dataset.au) {
-    case 'toggle': toggle(); break;
-    case 'back': seekBy(-SET.skipBack); break;
-    case 'fwd': seekBy(SET.skipFwd); break;
+    case 'toggle': toggle(); if (LST.full) lfUi(true); break;
+    case 'back': seekBy(-SET.skipBack); if (LST.full) lfUi(true); break;
+    case 'fwd': seekBy(SET.skipFwd); if (LST.full) lfUi(true); break;
     case 'prevch': prevChapter(); break;
     case 'nextch': nextChapter(); break;
     case 'speed': cycleSpeed(); break;
     case 'trtoggle': { const on = !$('#lpage').classList.contains('tr-on'); $('#lpage').classList.toggle('tr-on', on); b.setAttribute('aria-pressed', on); ls.set('cpc:trOn', on); if (on) { LST.scrolledAt = 0; paintTranscript(true); TR.kick(); } break; }
+    case 'full': enterFull(); break;
+    case 'fullexit': exitFull(); break;
+    case 'lfsmall': case 'lfbig': { const n = Math.max(18, Math.min(56, lfSize() + (b.dataset.au === 'lfbig' ? 3 : -3))); ls.set('cpc:lfSize', n); $('#lpage').style.setProperty('--lf', n + 'px'); LST.scrolledAt = 0; highlightLine(AU.currentTime || 0, true); lfUi(true); break; }
     case 'tron': setSet('transcribe', true); paintTranscript(true); TR.kick(); break;
     case 'retry': TR.fail = 0; TR.status = ''; paintTrStatus(); TR.kick(); break;
     case 'sleep':
@@ -198,5 +260,13 @@ document.addEventListener('click', (e) => {
   if (b.dataset.sleep != null) { const v = b.dataset.sleep; setSleep(v === 'chapter' ? 'chapter' : +v); closeSheet(); if (+v || v === 'chapter') toast(v === 'chapter' ? 'Arrêt à la fin du chapitre' : 'Arrêt dans ' + v + ' min'); return; }
   if (b.dataset.seek != null) { seekTo(+b.dataset.seek); closeSheet(); if (AU.paused) play(); return; }
   if (b.dataset.chfile) { bless(); closeSheet(); const t = TOMES.get(b.dataset.chfile); if (t) loadChapter(t, null, true); return; }
-  if (b.dataset.s != null) { LST.scrolledAt = 0; seekTo(+b.dataset.s); if (AU.paused) play(); }
+  if (b.dataset.s != null) {
+    if (LST.full) { lfUi(!$('#lpage').classList.contains('ui')); return; }
+    LST.scrolledAt = 0; seekTo(+b.dataset.s); if (AU.paused) play();
+  }
+});
+// Plein écran : un toucher n'importe où sur le texte montre ou cache les commandes
+document.addEventListener('click', (e) => {
+  if (!LST.full || e.target.closest('.lft, .lfb, #trlines .ln[data-s]')) return;
+  if (e.target.closest('#ltrans')) lfUi(!$('#lpage').classList.contains('ui'));
 });
