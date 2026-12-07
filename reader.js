@@ -109,12 +109,15 @@ function paintMini(redraw) {
 }
 
 function updateReaderUI() {
-  const n = S.src ? S.src.numPages : 1, k = S.cur ? S.cur.list.length : 1;
-  $('#pos').textContent = 'Page ' + (S.page + 1) + ' / ' + n;
-  $('#count').textContent = S.mode === 'page' || k < 2 ? plural(k, 'case') : 'Case ' + (S.panel + 1) + ' / ' + k;
-  const sl = $('#slider'); sl.max = n; sl.value = S.page + 1; sl.dir = S.rtl ? 'rtl' : 'ltr';
-  sl.style.setProperty('--p', (n > 1 ? (S.page / (n - 1)) * 100 : 100) + '%');
-  sl.style.transform = S.rtl ? 'scaleX(-1)' : '';
+  const text = S.mode === 'text' && TV.bk;
+  const n = text ? TV.count : S.src ? S.src.numPages : 1, k = S.cur ? S.cur.list.length : 1, cur = text ? TV.page : S.page;
+  $('#pos').textContent = 'Page ' + (cur + 1) + ' / ' + n;
+  $('#count').textContent = text ? Math.round(100 * (cur + 1) / n) + ' %' : S.mode === 'page' || k < 2 ? plural(k, 'case') : 'Case ' + (S.panel + 1) + ' / ' + k;
+  const rtl = S.rtl && !text;
+  const sl = $('#slider'); sl.max = n; sl.value = cur + 1; sl.dir = rtl ? 'rtl' : 'ltr';
+  sl.style.setProperty('--p', (n > 1 ? (cur / (n - 1)) * 100 : 100) + '%');
+  sl.style.transform = rtl ? 'scaleX(-1)' : '';
+  readerEl.classList.toggle('can-text', !!(S.src && S.src.pdf));
   for (const seg of [$('#rMode'), $('#rModeTop')]) for (const b of $$('button', seg)) b.setAttribute('aria-pressed', b.dataset.mode === S.mode);
   for (const b of $$('#rDir button')) b.setAttribute('aria-pressed', (b.dataset.dir === 'rtl') === S.rtl);
   paintSegs(readerEl);
@@ -125,6 +128,7 @@ function sibling(dir) {
   return i < 0 ? null : s.tomes[i + dir] || null;
 }
 function next() {
+  if (S.mode === 'text' && TV.bk) { if (textNext()) return; const nt = sibling(1); if (nt) { history.replaceState({ v: 'read', t: nt.id }, ''); openTome(nt.id, 'start'); toast(fullTitle(nt)); } else toast('Fin du livre.'); return; }
   if (!S.cur) return;
   resetZoom(true);
   if (S.mode === 'panel' && S.panel < S.cur.list.length - 1) { S.panel++; show(true); return; }
@@ -134,6 +138,7 @@ function next() {
   else toast('C’était le dernier tome de la série.');
 }
 function prev() {
+  if (S.mode === 'text' && TV.bk) { textPrev(); return; }
   if (!S.cur) return;
   resetZoom(true);
   if (S.mode === 'panel' && S.panel > 0) { S.panel--; show(true); return; }
@@ -141,7 +146,27 @@ function prev() {
   const pt = sibling(-1);
   if (pt) { history.replaceState({ v: 'read', t: pt.id }, ''); openTome(pt.id, 'end'); }
 }
-function setMode(m) { if (S.mode === m) return; S.mode = m; setSet('mode', m); show(true); }
+// Le mode choisi est retenu par série pour les livres, pour tout le reste sinon
+const SMODE = ls.get('cpc:smode', {});
+function defaultMode(t) {
+  if (t && SMODE[t.s]) return SMODE[t.s];
+  if (t && t.kind === 'pdf' && seriesType(t.s) === 'livre') return 'text';
+  return SET.mode === 'page' ? 'page' : 'panel';
+}
+async function setMode(m) {
+  if (S.mode === m || !S.src) return;
+  const was = S.mode;
+  if (S.tome && seriesType(S.tome.s) === 'livre') { SMODE[S.tome.s] = m; ls.set('cpc:smode', SMODE); } else if (m !== 'text') setSet('mode', m);
+  S.mode = m;
+  if (m === 'text') {
+    if (!S.src.pdf) { S.mode = was; toast('Le mode Texte marche avec les PDF.'); return; }
+    resetZoom(false);
+    if (!(await openText(S.tome, S.src, S.page))) { S.mode = was === 'text' ? 'page' : was; if (!S.cur) goPage(S.page, 'first'); else show(false); }
+    return;
+  }
+  if (was === 'text') { closeText(); await goPage(S.page, 'first'); return; }
+  show(true);
+}
 function setRtl(v) {
   if (S.rtl === v) return;
   S.rtl = v; setRtlPref(S.tome && S.tome.s, v);
@@ -186,6 +211,7 @@ function gestureHint() {
 
 function closeReader() {
   S.token++;
+  closeText();
   thumbTok++; THUMBS.clear(); if (!thumbs.hidden) { thumbs.hidden = true; thumbs.classList.remove('open'); tgrid.innerHTML = ''; }
   Z.k = 1; Z.x = 0; Z.y = 0; applyZ(false);
   hideSharp(); setRLoad(null);
@@ -243,11 +269,14 @@ async function openTome(id, at) {
   if (tok !== S.token) { src.destroy(); return; }
   S.src = src; S.cache.clear();
   S.rtl = seriesRtl(t.s);
-  S.mode = SET.mode === 'page' ? 'page' : 'panel';
+  S.mode = defaultMode(t);
   const pos = POS[id]; let page = 0;
   if (at === 'end') page = src.numPages - 1;
   else if (at === 'resume' && pos && pos.p > 0 && pos.p < src.numPages - 1) page = pos.p;
-  await goPage(page, at === 'end' && S.mode === 'panel' ? 'last' : 'first');
+  if (S.mode === 'text' && !src.pdf) S.mode = 'page';
+  if (S.mode === 'text') { S.page = page; if (!(await openText(t, src, page))) { if (tok !== S.token) return; S.mode = 'page'; await goPage(page, 'first'); } }
+  else await goPage(page, at === 'end' && S.mode === 'panel' ? 'last' : 'first');
+  if (tok !== S.token) return;
   if (SET.autoFs) enterFs(); else hideChromeSoon();
   gestureHint();
   setTimeout(() => { if (S.src === src) ensureCover(t, src); }, 1200);
@@ -257,12 +286,15 @@ async function openTome(id, at) {
 for (const seg of [$('#rMode'), $('#rModeTop')]) seg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { setMode(b.dataset.mode); hideChromeSoon(3200); } });
 $('#rDir').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { setRtl(b.dataset.dir === 'rtl'); hideChromeSoon(3200); } });
 $('#slider').oninput = (e) => {
-  const n = S.src ? S.src.numPages : 1;
+  const n = S.mode === 'text' && TV.bk ? TV.count : S.src ? S.src.numPages : 1;
   $('#pos').textContent = 'Page ' + e.target.value + ' / ' + n;
   e.target.style.setProperty('--p', (n > 1 ? ((e.target.value - 1) / (n - 1)) * 100 : 100) + '%');
   clearTimeout(chromeT);
 };
-$('#slider').onchange = (e) => { goPage(+e.target.value - 1, 'first'); hideChromeSoon(3200); };
+$('#slider').onchange = (e) => {
+  if (S.mode === 'text' && TV.bk) { TV.page = +e.target.value - 1; tvShow(false); } else goPage(+e.target.value - 1, 'first');
+  hideChromeSoon(3200);
+};
 $('#fsBtn').onclick = () => { if (S.immersive) exitFs(); else enterFs(); };
 $('#rbot').addEventListener('pointerdown', () => clearTimeout(chromeT));
 $('#rtop').addEventListener('pointerdown', () => clearTimeout(chromeT));
@@ -310,7 +342,10 @@ stage.addEventListener('pointermove', (e) => {
   if (!ptrs.has(e.pointerId) || !gest) return;
   const rc = stage.getBoundingClientRect();
   ptrs.set(e.pointerId, { x: e.clientX - rc.left, y: e.clientY - rc.top });
-  if (gest.type === 'pinch' && ptrs.size >= 2) {
+  if (gest.type === 'pinch' && ptrs.size >= 2 && S.mode === 'text') {
+    const [a, b] = [...ptrs.values()]; gest.scale = dist(a, b) / gest.d0;
+    TV.el.style.transform = 'scale(' + Math.max(0.7, Math.min(1.6, gest.scale)) + ')';
+  } else if (gest.type === 'pinch' && ptrs.size >= 2) {
     const [a, b] = [...ptrs.values()], m = mid(a, b);
     const k = Math.min(6, Math.max(0.85, gest.k0 * dist(a, b) / gest.d0));
     const cx = (gest.m0.x - gest.x0) / gest.k0, cy = (gest.m0.y - gest.y0) / gest.k0;
@@ -326,6 +361,11 @@ function endPointer(e) {
   if (!ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId);
   if (!gest) return;
+  if (gest.type === 'pinch' && S.mode === 'text') {
+    if (ptrs.size === 0) { TV.el.style.transform = ''; if (gest.scale && Math.abs(gest.scale - 1) > 0.08) setTextSize(SET.textSize * Math.max(0.7, Math.min(1.6, gest.scale))); gest = null; }
+    else gest = { type: 'done' };
+    return;
+  }
   if (gest.type === 'pinch') {
     if (ptrs.size === 0) { if (Z.k < 1.06) resetZoom(true); else { clampZ(); applyZ(true); } gest = null; }
     else gest = { type: 'done' };
@@ -411,7 +451,10 @@ function closeThumbs() {
   thumbTok++; thumbs.classList.remove('open');
   setTimeout(() => { if (!thumbs.classList.contains('open')) { thumbs.hidden = true; tgrid.innerHTML = ''; } }, 420);
 }
-tgrid.addEventListener('click', (e) => { const b = e.target.closest('[data-pg]'); if (!b) return; closeThumbs(); resetZoom(false); goPage(+b.dataset.pg, 'first', +b.dataset.pg > S.page ? 1 : -1); });
+tgrid.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pg]'); if (!b) return; closeThumbs(); resetZoom(false);
+  if (S.mode === 'text' && TV.bk) textGoPdfPage(+b.dataset.pg); else goPage(+b.dataset.pg, 'first', +b.dataset.pg > S.page ? 1 : -1);
+});
 $('.tscrim', thumbs).addEventListener('click', closeThumbs);
 $('#tclose').addEventListener('click', closeThumbs);
 $('#thumbBtn').addEventListener('click', openThumbs);
@@ -428,6 +471,7 @@ $('#thumbBtn').addEventListener('click', openThumbs);
 
 /* ---------- Capture de la case (ou de ce qui est à l'écran) ---------- */
 async function capture() {
+  if (S.mode === 'text') { toast('En mode Texte, la capture n’est pas disponible.'); return; }
   const pg = S.cur; if (!pg || !S.src || !S.tome) return;
   const full = { x: 0, y: 0, w: pg.cv.width, h: pg.cv.height };
   let r = S.mode === 'page' || pg.list.length < 2 ? full : pg.list[S.panel];
@@ -487,3 +531,25 @@ document.addEventListener('keydown', (e) => {
 // Un bouton ou le curseur des pages ne garde pas le clavier : les flèches tournent toujours les cases
 readerEl.addEventListener('click', (e) => { const b = e.target.closest('button, input'); if (b) setTimeout(() => b.blur(), 0); });
 $('#slider').addEventListener('change', (e) => e.target.blur());
+
+/* ---------- Réglages du texte (Aa) ---------- */
+function openTextSettings() {
+  const seg = (k, opts) => '<div class="seg" role="radiogroup"><span class="thumb"></span>' + opts.map(([v, l]) => '<button role="radio" data-ts="' + k + '" data-v="' + v + '" aria-checked="' + (String(SET[k]) === String(v)) + '">' + l + '</button>').join('') + '</div>';
+  openSheet('<div class="phead"><b>Texte</b><button data-act="closesheet">OK</button></div>' +
+    '<div class="settings" style="display:flex;flex-direction:column;gap:18px">' +
+    '<div class="tsize"><button data-ts="size" data-v="-2" aria-label="Plus petit">A</button><span class="pv" id="tsv">' + SET.textSize + ' pt</span><button class="big" data-ts="size" data-v="2" aria-label="Plus grand">A</button></div>' +
+    '<div class="tpreview' + (SET.textFont === 'sans' ? ' sans' : '') + '" id="tprev">Les Nomaï ont laissé leurs mots gravés partout : il suffit de lire.</div>' +
+    seg('textFont', [['serif', 'Livre'], ['sans', 'Moderne']]) + seg('textJustify', [['false', 'Aligné à gauche'], ['true', 'Justifié']]) +
+    '<p class="small" style="margin:0 4px">Astuce : tu peux aussi pincer le texte pour changer sa taille.</p></div>');
+}
+$('#textBtn').addEventListener('click', openTextSettings);
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ts]'); if (!b) return;
+  const k = b.dataset.ts, v = b.dataset.v;
+  if (k === 'size') { setTextSize(SET.textSize + +v); $('#tsv').textContent = SET.textSize + ' pt'; return; }
+  setSet(k, k === 'textJustify' ? v === 'true' : v);
+  for (const x of $$('[data-ts="' + k + '"]')) x.setAttribute('aria-checked', x.dataset.v === String(SET[k]));
+  paintSeg(b.closest('.seg'));
+  const pv = $('#tprev'); if (pv) pv.classList.toggle('sans', SET.textFont === 'sans');
+  textRelayout();
+});

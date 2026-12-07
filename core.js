@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.6';
+const VERSION = '2.7';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -30,7 +30,9 @@ const plural = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
 const STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const MOBILE = matchMedia('(pointer: coarse)').matches;
-const TOME_RE = /\.(pdf|cbz|zip|cbr|rar|cb7|7z)$/i;
+const TOME_RE = /\.(pdf|cbz|zip|cbr|rar|cb7|7z|mp4|m4a|m4b|mp3|aac|ogg|oga|opus|wav|flac)$/i;
+const AUD_RE = /\.(mp4|m4a|m4b|mp3|aac|ogg|oga|opus|wav|flac)$/i;
+const SUB_RE = /\.(srt|vtt|lrc)$/i;
 const IMG_RE = /\.(jpe?g|png|webp|gif|avif|bmp)$/i;
 const ICON = {
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 7v9M8 12.5l4 4 4-4"/></svg>',
@@ -45,21 +47,23 @@ function toast(msg, ms = 2800) {
 }
 
 /* Réglages de l'appli, gardés sur l'appareil */
-const SET_DEFAULT = { sync: true, mode: 'panel', dirManga: 'rtl', dirComics: 'ltr', anim: true, autoFs: false, hint: true, quality: 'std', cut: 'normal', keep: 2, wifi: false, theme: 'dark', paper: 'black' };
+const SET_DEFAULT = { sync: true, mode: 'panel', dirManga: 'rtl', dirComics: 'ltr', anim: true, autoFs: false, hint: true, quality: 'std', cut: 'normal', keep: 2, wifi: false, theme: 'dark', paper: 'black',
+  textSize: 20, textFont: 'serif', textJustify: false, speed: 1, transcribe: true, asrModel: 'auto', skipBack: 15, skipFwd: 30 };
 const SET = { ...SET_DEFAULT, ...ls.get('cpc:set', {}) };
 function setSet(k, v) { SET[k] = v; ls.set('cpc:set', SET); }
 let ROOT = ls.get('cpc:root', null) || DEFAULT_ROOT;
+let AROOT = ls.get('cpc:aroot', null); // dossier des livres audio (facultatif)
 const ROOT_ID = DEFAULT_ROOT.id;
 
-if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js?v=13';
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js?v=15';
 
 /* ---------- Stockage sur l'appareil (IndexedDB) ---------- */
 let dbP = null;
 function idb() {
   if (!dbP) dbP = new Promise((res, rej) => {
     try {
-      const r = indexedDB.open('casparcase', 1);
-      r.onupgradeneeded = () => { const d = r.result; for (const n of ['files', 'meta', 'covers']) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); };
+      const r = indexedDB.open('casparcase', 2);
+      r.onupgradeneeded = () => { const d = r.result; for (const n of ['files', 'meta', 'covers', 'books', 'trans']) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); };
       r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
     } catch (e) { rej(e); }
   });
@@ -125,11 +129,13 @@ function handleRedirect() {
   if (q.get('error')) { ls.set('cpc:silentFail', Date.now()); return q.get('error'); }
   AUTH.tok = { v: q.get('access_token'), exp: Date.now() + (+q.get('expires_in') || 3600) * 1000 };
   ls.set('cpc:tok', AUTH.tok); ls.set('cpc:everIn', true); ls.del('cpc:silentFail');
+  if (window.shareToken) setTimeout(shareToken, 0);
   return 'ok';
 }
 async function logout() {
   const t = AUTH.tok && AUTH.tok.v;
   AUTH.tok = null; AUTH.email = '';
+  if (window.shareToken) shareToken();
   ls.del('cpc:tok'); ls.del('cpc:email'); ls.set('cpc:everIn', false); ls.del('cpc:syncId');
   if (t) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t), { method: 'POST' }).catch(() => {});
   if (window.onAuthChange) onAuthChange();
@@ -207,7 +213,8 @@ async function rangePdf(t) {
 }
 
 /* ---------- Bibliothèque ---------- */
-const kindOf = (n, mt) => (/\.pdf$/i.test(n) || mt === 'application/pdf') ? 'pdf' : /\.(cbz|zip)$/i.test(n) ? 'zip' : /\.(cbr|rar|cb7|7z)$/i.test(n) ? 'rar' : null;
+const kindOf = (n, mt) => (/\.pdf$/i.test(n) || mt === 'application/pdf') ? 'pdf' : /\.(cbz|zip)$/i.test(n) ? 'zip' : /\.(cbr|rar|cb7|7z)$/i.test(n) ? 'rar'
+  : (AUD_RE.test(n) || /^audio\//.test(mt || '')) ? 'audio' : null;
 const cleanTitle = (n) => n.replace(TOME_RE, '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
 const seriesName = (n) => cleanTitle(n).replace(/\s*[\[(]?\b(pdf|cbz|cbr|fr|vf)\b[\])]?\s*$/i, '').trim() || cleanTitle(n);
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -217,6 +224,8 @@ function tomeLabel(name, series) {
   if (series) n = n.replace(new RegExp('^' + reEsc(series) + '\\s*[-–:]?\\s*', 'i'), '');
   const m = n.match(/^(?:tome|t\.?|vol(?:ume)?\.?|n°|#)\s*0*(\d+)\s*(?:[-–:.]\s*(.*))?$/i);
   if (m) return { title: 'Tome ' + m[1], sub: (m[2] || '').trim() };
+  const c = n.match(/^(?:chapitre|chap\.?|ch\.?|partie|part|piste|track|cd|disque|disc)\s*0*(\d+)\s*(?:[-–:.]\s*(.*))?$/i) || n.match(/^0*(\d{1,3})\s*[-–._]\s*(.+)$/);
+  if (c) return { title: 'Chapitre ' + c[1], sub: (c[2] || '').trim() };
   return { title: n || cleanTitle(name), sub: '' };
 }
 const fullTitle = (t) => t.title + (t.sub ? ' · ' + t.sub : '');
@@ -227,26 +236,47 @@ const seriesOf = (id) => ((LIB && LIB.series) || []).find((s) => s.id === id) ||
 async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); })); }
 
 let refreshing = false, statusMsg = '';
+async function scanRoot(rootId, rootName) {
+  const root = await listChildren(rootId);
+  const series = [], loose = [];
+  const mk = (f, k, sname) => ({ id: f.id, ...tomeLabel(f.name, sname), kind: k, size: +f.size || 0, thumb: k === 'audio' ? '' : f.thumbnailLink || '', ...(k === 'audio' ? { name: f.name, mime: f.mimeType } : {}) });
+  const subsOf = (files) => { const m = new Map(); for (const f of files) if (SUB_RE.test(f.name)) m.set(f.name.replace(/\.[^.]+$/, '').toLowerCase(), f.id); return m; };
+  const rootSubs = subsOf(root);
+  for (const f of root) {
+    const k = kindOf(f.name, f.mimeType); if (!k) continue;
+    if (k === 'audio') { // un fichier audio seul = un livre audio
+      const title = seriesName(f.name), t = { ...mk(f, k, ''), title: 'Livre complet', sub: '', subId: rootSubs.get(f.name.replace(/\.[^.]+$/, '').toLowerCase()) || null };
+      series.push({ id: f.id + ':b', title, tomes: [t], audio: true });
+    } else loose.push(mk(f, k, ''));
+  }
+  await pool(root.filter((f) => f.mimeType === FOLDER), 4, async (f) => {
+    const kids = await listChildren(f.id), tomes = [], sname = seriesName(f.name), subs = subsOf(kids);
+    for (const k of kids) {
+      const kd = kindOf(k.name, k.mimeType);
+      if (kd) tomes.push({ ...mk(k, kd, sname), key: k.name, subId: kd === 'audio' ? subs.get(k.name.replace(/\.[^.]+$/, '').toLowerCase()) || null : undefined });
+      else if (k.mimeType === FOLDER) tomes.push({ id: k.id, ...tomeLabel(k.name, sname), kind: 'dir', size: 0, thumb: '', key: k.name });
+    }
+    if (!tomes.length && kids.some((k) => IMG_RE.test(k.name))) tomes.push({ id: f.id, title: sname, sub: '', kind: 'dir', size: 0, thumb: '', key: f.name });
+    if (tomes.length) {
+      tomes.sort((a, b) => natural(a.key, b.key)); for (const t of tomes) { delete t.key; if (t.subId === undefined) delete t.subId; }
+      const audio = tomes.filter((t) => t.kind === 'audio').length > tomes.length / 2;
+      if (audio && tomes.length === 1) { tomes[0].title = 'Livre complet'; tomes[0].sub = ''; }
+      series.push({ id: f.id, title: sname, tomes, audio });
+    }
+  });
+  if (loose.length) { loose.sort((a, b) => natural(a.title, b.title)); series.push({ id: rootId, title: 'Divers', tomes: loose }); }
+  return series;
+}
 async function refreshLibrary(manual) {
   if (refreshing) return;
   if (!tokenOk()) { if (manual) login(false); return; }
   refreshing = true; statusMsg = ''; render();
   try {
-    const root = await listChildren(ROOT.id);
-    const series = [], loose = [];
-    const mk = (f, k, series) => ({ id: f.id, ...tomeLabel(f.name, series), kind: k, size: +f.size || 0, thumb: f.thumbnailLink || '' });
-    for (const f of root) { const k = kindOf(f.name, f.mimeType); if (k) loose.push(mk(f, k, '')); }
-    await pool(root.filter((f) => f.mimeType === FOLDER), 4, async (f) => {
-      const kids = await listChildren(f.id), tomes = [], sname = seriesName(f.name);
-      for (const k of kids) {
-        const kd = kindOf(k.name, k.mimeType);
-        if (kd) tomes.push({ ...mk(k, kd, sname), key: k.name });
-        else if (k.mimeType === FOLDER) tomes.push({ id: k.id, ...tomeLabel(k.name, sname), kind: 'dir', size: 0, thumb: '', key: k.name });
-      }
-      if (!tomes.length && kids.some((k) => IMG_RE.test(k.name))) tomes.push({ id: f.id, title: sname, sub: '', kind: 'dir', size: 0, thumb: '', key: f.name });
-      if (tomes.length) { tomes.sort((a, b) => natural(a.key, b.key)); for (const t of tomes) delete t.key; series.push({ id: f.id, title: sname, tomes }); }
-    });
-    if (loose.length) { loose.sort((a, b) => natural(a.title, b.title)); series.push({ id: ROOT.id, title: 'Divers', tomes: loose }); }
+    const series = await scanRoot(ROOT.id, ROOT.name);
+    if (AROOT && AROOT.id && AROOT.id !== ROOT.id) {
+      try { for (const s of await scanRoot(AROOT.id, AROOT.name)) if (!series.some((x) => x.id === s.id)) { s.aroot = true; series.push(s); } }
+      catch (e) { if (e instanceof NeedAuth) throw e; }
+    }
     series.sort((a, b) => natural(a.title, b.title));
     for (const s of series) for (const t of s.tomes) t.s = s.id;
     LIB = { series, at: Date.now(), root: ROOT.id }; ls.set('cpc:lib', LIB); indexLib();
@@ -341,7 +371,7 @@ function hydrateCovers(root) {
     const img = $('img', el), t = TOMES.get(id);
     coverURL(id).then((u) => {
       if (!u) wantCover(t);
-      const src = u || (t && t.thumb && navigator.onLine ? t.thumb : '');
+      const src = u || (t && t.kind === 'audio' && window.ACOV_ && ACOV_()[t.s]) || (t && t.thumb && navigator.onLine ? t.thumb : '');
       if (!src) return;
       img.referrerPolicy = 'no-referrer';
       img.onload = () => { img.classList.add('in'); };
@@ -353,7 +383,7 @@ function hydrateCovers(root) {
 const coverQ = [], coverTried = new Set(); let coverBusy = 0;
 function wantCover(t) {
   if (!t || coverTried.has(t.id) || !tokenOk() || !navigator.onLine) return;
-  if (!(t.kind === 'pdf' || t.kind === 'dir')) return;
+  if (!(t.kind === 'pdf' || t.kind === 'dir')) { if (t.kind === 'audio' && window.wantAudioCover) wantAudioCover(t); return; }
   coverTried.add(t.id); coverQ.push(t); pumpCovers();
 }
 function pumpCovers() {
@@ -361,7 +391,7 @@ function pumpCovers() {
     const t = coverQ.shift(); coverBusy++;
     (async () => {
       try {
-        if (await idbGet('covers', t.id)) return;
+        if (await idbGet('covers', t.id) && (t.kind !== 'pdf' || t.s in TEXTISH)) return;
         if (t.kind === 'pdf') {
           const pdf = await rangePdf(t);
           try { await ensureCover(t, pdfSource(pdf)); } finally { try { pdf.destroy(); } catch (e) {} }
@@ -375,11 +405,22 @@ function pumpCovers() {
   }
 }
 const covering = new Set();
+let TEXTISH = ls.get('cpc:textish', {}); // seriesId -> true si c'est un livre de texte
 async function ensureCover(t, src) {
   if (!t || covering.has(t.id)) return;
-  try { if (await idbGet('covers', t.id)) return; } catch (e) { return; }
+  let has = false;
+  try { has = !!(await idbGet('covers', t.id)); } catch (e) { return; }
+  if (has && (!src.textChars || t.s in TEXTISH)) return;
   covering.add(t.id);
   try {
+    if (src.textChars && !(t.s in TEXTISH)) {
+      // Un PDF surtout fait de texte (roman, recueil) va dans « Livres »
+      let chars = 0; const n = Math.min(src.numPages, 4);
+      for (let i = Math.min(1, src.numPages - 1); i < n; i++) chars += await src.textChars(i).catch(() => 0);
+      TEXTISH[t.s] = chars / Math.max(1, n - Math.min(1, src.numPages - 1)) > 700; ls.set('cpc:textish', TEXTISH);
+      if (TEXTISH[t.s] && window.onLibrary) render();
+    }
+    if (has) return;
     let cv = await src.render(0, 360);
     if (cv.width > 360) {
       const c2 = document.createElement('canvas'); c2.width = 360; c2.height = Math.round(cv.height * 360 / cv.width);
@@ -418,6 +459,8 @@ function pdfSource(pdf) {
   return {
     numPages: pdf.numPages,
     async render(i, tw) { return renderPdfPage(await pdf.getPage(i + 1), tw); },
+    async textChars(i) { const tc = await (await pdf.getPage(i + 1)).getTextContent(); return tc.items.reduce((n, it) => n + (it.str ? it.str.length : 0), 0); },
+    pdf,
     cancelRegion() { if (task) { try { task.cancel(); } catch (e) {} task = null; } },
     async renderRegion(i, r, sc0, k) {
       const pg = await pdf.getPage(i + 1);

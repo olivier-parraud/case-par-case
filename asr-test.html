@@ -1,0 +1,34 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Test reconnaissance vocale</title>
+<body style="font:15px -apple-system,system-ui;background:#111;color:#eee;padding:20px">
+<h3>Test retranscription (outil de diagnostic)</h3><pre id="o" style="white-space:pre-wrap"></pre>
+<script>
+const o = document.getElementById('o'), log = (s) => { o.textContent += s + '\n'; };
+(async () => {
+  try {
+    const t0 = performance.now();
+    log('gpu: ' + !!navigator.gpu);
+    const r = await fetch('https://upload.wikimedia.org/wikipedia/commons/b/ba/Fr-Arlon.ogg');
+    const ab = await r.arrayBuffer(); log('audio ' + ab.byteLength + ' octets');
+    const C = new (window.AudioContext || window.webkitAudioContext)();
+    const buf = await C.decodeAudioData(ab);
+    const n = Math.min(buf.length, Math.round(buf.sampleRate * 30));
+    const off = new OfflineAudioContext(1, Math.ceil(30 * 16000), 16000), src = off.createBufferSource();
+    const b2 = off.createBuffer(buf.numberOfChannels, n, buf.sampleRate);
+    for (let c = 0; c < buf.numberOfChannels; c++) b2.copyToChannel(buf.getChannelData(c).subarray(0, n), c);
+    src.buffer = b2; src.connect(off.destination); src.start();
+    const pcm = new Float32Array((await off.startRendering()).getChannelData(0));
+    const w = new Worker('asr-worker.js?v=test', { type: 'module' });
+    const model = new URLSearchParams(location.search).get('m') || 'tiny';
+    w.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'progress') { document.title = 'dl ' + m.pct; return; }
+      if (m.type === 'ready') { log('modèle prêt (' + m.device + ') en ' + Math.round(performance.now() - t0) + ' ms'); return; }
+      if (m.type === 'done') { log('retranscrit en ' + Math.round(performance.now() - t1) + ' ms (30 s d’audio)'); for (const c of m.chunks) log('[' + c.s.toFixed(1) + '–' + c.e.toFixed(1) + '] ' + c.text); document.title = 'done'; }
+      if (m.type === 'error') { log('ERREUR ' + m.msg); document.title = 'error'; }
+    };
+    w.onerror = (e) => { log('worker error ' + (e.message || e)); document.title = 'error'; };
+    const t1 = performance.now();
+    w.postMessage({ type: 'run', id: 1, pcm, model }, [pcm.buffer]);
+  } catch (e) { log('ERREUR ' + e); document.title = 'error'; }
+})();
+</script></body></html>
