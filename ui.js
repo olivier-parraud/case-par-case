@@ -43,7 +43,7 @@ const typeLabel = (t) => (t === 'manga' ? 'Manga' : t === 'livre' ? 'Livre' : 'C
 function seriesType(sid) {
   if (TYPES[sid]) return TYPES[sid].type;
   const s = seriesOf(sid);
-  if (s && s.audio) return 'livre';
+  if (s && (s.audio || s.book)) return 'livre';
   if (TEXTISH[sid]) return 'livre';
   if (MATCH[sid]) return MATCH[sid].type;
   if (PREFS[sid] && PREFS[sid].rtl) return 'manga';
@@ -744,6 +744,9 @@ function renderSettings() {
     segRow('cut', 'Découpe des cases', [['large', 'Large'], ['normal', 'Normale'], ['fine', 'Fine']], CUT_TXT[SET.cut]) +
     sw('anim', 'Glisser d’une case à l’autre', 'Petite animation entre deux cases') + sw('autoFs', 'Ouvrir en plein écran') + sw('hint', 'Montrer l’aide des gestes') +
     '</div><span class="foot">Le sens se règle aussi série par série, avec le bouton « BD → / ← Manga » sur la page de la série et dans le lecteur.</span></div>';
+  const livres = '<div class="group"><h2>Livres</h2><div class="cell">' +
+    '<button class="it" data-act="bfolder"><span class="lb"><span>Dossier des livres</span><small>' + esc(BROOT ? BROOT.name : 'Facultatif : romans et livres en PDF') + '</small></span><span class="v" style="color:var(--link)">' + (BROOT ? 'Changer' : 'Choisir') + '</span></button>' +
+    '</div><span class="foot">Un PDF ou un dossier par livre. Les livres s’ouvrent en mode Texte, remis en page pour l’écran.</span></div>';
   const audio = '<div class="group"><h2>Livres audio</h2><div class="cell">' +
     '<button class="it" data-act="afolder"><span class="lb"><span>Dossier des livres audio</span><small>' + esc(AROOT ? AROOT.name : 'Facultatif : en plus de « ' + ROOT.name + ' »') + '</small></span><span class="v" style="color:var(--link)">' + (AROOT ? 'Changer' : 'Choisir') + '</span></button>' +
     sw('transcribe', 'Retranscription en direct', 'Le texte du livre défile phrase par phrase pendant l’écoute') +
@@ -767,7 +770,7 @@ function renderSettings() {
     (IOS && !STANDALONE ? '<div class="it"><span class="lb"><span>Installer l’appli</span><small>Partager › Sur l’écran d’accueil</small></span></div>' : '') + '</div></div>';
   v.innerHTML = navbar({ back: wide() ? '' : 'Bibliothèque', title: 'Réglages' }) + '<div class="page"><div style="display:flex;flex-direction:column;gap:6px"><h1>Réglages</h1>' +
     '<span class="small wide-only" style="font-size:15px;color:var(--muted)">Ton compte, ta façon de lire et la place prise sur cet appareil.</span></div>' +
-    '<div class="settings"><div class="col">' + compte + stock + audio + '</div><div class="col">' + lecture + qual + look + about + '</div></div></div>';
+    '<div class="settings"><div class="col">' + compte + stock + livres + audio + '</div><div class="col">' + lecture + qual + look + about + '</div></div></div>';
   if (!wide()) { const n = $('.navbar', v); if (n && !n.querySelector('.back')) n.insertAdjacentHTML('afterbegin', '<button class="back press" data-act="back">' + I.back + 'Bibliothèque</button>'); }
   paintSegs(v); paintUsage();
 }
@@ -799,7 +802,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
-  ['2.7.1', 'Les livres audio de ton Drive sont trouvés tout seuls (dossier « Livre Audio ») ; une collection rangée en sous-dossiers (Harry Potter › T1, T2…) donne un livre par tome.'],
+  ['2.7.2', 'Les livres de ton Drive sont trouvés tout seuls : le dossier « Livre Audio » et, juste à côté, le dossier « Livre » des PDF (réglable dans Réglages › Livres) ; une collection rangée en sous-dossiers (Harry Potter › T1, T2…) donne un livre par tome.'],
   ['2.7', 'Nouvelle section Livres : les romans en PDF s’ouvrent en mode Texte, remis en page pour le téléphone (taille, police et justification dans Aa). Livres audio (mp4, m4a, m4b, mp3) avec chapitres, vitesse, minuterie et retranscription phrase par phrase en direct.'],
   ['2.6', 'Lecteur : toucher la moitié droite pour avancer et la moitié gauche pour reculer (cases et pages), pincer pour zoomer, glisser vers le haut pour voir toutes les pages, bouton capture.'],
   ['2.5', 'La croix pour quitter la lecture passe en haut à droite, un peu plus bas ; le plein écran passe à gauche.'],
@@ -818,9 +821,9 @@ function openNews() {
 }
 async function openFolders(kind) {
   if (!tokenOk()) { login(false); return; }
-  const au = kind === 'aroot', curId = au ? (AROOT && AROOT.id) : ROOT.id, attr = au ? 'data-aroot' : 'data-root';
-  openSheet('<div class="phead"><b>' + (au ? 'Dossier des livres audio' : 'Dossier de la bibliothèque') + '</b><button data-act="closesheet">Annuler</button></div><div id="flist" class="cell"><div class="it"><span class="spin"></span><span class="lb"><span>Chargement de tes dossiers…</span></span></div></div>' +
-    '<p class="small" style="margin:12px 4px 0">' + (au ? 'Choisis le dossier où sont tes livres audio : un fichier ou un dossier par livre.' : 'Choisis le dossier qui contient un sous-dossier par série.') + '</p>');
+  const au = kind === 'aroot' || kind === 'broot', R = kind === 'broot' ? BROOT : AROOT, curId = au ? (R && R.id) : ROOT.id, attr = au ? 'data-' + kind : 'data-root';
+  openSheet('<div class="phead"><b>' + (kind === 'broot' ? 'Dossier des livres' : au ? 'Dossier des livres audio' : 'Dossier de la bibliothèque') + '</b><button data-act="closesheet">Annuler</button></div><div id="flist" class="cell"><div class="it"><span class="spin"></span><span class="lb"><span>Chargement de tes dossiers…</span></span></div></div>' +
+    '<p class="small" style="margin:12px 4px 0">' + (kind === 'broot' ? 'Choisis le dossier où sont tes livres en PDF : un fichier ou un dossier par livre.' : au ? 'Choisis le dossier où sont tes livres audio : un fichier ou un dossier par livre.' : 'Choisis le dossier qui contient un sous-dossier par série.') + '</p>');
   try {
     const q = (s) => api('files?q=' + encodeURIComponent(s) + '&fields=files(id,name)&orderBy=name&pageSize=200&' + ALL).then((r) => r.json()).then((j) => j.files || []);
     const [mine, shared] = await Promise.all([q("'root' in parents and mimeType='" + FOLDER + "' and trashed=false"), q("sharedWithMe and mimeType='" + FOLDER + "' and trashed=false").catch(() => [])]);
@@ -828,9 +831,12 @@ async function openFolders(kind) {
       '<span class="lb"><span>' + esc(f.name) + '</span>' + (tag ? '<small>' + tag + '</small>' : '') + '</span>' + (f.id === curId ? I.check.replace('<svg', '<svg width="20" height="20" style="color:var(--link)"') : '') + '</button>';
     // Un niveau plus bas aussi (ex. « Films : Séries : Spectacles : Livres › Livres audio »)
     let sub = [];
-    if (au) { try { sub = (await Promise.all(mine.slice(0, 12).map((f) => q("'" + f.id + "' in parents and mimeType='" + FOLDER + "' and trashed=false").then((k) => k.filter((x) => /livre|audio|book/i.test(x.name)).map((x) => ({ ...x, name: f.name + ' › ' + x.name }))).catch(() => [])))).flat(); } catch (e) {} }
+    if (au) {
+      const down = (list) => Promise.all(list.slice(0, 12).map((f) => q("'" + f.id + "' in parents and mimeType='" + FOLDER + "' and trashed=false").then((k) => k.filter((x) => /livre|audio|book|roman/i.test(x.name)).map((x) => ({ ...x, name: f.name + ' › ' + x.name }))).catch(() => []))).then((a) => a.flat());
+      try { const l1 = await down(mine), l2 = await down(l1); sub = [...l1, ...l2].sort((a, b) => natural(a.name, b.name)); } catch (e) {}
+    }
     const el = $('#flist'); if (!el) return;
-    el.innerHTML = (au && AROOT ? '<button class="it act red" data-aroot="none">Ne plus utiliser de dossier séparé</button>' : '') +
+    el.innerHTML = (au && R ? '<button class="it act red" ' + attr + '="none">Ne plus utiliser ce dossier</button>' : '') +
       (sub.map((f) => row(f)).join('') + mine.map((f) => row(f)).join('') + shared.map((f) => row(f, 'Partagé avec toi')).join('') || '<div class="it">Aucun dossier trouvé.</div>');
   } catch (e) { const el = $('#flist'); if (el) el.innerHTML = '<div class="it">Impossible de lister tes dossiers pour l’instant.</div>'; }
 }
@@ -937,6 +943,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (d.settype) { const sid = route().s, nt = d.settype; closeSheet(); setType(sid, nt); toast('Rangée dans les ' + PART_LABEL[nt]); PART = nt; ls.set('cpc:part', nt); renderSeries(sid); renderSide(); return; }
+  if (d.broot) { BROOT = d.broot === 'none' ? null : { id: d.broot, name: d.name }; if (BROOT) { ls.set('cpc:broot', BROOT); ls.del('cpc:broot-off'); } else { ls.del('cpc:broot'); ls.set('cpc:broot-off', true); } closeSheet(); toast(BROOT ? 'Livres : « ' + d.name + ' »' : 'Dossier des livres retiré'); refreshLibrary(true); if (VIEW === 'settings') renderSettings(); return; }
   if (d.aroot) { AROOT = d.aroot === 'none' ? null : { id: d.aroot, name: d.name }; if (AROOT) { ls.set('cpc:aroot', AROOT); ls.del('cpc:aroot-off'); } else { ls.del('cpc:aroot'); ls.set('cpc:aroot-off', true); } closeSheet(); toast(AROOT ? 'Livres audio : « ' + d.name + ' »' : 'Dossier des livres audio retiré'); refreshLibrary(true); if (VIEW === 'settings') renderSettings(); return; }
   if (d.root) { ROOT = { id: d.root, name: d.name }; ls.set('cpc:root', ROOT); closeSheet(); LIB = null; ls.del('cpc:lib'); indexLib(); toast('Bibliothèque : « ' + d.name + ' »'); refreshLibrary(true); render(); return; }
   switch (d.act) {
@@ -955,6 +962,7 @@ document.addEventListener('click', async (e) => {
     case 'retrydisc': DISC[DPART] = {}; renderDiscover(); break;
     case 'folder': openFolders(); break;
     case 'afolder': openFolders('aroot'); break;
+    case 'bfolder': openFolders('broot'); break;
     case 'cleartr': { try { await tx('trans', 'readwrite', (st) => st.clear()); } catch (err) {} if (TR.t) { TR.segs = []; TR.cov = []; } toast('Retranscriptions effacées'); break; }
     case 'news': openNews(); break;
     case 'dir': { const sid = route().s; setRtlPref(sid, !seriesRtl(sid)); paintSeriesHead(); toast(seriesRtl(sid) ? 'Sens manga : de droite à gauche' : 'Sens BD : de gauche à droite'); break; }

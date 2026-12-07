@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.7.1';
+const VERSION = '2.7.2';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -53,6 +53,7 @@ const SET = { ...SET_DEFAULT, ...ls.get('cpc:set', {}) };
 function setSet(k, v) { SET[k] = v; ls.set('cpc:set', SET); }
 let ROOT = ls.get('cpc:root', null) || DEFAULT_ROOT;
 let AROOT = ls.get('cpc:aroot', null); // dossier des livres audio (facultatif)
+let BROOT = ls.get('cpc:broot', null); // dossier des livres à lire, PDF (facultatif)
 const ROOT_ID = DEFAULT_ROOT.id;
 
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js?v=15';
@@ -236,7 +237,7 @@ const seriesOf = (id) => ((LIB && LIB.series) || []).find((s) => s.id === id) ||
 async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); })); }
 
 let refreshing = false, statusMsg = '';
-async function scanRoot(rootId, rootName, audioRoot) {
+async function scanRoot(rootId, rootName, audioRoot, bookRoot) {
   const root = await listChildren(rootId);
   const series = [], loose = [];
   const mk = (f, k, sname) => ({ id: f.id, ...tomeLabel(f.name, sname), kind: k, size: +f.size || 0, thumb: k === 'audio' ? '' : f.thumbnailLink || '', ...(k === 'audio' ? { name: f.name, mime: f.mimeType } : {}) });
@@ -247,6 +248,8 @@ async function scanRoot(rootId, rootName, audioRoot) {
     if (k === 'audio') { // un fichier audio seul = un livre audio
       const title = seriesName(f.name), t = { ...mk(f, k, ''), title: 'Livre complet', sub: '', subId: rootSubs.get(f.name.replace(/\.[^.]+$/, '').toLowerCase()) || null };
       series.push({ id: f.id + ':b', title, tomes: [t], audio: true });
+    } else if (bookRoot) { // dossier des livres : un PDF seul = un livre
+      series.push({ id: f.id + ':b', title: seriesName(f.name), tomes: [{ ...mk(f, k, ''), title: 'Livre complet', sub: '' }], book: true });
     } else loose.push(mk(f, k, ''));
   }
   // Nom d'un livre rangé dans un sous-dossier : « Harry Potter › T1 - L'Ecole des Sorciers » → « Harry Potter 1 – L'Ecole des Sorciers »
@@ -273,19 +276,28 @@ async function scanRoot(rootId, rootName, audioRoot) {
       tomes.sort((a, b) => natural(a.key, b.key)); for (const t of tomes) { delete t.key; delete t.raw; if (t.subId === undefined) delete t.subId; }
       const audio = tomes.filter((t) => t.kind === 'audio').length > tomes.length / 2;
       if (audio && tomes.length === 1) { tomes[0].title = 'Livre complet'; tomes[0].sub = ''; }
-      series.push({ id: f.id, title: sname, tomes, audio, ...(prefix ? { q: nm.q, group: prefix } : {}) });
+      series.push({ id: f.id, title: sname, tomes, audio, ...(bookRoot ? { book: true } : {}), ...(prefix ? { q: nm.q, group: prefix } : {}) });
     }
   };
   await pool(root.filter((f) => f.mimeType === FOLDER), 4, (f) => scanFolder(f, '', 0));
   if (loose.length) { loose.sort((a, b) => natural(a.title, b.title)); series.push({ id: rootId, title: 'Divers', tomes: loose }); }
   return series;
 }
-// Retrouve tout seul un dossier « Livre(s) audio » dans le Drive, si aucun n'a été choisi
-async function findAudioRoot() {
-  const q = encodeURIComponent("mimeType='" + FOLDER + "' and trashed=false and (name contains 'livre audio' or name contains 'livres audio' or name contains 'audiobook' or name contains 'audio books')");
-  const j = await (await api('files?q=' + q + '&fields=files(id,name)&pageSize=10&' + ALL)).json();
-  const f = (j.files || []).find((x) => /^\s*(livres?\s*audio|audio\s*-?\s*books?)\s*$/i.test(x.name)) || (j.files || [])[0];
-  if (f && f.id !== ROOT.id) { AROOT = { id: f.id, name: f.name }; ls.set('cpc:aroot', AROOT); }
+// Retrouve tout seul le dossier « Livre(s) audio » du Drive, et à côté de lui le dossier des livres à lire (« Livre », « Livres », « Romans »…)
+async function findBookRoots() {
+  const get = async (q, f) => (await (await api('files?q=' + encodeURIComponent(q) + '&fields=files(' + f + ')&pageSize=50&' + ALL)).json()).files || [];
+  if (!AROOT && !ls.get('cpc:aroot-off', false)) {
+    const fs = await get("mimeType='" + FOLDER + "' and trashed=false and (name contains 'livre audio' or name contains 'livres audio' or name contains 'audiobook' or name contains 'audio books')", 'id,name');
+    const f = fs.find((x) => /^\s*(livres?\s*audio|audio\s*-?\s*books?)\s*$/i.test(x.name)) || fs[0];
+    if (f && f.id !== ROOT.id) { AROOT = { id: f.id, name: f.name }; ls.set('cpc:aroot', AROOT); }
+  }
+  if (!BROOT && AROOT && !ls.get('cpc:broot-off', false)) {
+    const me = await (await api('files/' + AROOT.id + '?fields=parents&' + ALL)).json();
+    const par = (me.parents || [])[0]; if (!par) return;
+    const sib = (await get("'" + par + "' in parents and mimeType='" + FOLDER + "' and trashed=false", 'id,name'))
+      .find((x) => x.id !== AROOT.id && x.id !== ROOT.id && /^\s*(livres?|romans?|e-?books?|lectures?|à lire)\s*$/i.test(x.name));
+    if (sib) { BROOT = { id: sib.id, name: sib.name }; ls.set('cpc:broot', BROOT); }
+  }
 }
 async function refreshLibrary(manual) {
   if (refreshing) return;
@@ -293,9 +305,10 @@ async function refreshLibrary(manual) {
   refreshing = true; statusMsg = ''; render();
   try {
     const series = await scanRoot(ROOT.id, ROOT.name);
-    if (!AROOT && !ls.get('cpc:aroot-off', false)) await findAudioRoot().catch(() => {});
-    if (AROOT && AROOT.id && AROOT.id !== ROOT.id) {
-      try { for (const s of await scanRoot(AROOT.id, AROOT.name, true)) if (!series.some((x) => x.id === s.id)) { s.aroot = true; series.push(s); } }
+    if ((!AROOT && !ls.get('cpc:aroot-off', false)) || (!BROOT && !ls.get('cpc:broot-off', false))) await findBookRoots().catch(() => {});
+    for (const [R, au, bk] of [[AROOT, true, false], [BROOT, false, true]]) {
+      if (!R || !R.id || R.id === ROOT.id) continue;
+      try { for (const s of await scanRoot(R.id, R.name, au, bk)) if (!series.some((x) => x.id === s.id)) { s.aroot = true; series.push(s); } }
       catch (e) { if (e instanceof NeedAuth) throw e; }
     }
     series.sort((a, b) => natural(a.title, b.title));

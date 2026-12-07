@@ -229,7 +229,8 @@ async function openTome(id, at) {
   closeReader();
   showView('read');
   S.tome = t; S.series = seriesOf(t.s);
-  $('#rTitle').textContent = fullTitle(t); $('#rSeries').textContent = S.series ? S.series.title : '';
+  const one = S.series && S.series.tomes.length === 1 && t.title === 'Livre complet';
+  $('#rTitle').textContent = one ? S.series.title : fullTitle(t); $('#rSeries').textContent = one ? '' : S.series ? S.series.title : '';
   readerEl.classList.toggle('noanim', !SET.anim);
   showChrome(true);
   const tok = S.token;
