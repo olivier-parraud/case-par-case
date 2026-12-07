@@ -802,6 +802,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.7.4', 'Plus léger sur iPhone : couvertures sans effets de flou coûteux, petit modèle de retranscription sur téléphone, et garde-fou si la mémoire manque.'],
   ['2.7.3', 'Vraies couvertures pour les livres et les livres audio (pochettes de l’édition audio française quand elles existent).'],
   ['2.7.2', 'Les livres de ton Drive sont trouvés tout seuls : le dossier « Livre Audio » et, juste à côté, le dossier « Livre » des PDF (réglable dans Réglages › Livres) ; une collection rangée en sous-dossiers (Harry Potter › T1, T2…) donne un livre par tome.'],
   ['2.7', 'Nouvelle section Livres : les romans en PDF s’ouvrent en mode Texte, remis en page pour le téléphone (taille, police et justification dans Aa). Livres audio (mp4, m4a, m4b, mp3) avec chapitres, vitesse, minuterie et retranscription phrase par phrase en direct.'],
@@ -1002,6 +1003,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 /* ---------- Démarrage ---------- */
 async function boot() {
   applyTheme();
+  // Garde-fou : si l'appli a planté pendant une retranscription, on passe au plus petit modèle, puis on la coupe
+  const asrCrash = ls.get('cpc:asrlive', 0);
+  if (asrCrash) {
+    ls.del('cpc:asrlive');
+    if (SET.asrModel !== 'tiny') { setSet('asrModel', 'tiny'); setTimeout(() => toast('La retranscription demandait trop de mémoire : elle passe en mode Rapide.'), 1500); }
+    else { setSet('transcribe', false); setTimeout(() => toast('La retranscription a été coupée : ce téléphone manque de mémoire pour elle.'), 1500); }
+  }
   if (document.documentElement.classList.contains('rail-start')) document.getElementById('app').classList.add('railed');
   const res = handleRedirect();
   indexLib();

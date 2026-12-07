@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.7.3';
+const VERSION = '2.7.4';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -399,14 +399,22 @@ function covHTML(t, label, badge, extra) {
   return '<div class="cov' + (extra && extra.cls ? ' ' + extra.cls : '') + '" style="--c1:' + c1 + ';--c2:' + c2 + '" data-c="' + (t ? t.id : '') + '"><span class="lab">' + esc(label) + '</span><img alt="" draggable="false">' +
     (badge ? '<b class="badge">' + esc(badge) + '</b>' : '') + (extra && extra.prog != null ? '<span class="prog"><i style="width:' + extra.prog + '%"></i></span>' : '') + '</div>';
 }
-// Pose une image de couverture ; une pochette carrée (livre audio) est centrée sur un fond flou de ses couleurs
+// Pose une image de couverture ; une pochette carrée (livre audio) est centrée sur un fond fait de ses propres couleurs.
+// Le fond est une toile de 12×18 points étirée (aucun filtre flou : sur iPhone, les flous en série font planter Safari).
 function setCovImg(img, src) {
   if (!img) return;
   const el = img.parentElement;
   img.referrerPolicy = 'no-referrer';
   img.onload = () => {
     const sq = img.naturalWidth / Math.max(1, img.naturalHeight) > 0.85;
-    if (el) { el.classList.toggle('sq', sq); if (sq) el.style.setProperty('--bg', 'url("' + src.replace(/"/g, '%22') + '")'); }
+    if (el) {
+      el.classList.toggle('sq', sq);
+      if (sq) {
+        let c = el.querySelector('canvas.bgc');
+        if (!c) { c = document.createElement('canvas'); c.className = 'bgc'; c.width = 12; c.height = 18; el.insertBefore(c, img); }
+        try { const x = c.getContext('2d'); x.drawImage(img, -3, 0, 18, 18); x.fillStyle = 'rgba(0,0,0,.32)'; x.fillRect(0, 0, 12, 18); } catch (e) {}
+      }
+    }
     img.classList.add('in');
   };
   img.onerror = () => { img.classList.remove('in'); };

@@ -347,7 +347,8 @@ function splitSentences(c, base) {
 }
 const TR = {
   t: null, segs: [], cov: [], busy: false, worker: null, ready: false, status: '', src: 'asr', seq: 0, saveT: 0, fail: 0, waiting: new Map(), model: '',
-  modelName() { return SET.asrModel !== 'auto' ? SET.asrModel : (navigator.gpu ? 'base' : 'tiny'); },
+  // Téléphone et tablette : petit modèle (la mémoire de Safari sur iPhone est comptée)
+  modelName() { const mob = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)); return SET.asrModel !== 'auto' ? SET.asrModel : (navigator.gpu && !mob ? 'base' : 'tiny'); },
   async open(t) {
     this.t = t; this.segs = []; this.cov = []; this.src = 'asr'; this.status = ''; this.fail = 0;
     if (t.subId) {
@@ -369,7 +370,7 @@ const TR = {
   tick(time) { if (VIEW === 'listen') highlightLine(time); if (!this.busy && time > this.covEnd(time) - 45) this.kick(); },
   worker_() {
     if (this.worker) return this.worker;
-    try { this.worker = new Worker('asr-worker.js?v=15', { type: 'module' }); } catch (e) { this.status = 'Ton navigateur ne peut pas lancer la reconnaissance vocale.'; return null; }
+    try { this.worker = new Worker('asr-worker.js?v=18', { type: 'module' }); } catch (e) { this.status = 'Ton navigateur ne peut pas lancer la reconnaissance vocale.'; return null; }
     this.worker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { this.status = 'Préparation de la reconnaissance vocale (une seule fois, ' + m.mb + ' Mo) : ' + m.pct + ' %'; paintTrStatus(); }
@@ -382,7 +383,9 @@ const TR = {
   run(pcm) {
     const w = this.worker_(); if (!w) return Promise.reject(new Error('worker'));
     const id = ++this.seq;
-    return new Promise((res, rej) => { this.waiting.set(id, { res, rej }); w.postMessage({ type: 'run', id, pcm, model: this.modelName() }, [pcm.buffer]); });
+    ls.set('cpc:asrlive', Date.now()); // effacé à la réponse : s'il reste au démarrage suivant, l'appli a planté pendant la retranscription
+    const done = () => ls.del('cpc:asrlive');
+    return new Promise((res, rej) => { this.waiting.set(id, { res: (m) => { done(); res(m); }, rej: (e) => { done(); rej(e); } }); w.postMessage({ type: 'run', id, pcm, model: this.modelName() }, [pcm.buffer]); });
   },
   async kick() {
     if (this.busy || !SET.transcribe || !this.t || this.src === 'subs' || !A.tome || A.tome !== this.t || this.fail > 3) return;
