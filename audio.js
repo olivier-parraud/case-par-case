@@ -416,7 +416,7 @@ const TR = {
   tick(time) { if (VIEW === 'listen') highlightLine(time); if (!this.busy && time > this.covEnd(time) - 45) this.kick(); },
   worker_() {
     if (this.worker) return this.worker;
-    try { this.worker = new Worker('asr-worker.js?v=20', { type: 'module' }); } catch (e) { this.status = 'Ton navigateur ne peut pas lancer la reconnaissance vocale.'; return null; }
+    try { this.worker = new Worker('asr-worker.js?v=21', { type: 'module' }); } catch (e) { this.status = 'Ton navigateur ne peut pas lancer la reconnaissance vocale.'; return null; }
     this.worker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { this.status = 'Préparation de la reconnaissance vocale (une seule fois, ' + m.mb + ' Mo) : ' + m.pct + ' %'; paintTrStatus(); }
@@ -431,7 +431,18 @@ const TR = {
     const id = ++this.seq;
     ls.set('cpc:asrlive', Date.now()); // effacé à la réponse : s'il reste au démarrage suivant, l'appli a planté pendant la retranscription
     const done = () => ls.del('cpc:asrlive');
-    return new Promise((res, rej) => { this.waiting.set(id, { res: (m) => { done(); res(m); }, rej: (e) => { done(); rej(e); } }); w.postMessage({ type: 'run', id, pcm, model: model || this.modelName() }, [pcm.buffer]); });
+    // Garde-fou : un calcul qui ne répond plus (carte graphique bloquée…) relance le moteur au lieu de tout figer
+    const limit = this.ready ? 90000 : 900000;
+    return new Promise((res, rej) => {
+      const timer = setTimeout(() => {
+        if (!this.waiting.has(id)) return;
+        this.waiting.delete(id); done(); rej(new Error('délai dépassé'));
+        try { w.terminate(); } catch (e) {} if (this.worker === w) { this.worker = null; this.ready = false; }
+        for (const x of this.waiting.values()) x.rej(new Error('relance')); this.waiting.clear();
+      }, limit);
+      this.waiting.set(id, { res: (m) => { clearTimeout(timer); done(); res(m); }, rej: (e) => { clearTimeout(timer); done(); rej(e); } });
+      w.postMessage({ type: 'run', id, pcm, model: model || this.modelName() }, [pcm.buffer]);
+    });
   },
   async kick() {
     if (this.busy || !SET.transcribe || !this.t || this.src !== 'asr' || !A.tome || A.tome !== this.t || this.fail > 3) return;
@@ -516,7 +527,9 @@ async function prepareBook(s) {
       const dur = await durOf(t); let a = 0, segs = [];
       while (a < dur - 0.5 && !PREP.stop) {
         const win = await pcmWindow(t, a, Math.min(dur, a + 30), dur); if (!win) break;
-        const len = win.pcm.length / 16000, m = await TR.run(win.pcm, model);
+        const len = win.pcm.length / 16000; let m = null;
+        for (let k = 0; k < 3 && !m && !PREP.stop; k++) { try { m = await TR.run(win.pcm.slice(), model); } catch (e) { if (k === 2) break; } }
+        if (!m) { a += 30; continue; } // morceau impossible : on passe au suivant
         const { news, end } = winSegs(m, win, len, dur);
         segs = segs.filter((g) => g.s < a - 0.2 || g.s >= end).concat(news);
         a = Math.max(a + 5, end); PREP.pct = Math.min(1, a / dur); prepPaint();

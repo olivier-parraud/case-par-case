@@ -28,7 +28,7 @@ self.onmessage = async (e) => {
     if (m.type === 'load') { await ensure(m.model); return; }
     if (m.type === 'run') {
       await ensure(m.model);
-      const out = await asr(m.pcm, { language: 'french', task: 'transcribe', return_timestamps: true });
+      const out = await asr(m.pcm, { language: 'french', task: 'transcribe', return_timestamps: true, max_new_tokens: 240 });
       const dur = m.pcm.length / 16000;
       const chunks = (out.chunks && out.chunks.length ? out.chunks : [{ timestamp: [0, dur], text: out.text || '' }])
         .map((c) => ({ s: c.timestamp[0] || 0, e: c.timestamp[1] == null ? dur : c.timestamp[1], text: (c.text || '').trim() }));
