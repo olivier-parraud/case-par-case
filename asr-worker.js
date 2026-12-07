@@ -2,7 +2,7 @@
    Le modèle est téléchargé une seule fois puis gardé par le navigateur. */
 import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
 env.allowLocalModels = false;
-const MODELS = { tiny: 'onnx-community/whisper-tiny', base: 'onnx-community/whisper-base', small: 'onnx-community/whisper-small', turbo: 'onnx-community/whisper-large-v3-turbo' };
+const MODELS = { tiny: 'onnx-community/whisper-tiny', base: 'onnx-community/whisper-base', small: 'onnx-community/whisper-small', turbo: 'onnx-community/whisper-large-v3-turbo_timestamped' }; // « _timestamped » : donne aussi l'heure de chaque mot
 let asr = null, cur = '', loading = null;
 const files = new Map();
 async function ensure(model) {
@@ -29,12 +29,18 @@ self.onmessage = async (e) => {
     if (m.type === 'run') {
       await ensure(m.model);
       const dur = m.pcm.length / 16000;
-      const opts = { language: 'french', task: 'transcribe', return_timestamps: true, max_new_tokens: 240 };
+      const opts = { language: 'french', task: 'transcribe', return_timestamps: m.words ? 'word' : true, max_new_tokens: 240 };
       const toChunks = (out) => (out.chunks && out.chunks.length ? out.chunks : [{ timestamp: [0, dur], text: out.text || '' }])
-        .map((c) => ({ s: c.timestamp[0] || 0, e: c.timestamp[1] == null ? dur : c.timestamp[1], text: (c.text || '').trim() }));
-      const reps = (ch) => { const seen = new Map(); let r = 0; for (const c of ch) { const k = c.text.toLowerCase().replace(/[^a-zà-ÿ0-9]+/g, ' ').trim(); if (!k) continue; const n = (seen.get(k) || 0) + 1; seen.set(k, n); if (n > 1) r++; } return r; };
+        .map((c) => ({ s: c.timestamp[0] || 0, e: c.timestamp[1] == null ? dur : c.timestamp[1], text: m.words ? (c.text || '') : (c.text || '').trim() }));
+      // Boucle de répétition (« Il l'utilisait. » ×30) : un même bout de phrase revient 3 fois de suite, ou une même phrase plusieurs fois
+      const reps = (ch) => {
+        const all = ch.map((c) => c.text).join(' ').toLowerCase().replace(/\s+/g, ' ');
+        let r = /(\S.{3,80}?)(?:\s+\1){2,}/.test(all) ? 3 : 0;
+        if (!m.words) { const seen = new Map(); for (const c of ch) { const k = c.text.toLowerCase().replace(/[^a-zà-ÿ0-9]+/g, ' ').trim(); if (!k) continue; const n = (seen.get(k) || 0) + 1; seen.set(k, n); if (n > 1) r++; } }
+        return r;
+      };
       let chunks = toChunks(await asr(m.pcm, opts));
-      // Boucle de répétition : on recommence en laissant un peu de hasard au modèle (comme le fait Whisper d'origine)
+      // On recommence alors en laissant un peu de hasard au modèle (comme le fait Whisper d'origine)
       for (const temperature of [0.3, 0.6]) {
         if (reps(chunks) < 2) break;
         try { const alt = toChunks(await asr(m.pcm, { ...opts, do_sample: true, temperature })); if (reps(alt) < reps(chunks)) chunks = alt; } catch (e) { break; }

@@ -392,12 +392,48 @@ function unloop(chunks) {
   }
   return out;
 }
+function unloopLines(lines) { const out = []; for (const l of lines) { const p = out[out.length - 1]; if (p && nrmTx(p.text) === nrmTx(l.text)) { p.e = l.e; continue; } out.push(l); } return out; }
 function loopy(chunks) { const m = new Map(); let rep = 0; for (const c of chunks) { const k = nrmTx(c.text); if (!k) continue; const n = (m.get(k) || 0) + 1; m.set(k, n); if (n > 1) rep++; } return rep >= 2; }
 function winSegs(m, win, len, dur) {
   const chunks = unloop(m.chunks.filter((c) => c.text && !JUNK_RE.test(c.text)));
   let end = win.start + len;
   if (chunks.length >= 2 && chunks[chunks.length - 1].e >= len - 1.5 && win.start + len < dur - 1) { const last = chunks.pop(); end = win.start + Math.max(last.s, 5); }
   return { news: chunks.flatMap((c) => splitSentences(c, win.start)), end };
+}
+// Mots datés → groupes de souffle : on coupe là où le narrateur marque une pause (et à chaque fin de phrase),
+// pas seulement aux points du livre. Les « M. » et autres abréviations ne coupent pas.
+const ABBR2 = /(?:^|\s)(?:M|MM|Mme|Mmes|Mlle|Mlles|Dr|Pr|Me|Mgr|St|Ste|cf|n°)\.$/i;
+function groupWords(ws, base) {
+  ws = ws.map((w) => ({ s: w.s, e: w.e, t: String(w.text || '').trim() })).filter((w) => w.t);
+  const glue = (a, b) => (/^['’\-]/.test(b) || /^[,.;:!?…)»]+$/.test(b) || (/[«(]$/.test(a)) ? a + b : a + ' ' + b);
+  const endP = (i) => /[.!?…]["»]?$/.test(ws[i].t) && !(i > 0 && ABBR2.test(ws[i - 1].t + ' ' + ws[i].t)) && !ABBR2.test(ws[i].t);
+  const gapAt = (i) => (ws[i + 1] ? ws[i + 1].s - ws[i].e : 9);
+  // 1) coupe aux fins de phrase et aux vraies pauses
+  const groups = []; let st = 0;
+  for (let i = 0; i < ws.length; i++) {
+    const n = i - st + 1, gap = gapAt(i), soft = /[,;:—–]$/.test(ws[i].t);
+    if (endP(i) || gap >= 0.42 || (gap >= 0.22 && n >= 3) || (soft && gap >= 0.1 && n >= 3)) { groups.push([st, i]); st = i + 1; }
+  }
+  if (st < ws.length) groups.push([st, ws.length - 1]);
+  // 2) un groupe trop long (le narrateur enchaîne) est recoupé à sa plus longue respiration, de préférence après une virgule
+  // Une syllabe qui traîne (« fierté… ») est aussi une respiration : la reconnaissance la compte dans la durée du mot
+  const drag = (i) => Math.max(0, (ws[i].e - ws[i].s) - (0.05 + 0.065 * ws[i].t.replace(/[^\p{L}\p{N}]/gu, '').length));
+  const LINK = /^(qui|que|qu['’].*|dont|où|et|mais|ou|car|donc|dans|avec|pour|sans|sur|sous|quand|lorsque|lorsqu['’].*|comme|parce|puis|tandis|pendant|avant|après|si|s['’]il.*)$/i;
+  const split = (g) => {
+    const [a, b] = g, n = b - a + 1, d = ws[b].e - ws[a].s;
+    if (n <= 9 && d <= 4.2) return [g];
+    let best = -1, bv = 0;
+    for (let i = a + 2; i <= b - 3; i++) {
+      const pos = Math.abs((i - a + 1) / n - 0.5);
+      const v = gapAt(i) + drag(i) * 0.8 + (/[,;:—–]$/.test(ws[i].t) ? 0.2 : 0) + (n > 12 || d > 5 ? (LINK.test(ws[i + 1].t) ? 0.07 : 0) : 0) - pos * 0.1;
+      if (v > bv) { bv = v; best = i; }
+    }
+    return best < 0 || bv < 0.05 ? [g] : [...split([a, best]), ...split([best + 1, b])];
+  };
+  let out = groups.flatMap(split);
+  // 3) un mot isolé rejoint le groupe suivant (sauf s'il termine une phrase)
+  for (let i = out.length - 2; i >= 0; i--) if (out[i][0] === out[i][1] && !endP(out[i][1]) && ws[out[i + 1][0]].s - ws[out[i][1]].e < 0.6) { out[i + 1][0] = out[i][0]; out.splice(i, 1); }
+  return out.map(([a, b]) => { let tx = ws[a].t; for (let i = a + 1; i <= b; i++) tx = glue(tx, ws[i].t); return { s: base + ws[a].s, e: base + ws[b].e, text: tx }; });
 }
 function splitSentences(c, base) {
   const parts = c.text.split(/(?<=[.!?…»])\s+(?=[A-ZÀ-Ý«"—–-])/).map((x) => x.trim()).filter(Boolean);
@@ -415,7 +451,7 @@ const TR = {
       try { this.segs = parseSubs(await (await api('files/' + t.subId + '?alt=media&supportsAllDrives=true')).text()); this.src = 'subs'; this.cov = [[0, 1e9]]; } catch (e) {}
     }
     if (this.src !== 'subs') { try { const c = await idbGet('trans', t.id); if (c && this.t === t) { this.segs = c.segs || []; this.cov = c.cov || []; if (c.done) { this.src = 'prep'; this.ver = c.ver || 1; } } } catch (e) {} }
-    if ((this.src === 'asr' || (this.src === 'prep' && this.ver < 2)) && this.t === t) { // texte préparé à l'avance sur le Mac (ou une version plus précise) ?
+    if ((this.src === 'asr' || (this.src === 'prep' && this.ver < 3)) && this.t === t) { // texte préparé à l'avance sur le Mac (ou une version plus précise) ?
       try { const p = await prepGet(t); if (p && p.segs && this.t === t && (this.src === 'asr' || p.ver > this.ver)) { this.segs = p.segs; this.cov = [[0, 1e9]]; this.src = 'prep'; this.ver = p.ver; idbPut('trans', t.id, { segs: p.segs, cov: this.cov, done: true, ver: p.ver }).catch(() => {}); paintTranscript(true); } } catch (e) {}
     }
     if (this.t === t) { paintTranscript(true); this.kick(); }
@@ -433,7 +469,7 @@ const TR = {
   tick(time) { if (VIEW === 'listen') highlightLine(time); if (!this.busy && time > this.covEnd(time) - 45) this.kick(); },
   worker_() {
     if (this.worker) return this.worker;
-    try { this.worker = new Worker('asr-worker.js?v=24', { type: 'module' }); } catch (e) { this.status = 'Ton navigateur ne peut pas lancer la reconnaissance vocale.'; return null; }
+    try { this.worker = new Worker('asr-worker.js?v=25', { type: 'module' }); } catch (e) { this.status = 'Ton navigateur ne peut pas lancer la reconnaissance vocale.'; return null; }
     this.worker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { this.status = 'Préparation de la reconnaissance vocale (une seule fois, ' + m.mb + ' Mo) : ' + m.pct + ' %'; paintTrStatus(); }
@@ -443,7 +479,7 @@ const TR = {
     this.worker.onerror = () => { this.status = 'La reconnaissance vocale n’a pas pu démarrer (connexion ?).'; paintTrStatus(); for (const w of this.waiting.values()) w.rej(new Error('worker')); this.waiting.clear(); this.worker = null; };
     return this.worker;
   },
-  run(pcm, model) {
+  run(pcm, model, words) {
     const w = this.worker_(); if (!w) return Promise.reject(new Error('worker'));
     const id = ++this.seq;
     ls.set('cpc:asrlive', Date.now()); // effacé à la réponse : s'il reste au démarrage suivant, l'appli a planté pendant la retranscription
@@ -458,7 +494,7 @@ const TR = {
         for (const x of this.waiting.values()) x.rej(new Error('relance')); this.waiting.clear();
       }, limit);
       this.waiting.set(id, { res: (m) => { clearTimeout(timer); done(); res(m); }, rej: (e) => { clearTimeout(timer); done(); rej(e); } });
-      w.postMessage({ type: 'run', id, pcm, model: model || this.modelName() }, [pcm.buffer]);
+      w.postMessage({ type: 'run', id, pcm, model: model || this.modelName(), words: !!words }, [pcm.buffer]);
     });
   },
   async kick() {
@@ -502,11 +538,13 @@ async function prepIndex(force) {
 }
 async function prepGet(t) {
   if (!navigator.onLine || !tokenOk()) return null;
-  const ix = await prepIndex(), id2 = ix.get('tr2-' + t.id + '.json'), id = id2 || ix.get('tr-' + t.id + '.json'); if (!id) return null;
-  const j = await (await api('files/' + id + '?alt=media')).json(); j.ver = id2 ? 2 : 1; return j;
+  const ix = await prepIndex(); let ver = 0, id = '';
+  for (const [v, pre] of [[3, 'tr3-'], [2, 'tr2-'], [1, 'tr-']]) { id = ix.get(pre + t.id + '.json'); if (id) { ver = v; break; } }
+  if (!id) return null;
+  const j = await (await api('files/' + id + '?alt=media')).json(); j.ver = ver; return j;
 }
 async function prepPut(t, obj) {
-  const ix = await prepIndex(), name = 'tr2-' + t.id + '.json', body = JSON.stringify(obj), id = ix.get(name);
+  const ix = await prepIndex(), name = 'tr3-' + t.id + '.json', body = JSON.stringify(obj), id = ix.get(name);
   if (id) { await api('files/' + id + '?uploadType=media', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body }, UPLOAD); return; }
   const mp = '--cpcb\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({ name, parents: ['appDataFolder'] }) + '\r\n--cpcb\r\nContent-Type: application/json\r\n\r\n' + body + '\r\n--cpcb--';
   const j = await (await api('files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=cpcb' }, body: mp }, UPLOAD)).json();
@@ -527,18 +565,18 @@ async function durOf(t) {
 const PREP = { run: false, stop: false, sid: '', title: '', i: 0, n: 0, pct: 0, msg: '' };
 async function prepStatus(s) {
   const ix = await prepIndex().catch(() => new Map()); let done = 0;
-  for (const t of s.tomes) if (t.kind === 'audio' && ix.has('tr2-' + t.id + '.json')) done++;
+  for (const t of s.tomes) if (t.kind === 'audio' && ix.has('tr3-' + t.id + '.json')) done++;
   return { done, n: s.tomes.filter((t) => t.kind === 'audio').length };
 }
 async function prepareBook(s) {
   if (PREP.run) return;
   // Sur ordinateur avec carte graphique : le grand modèle (Whisper large v3 turbo), bien plus juste en français
   const mob = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
-  const model = navigator.gpu && !mob ? 'turbo' : navigator.gpu ? 'small' : 'base';
+  const model = navigator.gpu && !mob ? 'turbo' : navigator.gpu ? 'small' : 'base', words = model === 'turbo';
   Object.assign(PREP, { run: true, stop: false, sid: s.id, title: s.title, i: 0, n: 0, pct: 0, msg: 'Préparation…' }); prepPaint();
   try {
     await prepIndex(true);
-    const todo = s.tomes.filter((t) => t.kind === 'audio' && !PREPIX.has('tr2-' + t.id + '.json'));
+    const todo = s.tomes.filter((t) => t.kind === 'audio' && !PREPIX.has('tr3-' + t.id + '.json'));
     PREP.n = todo.length;
     for (const t of todo) {
       if (PREP.stop) break;
@@ -547,17 +585,23 @@ async function prepareBook(s) {
       while (a < dur - 0.5 && !PREP.stop) {
         const win = await pcmWindow(t, a, Math.min(dur, a + 30), dur); if (!win) break;
         const len = win.pcm.length / 16000; let m = null;
-        for (let k = 0; k < 3 && !m && !PREP.stop; k++) { try { m = await TR.run(win.pcm.slice(), model); } catch (e) { if (k === 2) break; } }
+        for (let k = 0; k < 3 && !m && !PREP.stop; k++) { try { m = await TR.run(win.pcm.slice(), model, words); } catch (e) { if (k === 2) break; } }
         if (!m) { a += 30; continue; } // morceau impossible : on passe au suivant
-        const { news, end } = winSegs(m, win, len, dur);
+        let news, end;
+        if (words) {
+          const lines = unloopLines(groupWords(m.chunks, win.start)); end = win.start + len;
+          // Le dernier groupe peut être coupé par la fin du morceau : il sera repris au morceau suivant
+          if (win.start + len < dur - 1 && lines.length >= 2) { end = lines[lines.length - 1].s - 0.05; lines.pop(); }
+          news = lines;
+        } else ({ news, end } = winSegs(m, win, len, dur));
         segs = segs.filter((g) => g.s < a - 0.2 || g.s >= end).concat(news);
         a = Math.max(a + 5, end); PREP.pct = Math.min(1, a / dur); prepPaint();
       }
       if (PREP.stop) break;
       segs.sort((p, q) => p.s - q.s);
-      await idbPut('trans', t.id, { segs, cov: [[0, 1e9]], done: true, ver: 2 }).catch(() => {});
+      await idbPut('trans', t.id, { segs, cov: [[0, 1e9]], done: true, ver: 3 }).catch(() => {});
       await prepPut(t, { v: 1, model, dur, segs });
-      if (TR.t && TR.t.id === t.id) { TR.segs = segs; TR.cov = [[0, 1e9]]; TR.src = 'prep'; TR.ver = 2; paintTranscript(false); }
+      if (TR.t && TR.t.id === t.id) { TR.segs = segs; TR.cov = [[0, 1e9]]; TR.src = 'prep'; TR.ver = 3; paintTranscript(false); }
     }
     PREP.msg = PREP.stop ? 'Arrêté' : 'Terminé'; if (!PREP.stop) toast('Texte prêt : « ' + s.title + ' »');
   } catch (e) { PREP.msg = 'Erreur : ' + (e && e.message ? e.message : e); toast('La préparation du texte s’est arrêtée.'); }

@@ -804,6 +804,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.8.5', 'Texte des livres audio découpé selon les pauses du narrateur : la ligne en blanc suit sa voix, groupe de mots par groupe de mots. « Tous les livres audio » dans Préparer le texte.'],
   ['2.8.4', 'Texte des livres audio plus juste : préparation avec le grand modèle Whisper (large v3 turbo) sur le Mac, répétitions parasites supprimées, texte remis à jour quand tu avances ou recules. pour lire le texte en grand pendant l’écoute (bouton à côté de « Texte »). L’écran reste allumé, les commandes se cachent toutes seules.'],
   ['2.8.2', 'Le texte des livres audio s’affiche en phrases entières (plus de « M. » tout seul ni de phrase coupée en deux).'],
   ['2.8', 'Préparer le texte d’un livre audio (Réglages › Livres audio) : retranscription précise faite d’avance sur le Mac, texte prêt et bien calé sur le téléphone. Retranscription en direct mieux calée sur les MP3 et plus solide sur iPhone.'],
@@ -949,7 +950,12 @@ document.addEventListener('click', async (e) => {
     if (d.set === 'asrModel') { const s = $('#sub-asrModel'); if (s) s.textContent = ASR_TXT[val]; }
     return;
   }
-  if (d.prepsid) { const ps = seriesOf(d.prepsid); closeSheet(); if (ps) prepareBook(ps); return; }
+  if (d.prepsid) {
+    closeSheet();
+    const q = d.prepsid === '__all' ? allSeries().filter((x) => x.audio).sort((a, b) => natural(a.title, b.title)) : [seriesOf(d.prepsid)].filter(Boolean);
+    (async () => { for (const ps of q) { PREP.stop = false; await prepareBook(ps); if (PREP.stop || /^Erreur|Arrêt/.test(PREP.msg)) break; } })();
+    return;
+  }
   if (d.settype) { const sid = route().s, nt = d.settype; closeSheet(); setType(sid, nt); toast('Rangée dans les ' + PART_LABEL[nt]); PART = nt; ls.set('cpc:part', nt); renderSeries(sid); renderSide(); return; }
   if (d.broot) { BROOT = d.broot === 'none' ? null : { id: d.broot, name: d.name }; if (BROOT) { ls.set('cpc:broot', BROOT); ls.del('cpc:broot-off'); } else { ls.del('cpc:broot'); ls.set('cpc:broot-off', true); } closeSheet(); toast(BROOT ? 'Livres : « ' + d.name + ' »' : 'Dossier des livres retiré'); refreshLibrary(true); if (VIEW === 'settings') renderSettings(); return; }
   if (d.aroot) { AROOT = d.aroot === 'none' ? null : { id: d.aroot, name: d.name }; if (AROOT) { ls.set('cpc:aroot', AROOT); ls.del('cpc:aroot-off'); } else { ls.del('cpc:aroot'); ls.set('cpc:aroot-off', true); } closeSheet(); toast(AROOT ? 'Livres audio : « ' + d.name + ' »' : 'Dossier des livres audio retiré'); refreshLibrary(true); if (VIEW === 'settings') renderSettings(); return; }
@@ -1018,6 +1024,7 @@ async function openPrepSheet() {
   const list = allSeries().filter((s) => s.audio);
   if (!list.length) { toast('Aucun livre audio dans la bibliothèque.'); return; }
   openSheet('<div class="phead"><b>Préparer le texte</b><button data-act="closesheet">Annuler</button></div><p class="pnote">Le livre entier est retranscrit avec la reconnaissance précise, puis rangé dans ton Drive. Sur le téléphone, le texte s’affiche alors tout de suite, bien calé sur la voix. Sur le Mac, le grand modèle de reconnaissance est téléchargé une fois (1,3 Go), puis compte environ 5 minutes par heure d’écoute ; garde l’appli ouverte pendant ce temps.</p><div class="cell" id="preplist">' +
+    (list.length > 1 ? '<button class="it" data-prepsid="__all"><span class="lb"><span style="font-weight:600">Tous les livres audio</span><small>L’un après l’autre</small></span></button>' : '') +
     list.map((s) => '<button class="it" data-prepsid="' + esc(s.id) + '"><span class="lb"><span>' + esc(s.title) + '</span><small data-pst="' + esc(s.id) + '">…</small></span></button>').join('') + '</div>');
   for (const s of list) prepStatus(s).then((r) => { const el = document.querySelector('[data-pst="' + CSS.escape(s.id) + '"]'); if (el) el.textContent = r.done >= r.n ? 'Texte prêt ✓' : r.done ? r.done + ' chapitres prêts sur ' + r.n : r.n + ' chapitres'; });
 }

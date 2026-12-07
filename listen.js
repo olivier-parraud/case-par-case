@@ -151,15 +151,15 @@ let LINES_C = { src: null, n: -1, lines: [] };
 function trLines() {
   const segs = TR.segs;
   if (LINES_C.src === segs && LINES_C.n === segs.length) return LINES_C.lines;
-  const out = []; let cur = null;
-  let prevK = '';
+  // Texte préparé récent : déjà découpé selon les pauses du narrateur. Sinon : on recolle seulement les bouts orphelins (« M. »)
+  const grouped = TR.src === 'prep' && TR.ver >= 3;
+  const out = []; let cur = null, prevK = '';
   for (const g of segs) {
     const tx = (g.text || '').trim(); if (!tx) continue;
     const k = nrmTx(tx); if (k === prevK) continue; prevK = k;
     if (!cur) cur = { s: g.s, e: g.e, text: tx };
     else { cur.text += ' ' + tx; cur.e = g.e; }
-    const end = /[.!?…»"]$/.test(cur.text) && !ABBR.test(cur.text);
-    if (end || cur.text.length > 320) { out.push(cur); cur = null; }
+    if (grouped || !(ABBR.test(cur.text) || cur.text.length < 14)) { out.push(cur); cur = null; }
   }
   if (cur) out.push(cur);
   LINES_C = { src: segs, n: segs.length, lines: out };
