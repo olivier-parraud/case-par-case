@@ -1051,7 +1051,7 @@ async function boot() {
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // Nouvelle version en ligne : l'appli se recharge d'elle-même (sauf en pleine lecture, elle attend la fin)
   let reloadPending = false;
-  const reloadIfIdle = () => { if (VIEW === 'read' || (window.PREP && PREP.run)) { reloadPending = true; return; } location.reload(); };
+  const reloadIfIdle = () => { if (VIEW === 'read' || (typeof PREP !== 'undefined' && PREP.run)) { reloadPending = true; return; } location.reload(); };
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) reloadIfIdle(); });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
