@@ -749,3 +749,8 @@ body.reading #toast { bottom: calc(var(--sb) + 120px); }
   #app.railed ~ #miniplayer { left: 96px; }
 }
 body.has-mini .page { padding-bottom: calc(var(--sb) + var(--tab-h) + 110px); }
+
+.prepit { align-items: center; }
+.prepit .pbar { display: block; height: 4px; border-radius: 2px; background: var(--line2, rgba(127,127,127,.25)); margin-top: 8px; overflow: hidden; }
+.prepit .pbar i { display: block; height: 100%; background: var(--link); border-radius: 2px; transition: width .4s ease; }
+.pnote { margin: 0 16px 12px; color: var(--sub, #8e8e93); font-size: 14px; line-height: 1.4; }

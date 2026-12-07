@@ -290,7 +290,7 @@ async function decodeTo16k(bytes, mime) {
   return new Float32Array(out.getChannelData(0));
 }
 const SR_IDX = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
-async function pcmWindow(t, t0, t1) {
+async function pcmWindow(t, t0, t1, knownDur) {
   const isMp3 = /\.mp3$/i.test(t.name || '') || /mpeg/.test(t.mime || '');
   if (!isMp3) {
     let ix = null; try { ix = await mp4Index(t); } catch (e) {}
@@ -315,12 +315,48 @@ async function pcmWindow(t, t0, t1) {
       return { pcm: await decodeTo16k(out, 'audio/aac'), start: a.times[lo] };
     }
   }
-  // MP3 (ou autre) : on estime la position dans le fichier d'après la durée
-  const size = await fileSize(t), dur = AU.duration || (POS[t.id] && POS[t.id].n) || 0;
+  // MP3 : position estimée dans le fichier d'après la durée, en sautant l'étiquette ID3 du début (pochette, titres…)
+  const size = await fileSize(t), dur = knownDur || AU.duration || (POS[t.id] && POS[t.id].n) || 0;
   if (!dur) return null;
-  const b0 = Math.max(0, Math.floor(size * t0 / dur)), b1 = Math.min(size, Math.ceil(size * t1 / dur) + 4096);
-  const raw = await readRange(t, b0, b1);
-  return { pcm: await decodeTo16k(raw, 'audio/mpeg'), start: t0 };
+  const mi = await mp3Info(t, size), span = mi.end - mi.start;
+  const b0 = Math.max(mi.start, Math.floor(mi.start + span * t0 / dur) - 2048), b1 = Math.min(mi.end, Math.ceil(mi.start + span * t1 / dur) + 4096);
+  let raw = await readRange(t, b0, b1);
+  // Safari refuse de décoder un morceau qui ne commence pas pile sur une trame MP3 : on se cale sur la première trame valide
+  const f0 = mp3Sync(raw); if (f0 < 0) throw new Error('mp3');
+  raw = raw.subarray(f0);
+  const startAt = Math.max(0, ((b0 + f0 - mi.start) / span) * dur);
+  return { pcm: await decodeTo16k(raw, 'audio/mpeg'), start: startAt };
+}
+const MP3I = new Map();
+async function mp3Info(t, size) {
+  if (MP3I.has(t.id)) return MP3I.get(t.id);
+  let start = 0, end = size;
+  try {
+    const h = await readRange(t, 0, 10);
+    if (h[0] === 0x49 && h[1] === 0x44 && h[2] === 0x33) start = 10 + ((h[6] & 127) << 21 | (h[7] & 127) << 14 | (h[8] & 127) << 7 | (h[9] & 127)) + (h[5] & 16 ? 10 : 0);
+    const tl = await readRange(t, size - 128, size);
+    if (tl[0] === 0x54 && tl[1] === 0x41 && tl[2] === 0x47) end = size - 128;
+  } catch (e) {}
+  const r = { start: Math.min(start, size - 1), end }; MP3I.set(t.id, r); return r;
+}
+// Longueur d'une trame MP3 d'après son en-tête (0 si l'en-tête n'est pas valide)
+const MP3_BR = { 1: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], 2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160] };
+const MP3_SR = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
+function mp3Frame(b, i) {
+  if (b[i] !== 0xff || (b[i + 1] & 0xe0) !== 0xe0) return 0;
+  const ver = (b[i + 1] >> 3) & 3, layer = (b[i + 1] >> 1) & 3, bri = b[i + 2] >> 4, sri = (b[i + 2] >> 2) & 3, pad = (b[i + 2] >> 1) & 1;
+  if (ver === 1 || layer !== 1 || bri === 0 || bri === 15 || sri === 3) return 0; // couche III seulement
+  const br = MP3_BR[ver === 3 ? 1 : 2][bri] * 1000, sr = MP3_SR[ver][sri];
+  return Math.floor((ver === 3 ? 144 : 72) * br / sr) + pad;
+}
+function mp3Sync(b) {
+  for (let i = 0; i + 4 < b.length; i++) {
+    const l = mp3Frame(b, i); if (!l) continue;
+    // trois trames de suite au bon endroit : ce n'est pas un faux départ
+    const l2 = mp3Frame(b, i + l); if (!l2) continue;
+    if (i + l + l2 + 4 >= b.length || mp3Frame(b, i + l + l2)) return i;
+  }
+  return -1;
 }
 function bsearch(arr, v) { let lo = 0, hi = arr.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (arr[m] <= v) lo = m; else hi = m - 1; } return lo; }
 
@@ -339,6 +375,13 @@ function parseSubs(txt) {
   }
   return segs;
 }
+// Morceau retranscrit → phrases datées. La dernière phrase coupée en bout de morceau sera reprise au morceau suivant.
+function winSegs(m, win, len, dur) {
+  const chunks = m.chunks.filter((c) => c.text && !JUNK_RE.test(c.text));
+  let end = win.start + len;
+  if (chunks.length >= 2 && chunks[chunks.length - 1].e >= len - 1.5 && win.start + len < dur - 1) { const last = chunks.pop(); end = win.start + Math.max(last.s, 5); }
+  return { news: chunks.flatMap((c) => splitSentences(c, win.start)), end };
+}
 function splitSentences(c, base) {
   const parts = c.text.split(/(?<=[.!?…»])\s+(?=[A-ZÀ-Ý«"—–-])/).map((x) => x.trim()).filter(Boolean);
   if (parts.length < 2) return [{ s: base + c.s, e: base + c.e, text: c.text }];
@@ -348,16 +391,19 @@ function splitSentences(c, base) {
 const TR = {
   t: null, segs: [], cov: [], busy: false, worker: null, ready: false, status: '', src: 'asr', seq: 0, saveT: 0, fail: 0, waiting: new Map(), model: '',
   // Téléphone et tablette : petit modèle (la mémoire de Safari sur iPhone est comptée)
-  modelName() { const mob = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform)); return SET.asrModel !== 'auto' ? SET.asrModel : (navigator.gpu && !mob ? 'base' : 'tiny'); },
+  modelName() { return SET.asrModel !== 'auto' ? SET.asrModel : (navigator.gpu ? 'base' : 'tiny'); },
   async open(t) {
     this.t = t; this.segs = []; this.cov = []; this.src = 'asr'; this.status = ''; this.fail = 0;
     if (t.subId) {
       try { this.segs = parseSubs(await (await api('files/' + t.subId + '?alt=media&supportsAllDrives=true')).text()); this.src = 'subs'; this.cov = [[0, 1e9]]; } catch (e) {}
     }
-    if (this.src !== 'subs') { try { const c = await idbGet('trans', t.id); if (c && this.t === t) { this.segs = c.segs || []; this.cov = c.cov || []; } } catch (e) {} }
+    if (this.src !== 'subs') { try { const c = await idbGet('trans', t.id); if (c && this.t === t) { this.segs = c.segs || []; this.cov = c.cov || []; if (c.done) this.src = 'prep'; } } catch (e) {} }
+    if (this.src === 'asr' && this.t === t) { // texte préparé à l'avance sur un autre appareil (le Mac) ?
+      try { const p = await prepGet(t); if (p && p.segs && this.t === t) { this.segs = p.segs; this.cov = [[0, 1e9]]; this.src = 'prep'; idbPut('trans', t.id, { segs: p.segs, cov: this.cov, done: true }).catch(() => {}); } } catch (e) {}
+    }
     if (this.t === t) { paintTranscript(true); this.kick(); }
   },
-  save() { clearTimeout(this.saveT); const t = this.t; if (!t || this.src === 'subs') return; this.saveT = setTimeout(() => idbPut('trans', t.id, { segs: this.segs, cov: this.cov }).catch(() => {}), 1500); },
+  save() { clearTimeout(this.saveT); const t = this.t; if (!t || this.src !== 'asr') return; this.saveT = setTimeout(() => idbPut('trans', t.id, { segs: this.segs, cov: this.cov }).catch(() => {}), 1500); },
   covEnd(x) { // première seconde non retranscrite à partir de x
     let moved = true; while (moved) { moved = false; for (const [a, b] of this.cov) if (x >= a - 0.5 && x < b) { x = b; moved = true; } }
     return x;
@@ -370,7 +416,7 @@ const TR = {
   tick(time) { if (VIEW === 'listen') highlightLine(time); if (!this.busy && time > this.covEnd(time) - 45) this.kick(); },
   worker_() {
     if (this.worker) return this.worker;
-    try { this.worker = new Worker('asr-worker.js?v=18', { type: 'module' }); } catch (e) { this.status = 'Ton navigateur ne peut pas lancer la reconnaissance vocale.'; return null; }
+    try { this.worker = new Worker('asr-worker.js?v=20', { type: 'module' }); } catch (e) { this.status = 'Ton navigateur ne peut pas lancer la reconnaissance vocale.'; return null; }
     this.worker.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'progress') { this.status = 'Préparation de la reconnaissance vocale (une seule fois, ' + m.mb + ' Mo) : ' + m.pct + ' %'; paintTrStatus(); }
@@ -380,15 +426,15 @@ const TR = {
     this.worker.onerror = () => { this.status = 'La reconnaissance vocale n’a pas pu démarrer (connexion ?).'; paintTrStatus(); for (const w of this.waiting.values()) w.rej(new Error('worker')); this.waiting.clear(); this.worker = null; };
     return this.worker;
   },
-  run(pcm) {
+  run(pcm, model) {
     const w = this.worker_(); if (!w) return Promise.reject(new Error('worker'));
     const id = ++this.seq;
     ls.set('cpc:asrlive', Date.now()); // effacé à la réponse : s'il reste au démarrage suivant, l'appli a planté pendant la retranscription
     const done = () => ls.del('cpc:asrlive');
-    return new Promise((res, rej) => { this.waiting.set(id, { res: (m) => { done(); res(m); }, rej: (e) => { done(); rej(e); } }); w.postMessage({ type: 'run', id, pcm, model: this.modelName() }, [pcm.buffer]); });
+    return new Promise((res, rej) => { this.waiting.set(id, { res: (m) => { done(); res(m); }, rej: (e) => { done(); rej(e); } }); w.postMessage({ type: 'run', id, pcm, model: model || this.modelName() }, [pcm.buffer]); });
   },
   async kick() {
-    if (this.busy || !SET.transcribe || !this.t || this.src === 'subs' || !A.tome || A.tome !== this.t || this.fail > 3) return;
+    if (this.busy || !SET.transcribe || !this.t || this.src !== 'asr' || !A.tome || A.tome !== this.t || this.fail > 3) return;
     if (!(VIEW === 'listen' || !AU.paused)) return;
     const now = AU.currentTime || 0, a = this.covEnd(Math.max(0, now - 1)), dur = AU.duration || Infinity;
     if (a >= dur - 0.5 || a > now + 90) return;
@@ -400,19 +446,90 @@ const TR = {
       const len = win.pcm.length / 16000;
       const m = await this.run(win.pcm);
       if (this.t !== t) return;
-      let chunks = m.chunks.filter((c) => c.text && !JUNK_RE.test(c.text));
-      let end = win.start + len;
-      // La dernière phrase coupée en bout de morceau sera reprise au morceau suivant
-      if (chunks.length >= 2 && chunks[chunks.length - 1].e >= len - 1.5 && win.start + len < dur - 1) { const last = chunks.pop(); end = win.start + Math.max(last.s, 5); }
-      const news = chunks.flatMap((c) => splitSentences(c, win.start));
+      const { news, end } = winSegs(m, win, len, dur);
       this.segs = this.segs.filter((g) => g.s < a - 0.2 || g.s >= end).concat(news).sort((p, q) => p.s - q.s);
       this.addCov(Math.min(a, win.start), end);
       this.fail = 0; this.status = ''; this.save(); paintTranscript(false);
     } catch (e) {
       this.fail++;
       if (e && e.message === 'moov') this.status = 'Format audio non pris en charge pour la retranscription.';
-      else if (this.fail > 3) this.status = 'La retranscription s’est arrêtée (réseau ou mémoire). Touche « Réessayer ».';
+      else if (this.fail > 3) this.status = 'La retranscription s’est arrêtée (' + (e && e.message ? String(e.message).slice(0, 60) : 'erreur') + '). Touche « Réessayer ».';
       paintTrStatus();
-    } finally { this.busy = false; if (this.t === t && this.fail <= 3) setTimeout(() => this.kick(), 50); }
+    } finally { this.busy = false; if (this.t === t && this.fail <= 3) setTimeout(() => this.kick(), this.fail ? 1500 * this.fail : 50); }
   }
 };
+
+/* ---------- Texte préparé à l'avance ----------
+   Sur le Mac (plus puissant), on retranscrit d'avance tout un livre avec le modèle précis ; le texte est rangé dans
+   l'espace privé de l'appli sur le Drive (appDataFolder), et le téléphone n'a plus qu'à le lire : pas de calcul, pas de décalage. */
+let PREPIX = null; // nom de fichier -> id dans l'espace de l'appli
+async function prepIndex(force) {
+  if (PREPIX && !force) return PREPIX;
+  const ix = new Map(); let tok = '';
+  do {
+    const j = await (await api('files?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name)&q=' + encodeURIComponent("name contains 'tr-'") + (tok ? '&pageToken=' + tok : ''))).json();
+    for (const f of j.files || []) ix.set(f.name, f.id); tok = j.nextPageToken || '';
+  } while (tok);
+  PREPIX = ix; return ix;
+}
+async function prepGet(t) {
+  if (!navigator.onLine || !tokenOk()) return null;
+  const id = (await prepIndex()).get('tr-' + t.id + '.json'); if (!id) return null;
+  return await (await api('files/' + id + '?alt=media')).json();
+}
+async function prepPut(t, obj) {
+  const ix = await prepIndex(), name = 'tr-' + t.id + '.json', body = JSON.stringify(obj), id = ix.get(name);
+  if (id) { await api('files/' + id + '?uploadType=media', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body }, UPLOAD); return; }
+  const mp = '--cpcb\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({ name, parents: ['appDataFolder'] }) + '\r\n--cpcb\r\nContent-Type: application/json\r\n\r\n' + body + '\r\n--cpcb--';
+  const j = await (await api('files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=cpcb' }, body: mp }, UPLOAD)).json();
+  ix.set(name, j.id);
+}
+// Durée d'un chapitre sans le lire : MP3 à débit constant d'après l'en-tête, M4A/M4B d'après l'index
+async function durOf(t) {
+  const isMp3 = /\.mp3$/i.test(t.name || '') || /mpeg/.test(t.mime || '');
+  if (!isMp3) { const ix = await mp4Index(t); const a = ix.audio; return a.times[a.n - 1] + (a.times[1] - a.times[0] || 0.02); }
+  const size = await fileSize(t), mi = await mp3Info(t, size), h = await readRange(t, mi.start, mi.start + 4096), f = mp3Sync(h);
+  if (f < 0) throw new Error('mp3');
+  const ver = (h[f + 1] >> 3) & 3, br = MP3_BR[ver === 3 ? 1 : 2][h[f + 2] >> 4] * 1000;
+  // En-tête Xing/Info (MP3 à débit variable) : nombre exact de trames
+  const xi = (() => { for (let i = f + 4; i < Math.min(h.length - 12, f + 60); i++) if ((h[i] === 0x58 && h[i + 1] === 0x69 && h[i + 2] === 0x6e && h[i + 3] === 0x67) || (h[i] === 0x49 && h[i + 1] === 0x6e && h[i + 2] === 0x66 && h[i + 3] === 0x6f)) return i; return -1; })();
+  if (xi > 0 && (h[xi + 7] & 1)) { const frames = (h[xi + 8] << 24 | h[xi + 9] << 16 | h[xi + 10] << 8 | h[xi + 11]) >>> 0, sr = MP3_SR[ver][(h[f + 2] >> 2) & 3]; return frames * (ver === 3 ? 1152 : 576) / sr; }
+  return (mi.end - mi.start) * 8 / br;
+}
+const PREP = { run: false, stop: false, sid: '', title: '', i: 0, n: 0, pct: 0, msg: '' };
+async function prepStatus(s) {
+  const ix = await prepIndex().catch(() => new Map()); let done = 0;
+  for (const t of s.tomes) if (t.kind === 'audio' && ix.has('tr-' + t.id + '.json')) done++;
+  return { done, n: s.tomes.filter((t) => t.kind === 'audio').length };
+}
+async function prepareBook(s) {
+  if (PREP.run) return;
+  const model = SET.asrModel === 'auto' ? (navigator.gpu ? 'small' : 'base') : SET.asrModel;
+  Object.assign(PREP, { run: true, stop: false, sid: s.id, title: s.title, i: 0, n: 0, pct: 0, msg: 'Préparation…' }); prepPaint();
+  try {
+    await prepIndex(true);
+    const todo = s.tomes.filter((t) => t.kind === 'audio' && !PREPIX.has('tr-' + t.id + '.json'));
+    PREP.n = todo.length;
+    for (const t of todo) {
+      if (PREP.stop) break;
+      PREP.i++; PREP.pct = 0; PREP.msg = chapterLabelOf(t); prepPaint();
+      const dur = await durOf(t); let a = 0, segs = [];
+      while (a < dur - 0.5 && !PREP.stop) {
+        const win = await pcmWindow(t, a, Math.min(dur, a + 30), dur); if (!win) break;
+        const len = win.pcm.length / 16000, m = await TR.run(win.pcm, model);
+        const { news, end } = winSegs(m, win, len, dur);
+        segs = segs.filter((g) => g.s < a - 0.2 || g.s >= end).concat(news);
+        a = Math.max(a + 5, end); PREP.pct = Math.min(1, a / dur); prepPaint();
+      }
+      if (PREP.stop) break;
+      segs.sort((p, q) => p.s - q.s);
+      await idbPut('trans', t.id, { segs, cov: [[0, 1e9]], done: true }).catch(() => {});
+      await prepPut(t, { v: 1, model, dur, segs });
+      if (TR.t && TR.t.id === t.id) { TR.segs = segs; TR.cov = [[0, 1e9]]; TR.src = 'prep'; paintTranscript(false); }
+    }
+    PREP.msg = PREP.stop ? 'Arrêté' : 'Terminé'; if (!PREP.stop) toast('Texte prêt : « ' + s.title + ' »');
+  } catch (e) { PREP.msg = 'Erreur : ' + (e && e.message ? e.message : e); toast('La préparation du texte s’est arrêtée.'); }
+  finally { PREP.run = false; prepPaint(); }
+}
+function chapterLabelOf(t) { return t.title + (t.sub ? ' · ' + t.sub : ''); }
+function prepPaint() { const el = document.getElementById('prepbox'); if (el && window.renderPrepBox) el.innerHTML = renderPrepBox(); }

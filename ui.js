@@ -751,7 +751,8 @@ function renderSettings() {
     '<button class="it" data-act="afolder"><span class="lb"><span>Dossier des livres audio</span><small>' + esc(AROOT ? AROOT.name : 'Facultatif : en plus de « ' + ROOT.name + ' »') + '</small></span><span class="v" style="color:var(--link)">' + (AROOT ? 'Changer' : 'Choisir') + '</span></button>' +
     sw('transcribe', 'Retranscription en direct', 'Le texte du livre défile phrase par phrase pendant l’écoute') +
     segRow('asrModel', 'Reconnaissance', [['auto', 'Auto'], ['tiny', 'Rapide'], ['base', 'Équilibrée'], ['small', 'Précise']], ASR_TXT[SET.asrModel]) +
-    '<button class="it act" data-act="cleartr">Effacer les retranscriptions</button>' +
+    '<div id="prepbox">' + renderPrepBox() + '</div>' +
+    '<button class="it act" data-act="cleartr">Effacer les retranscriptions de cet appareil</button>' +
     '</div><span class="foot">La reconnaissance vocale tourne sur l’appareil : le son n’est envoyé nulle part. Le modèle est téléchargé une seule fois. Si un fichier .srt, .vtt ou .lrc porte le même nom que le livre audio, ses sous-titres sont utilisés à la place.</span></div>';
   const qual = '<div class="group"><h2>Qualité des pages</h2><div class="cell">' + segRow('quality', 'Affichage', [['eco', 'Économe'], ['std', 'Standard'], ['max', 'Maximale']], QUAL_TXT[SET.quality]) + '</div></div>';
   const hasConn = !!(navigator.connection && 'type' in navigator.connection);
@@ -802,6 +803,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.8', 'Préparer le texte d’un livre audio (Réglages › Livres audio) : retranscription précise faite d’avance sur le Mac, texte prêt et bien calé sur le téléphone. Retranscription en direct mieux calée sur les MP3 et plus solide sur iPhone.'],
   ['2.7.4', 'Plus léger sur iPhone : couvertures sans effets de flou coûteux, petit modèle de retranscription sur téléphone, et garde-fou si la mémoire manque.'],
   ['2.7.3', 'Vraies couvertures pour les livres et les livres audio (pochettes de l’édition audio française quand elles existent).'],
   ['2.7.2', 'Les livres de ton Drive sont trouvés tout seuls : le dossier « Livre Audio » et, juste à côté, le dossier « Livre » des PDF (réglable dans Réglages › Livres) ; une collection rangée en sous-dossiers (Harry Potter › T1, T2…) donne un livre par tome.'],
@@ -944,6 +946,7 @@ document.addEventListener('click', async (e) => {
     if (d.set === 'asrModel') { const s = $('#sub-asrModel'); if (s) s.textContent = ASR_TXT[val]; }
     return;
   }
+  if (d.prepsid) { const ps = seriesOf(d.prepsid); closeSheet(); if (ps) prepareBook(ps); return; }
   if (d.settype) { const sid = route().s, nt = d.settype; closeSheet(); setType(sid, nt); toast('Rangée dans les ' + PART_LABEL[nt]); PART = nt; ls.set('cpc:part', nt); renderSeries(sid); renderSide(); return; }
   if (d.broot) { BROOT = d.broot === 'none' ? null : { id: d.broot, name: d.name }; if (BROOT) { ls.set('cpc:broot', BROOT); ls.del('cpc:broot-off'); } else { ls.del('cpc:broot'); ls.set('cpc:broot-off', true); } closeSheet(); toast(BROOT ? 'Livres : « ' + d.name + ' »' : 'Dossier des livres retiré'); refreshLibrary(true); if (VIEW === 'settings') renderSettings(); return; }
   if (d.aroot) { AROOT = d.aroot === 'none' ? null : { id: d.aroot, name: d.name }; if (AROOT) { ls.set('cpc:aroot', AROOT); ls.del('cpc:aroot-off'); } else { ls.del('cpc:aroot'); ls.set('cpc:aroot-off', true); } closeSheet(); toast(AROOT ? 'Livres audio : « ' + d.name + ' »' : 'Dossier des livres audio retiré'); refreshLibrary(true); if (VIEW === 'settings') renderSettings(); return; }
@@ -965,7 +968,9 @@ document.addEventListener('click', async (e) => {
     case 'folder': openFolders(); break;
     case 'afolder': openFolders('aroot'); break;
     case 'bfolder': openFolders('broot'); break;
-    case 'cleartr': { try { await tx('trans', 'readwrite', (st) => st.clear()); } catch (err) {} if (TR.t) { TR.segs = []; TR.cov = []; } toast('Retranscriptions effacées'); break; }
+    case 'cleartr': { try { await tx('trans', 'readwrite', (st) => st.clear()); } catch (err) {} if (TR.t) { TR.segs = []; TR.cov = []; TR.src = 'asr'; } toast('Retranscriptions effacées'); break; }
+    case 'prep': openPrepSheet(); break;
+    case 'prepstop': PREP.stop = true; PREP.msg = 'Arrêt…'; prepPaint(); break;
     case 'news': openNews(); break;
     case 'dir': { const sid = route().s; setRtlPref(sid, !seriesRtl(sid)); paintSeriesHead(); toast(seriesRtl(sid) ? 'Sens manga : de droite à gauche' : 'Sens BD : de gauche à droite'); break; }
     case 'type': {
@@ -1001,6 +1006,18 @@ addEventListener('offline', render);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (ls.get('cpc:dirty', false)) syncProgress(); } else if (tokenOk()) syncProgress(); });
 
 /* ---------- Démarrage ---------- */
+// Texte préparé à l'avance : rangée des Réglages
+function renderPrepBox() {
+  if (PREP.run) return '<div class="it prepit"><span class="lb"><span>Préparation du texte · ' + esc(PREP.title) + '</span><small>' + esc(PREP.msg) + ' — chapitre ' + PREP.i + '/' + PREP.n + ' · ' + Math.round(PREP.pct * 100) + ' %</small><span class="pbar"><i style="width:' + Math.round(((PREP.i - 1 + PREP.pct) / Math.max(1, PREP.n)) * 100) + '%"></i></span></span><button class="v" data-act="prepstop" style="color:var(--red,#ff453a)">Arrêter</button></div>';
+  return '<button class="it" data-act="prep"><span class="lb"><span>Préparer le texte d’un livre</span><small>' + (PREP.msg && PREP.msg !== 'Préparation…' ? esc(PREP.msg) + ' · ' : '') + 'À faire sur le Mac : texte précis, prêt sur le téléphone</small></span><span class="v" style="color:var(--link)">Choisir</span></button>';
+}
+async function openPrepSheet() {
+  const list = allSeries().filter((s) => s.audio);
+  if (!list.length) { toast('Aucun livre audio dans la bibliothèque.'); return; }
+  openSheet('<div class="phead"><b>Préparer le texte</b><button data-act="closesheet">Annuler</button></div><p class="pnote">Le livre entier est retranscrit avec la reconnaissance précise, puis rangé dans ton Drive. Sur le téléphone, le texte s’affiche alors tout de suite, bien calé sur la voix. Compte environ 10 minutes par heure d’écoute sur le Mac ; garde l’appli ouverte pendant ce temps.</p><div class="cell" id="preplist">' +
+    list.map((s) => '<button class="it" data-prepsid="' + esc(s.id) + '"><span class="lb"><span>' + esc(s.title) + '</span><small data-pst="' + esc(s.id) + '">…</small></span></button>').join('') + '</div>');
+  for (const s of list) prepStatus(s).then((r) => { const el = document.querySelector('[data-pst="' + CSS.escape(s.id) + '"]'); if (el) el.textContent = r.done >= r.n ? 'Texte prêt ✓' : r.done ? r.done + ' chapitres prêts sur ' + r.n : r.n + ' chapitres'; });
+}
 async function boot() {
   applyTheme();
   // Garde-fou : si l'appli a planté pendant une retranscription, on passe au plus petit modèle, puis on la coupe
