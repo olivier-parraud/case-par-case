@@ -129,14 +129,19 @@ async function transcribeWin(pcm, off, ctx, depth) {
 const PAUSE_MARKED = 0.45, PAUSE_SENTENCE = 0.2, PAUSE_BREATH = 0.24;
 function groupLines(words, sils) {
   const out = []; if (!words.length) return out;
-  // Chaque silence mesuré dans le son est rattaché au premier mot qui démarre après son début :
-  // c'est la pause juste avant ce mot (l'heure des mots est approximative, celle des silences est exacte)
+  // Chaque silence mesuré dans le son est rattaché au mot qui reprend la parole après lui.
+  // (l'heure des mots est approximative : le mot d'avant une pause « déborde » souvent dans le silence ;
+  //  celle des silences est exacte)
+  const PUNCT = /[.,;:!?…»"]$/;
   const pauseBefore = words.map((w, k) => ({ d: k ? 0 : 9, end: w.s }));
   let k = 0;
   for (const [a, b] of sils) {
-    while (k < words.length && words[k].s < a - 0.08) k++;
+    while (k < words.length && words[k].s < b - 0.3) k++;
     if (k >= words.length) break;
-    if (k && b - a > pauseBefore[k].d && words[k].s < b + 0.9) pauseBefore[k] = { d: b - a, end: b };
+    let at = k;
+    // le mot d'après a été daté trop tôt (dans le silence) : la coupe va après la ponctuation qui le précède
+    if (at >= 2 && words[at - 1].s > a - 0.05 && PUNCT.test(words[at - 2].w) && !PUNCT.test(words[at - 1].w)) at--;
+    if (at && b - a > pauseBefore[at].d && words[at].s < b + 1.2) pauseBefore[at] = { d: b - a, end: b };
   }
   let cur = null;
   const close = (k) => { if (cur) { cur.e = k < words.length ? Math.max(cur.s + 0.2, words[k].s - pauseBefore[k].d) : cur.e; out.push(cur); cur = null; } };
