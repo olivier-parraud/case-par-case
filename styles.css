@@ -758,12 +758,50 @@ body.has-mini .page { padding-bottom: calc(var(--sb) + var(--tab-h) + 110px); }
 /* ---------- Livre audio : plein écran de lecture ---------- */
 .lfbar { display: none; }
 body.lfull #tabs, body.lfull #v-listen .navbar, body.lfull #miniplayer { visibility: hidden; }
-#lpage.full .ltrans { display: flex !important; position: fixed; inset: 0; z-index: 80; background: var(--bg); padding: calc(env(safe-area-inset-top) + 18px) max(22px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 10px) max(22px, env(safe-area-inset-left)); }
+#lpage.full .ltrans { display: block !important; position: fixed; inset: 0; z-index: 80; overflow: hidden; padding: 0; background: var(--lfbg); color: var(--lftx); touch-action: none; }
+#lpage.full { --lfbg: var(--bg); --lftx: var(--text); --lfdim: .4; --lfpast: .22; }
 #lpage.full .trstatus { display: none; }
-#lpage.full .trlines { flex: 1; padding: 30vh 0 55vh; max-width: 760px; width: 100%; margin: 0 auto; -webkit-mask-image: linear-gradient(180deg, transparent, #000 18%, #000 78%, transparent); mask-image: linear-gradient(180deg, transparent, #000 18%, #000 78%, transparent); }
-#lpage.full .trlines .ln { font-size: var(--lf, 30px); line-height: 1.34; font-weight: 700; padding: .28em .2em; transform: none; transition: opacity .5s ease, color .5s ease; }
-#lpage.full .trlines .ln.cur { transform: none; }
+/* le texte glisse d'une pièce (transform) : aucun masque ni défilement natif à recalculer à chaque image */
+#lpage.full .trlines { position: absolute; top: 0; left: 0; right: 0; max-width: 780px; margin: 0 auto; padding: 0 max(26px, env(safe-area-inset-right)) 0 max(26px, env(safe-area-inset-left)); overflow: visible; -webkit-mask-image: none; mask-image: none; will-change: transform; backface-visibility: hidden; }
+#lpage.full .ltrans::before, #lpage.full .ltrans::after { content: ''; position: absolute; left: 0; right: 0; z-index: 2; pointer-events: none; }
+#lpage.full .ltrans::before { top: 0; height: 26%; background: linear-gradient(180deg, var(--lfbg) 18%, transparent); }
+#lpage.full .ltrans::after { bottom: 0; height: 30%; background: linear-gradient(0deg, var(--lfbg) 22%, transparent); }
+#lpage.full .trlines .ln { font-size: var(--lf, 30px); line-height: 1.3; font-weight: 700; letter-spacing: -.015em; padding: .26em 0; margin: 0; color: var(--lftx); opacity: var(--lfdim); transform: none; border-radius: 0; transition: opacity .55s cubic-bezier(.2, .7, .2, 1); }
+#lpage.full .trlines .ln.past { opacity: var(--lfpast); }
+#lpage.full .trlines .ln.cur { opacity: 1; transform: none; }
 #lpage.full .trlines .ln:active { background: none; }
+.lfbg, .lfhead { display: none; }
+/* Style « Pochette en fond » : les couleurs de la pochette, très floues, qui dérivent lentement */
+#lpage.full[data-lfs="cover"] { --lfbg: #0c0c0e; --lftx: #fff; --lfdim: .5; --lfpast: .28; }
+#lpage.full[data-lfs="cover"] .lfbg { display: block; position: absolute; left: -25%; top: -25%; width: 150%; height: 150%; opacity: 0; transition: opacity .9s ease; animation: lfdrift 38s ease-in-out infinite alternate; will-change: transform; }
+#lpage.full[data-lfs="cover"] .lfbg.in { opacity: 1; }
+#lpage.full[data-lfs="cover"] .ltrans::before { background: linear-gradient(180deg, rgba(0, 0, 0, .42), transparent); }
+#lpage.full[data-lfs="cover"] .ltrans::after { background: linear-gradient(0deg, rgba(0, 0, 0, .5), transparent); }
+#lpage.full[data-lfs="cover"] .lft { background: linear-gradient(180deg, rgba(0, 0, 0, .55) 40%, transparent); }
+#lpage.full[data-lfs="cover"] .lfb { background: linear-gradient(0deg, rgba(0, 0, 0, .62) 55%, transparent); }
+#lpage.full[data-lfs="cover"] .lfch, #lpage.full[data-lfs="cover"] .lfb, #lpage.full[data-lfs="cover"] .lft { color: #fff; }
+#lpage.full[data-lfs="cover"] .lfx, #lpage.full[data-lfs="cover"] .lfa { background: rgba(255, 255, 255, .16); color: #fff; }
+#lpage.full[data-lfs="cover"] .lfb .lbtn { color: #fff; }
+#lpage.full[data-lfs="cover"] .lfprog { background: rgba(255, 255, 255, .2); }
+#lpage.full[data-lfs="cover"] .lfprog i { background: #fff; }
+#lpage.full[data-lfs="cover"] .lfctl .lplay { background: #fff; color: #000; }
+@keyframes lfdrift { 0% { transform: scale(1) rotate(0deg) translate3d(0, 0, 0); } 50% { transform: scale(1.12) rotate(7deg) translate3d(3%, -2%, 0); } 100% { transform: scale(1.06) rotate(-5deg) translate3d(-3%, 3%, 0); } }
+/* Style « Pochette en haut » : la pochette et le titre restent en haut, le texte défile dessous */
+#lpage.full[data-lfs="top"] .lfhead { display: flex; position: absolute; z-index: 3; left: 0; right: 0; top: 0; align-items: center; gap: 14px; max-width: 780px; margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 70px) max(26px, env(safe-area-inset-right)) 54px max(26px, env(safe-area-inset-left)); background: linear-gradient(180deg, var(--lfbg) 66%, transparent); }
+#lpage.full[data-lfs="top"] .lfhc { width: 76px; flex: none; }
+#lpage.full[data-lfs="top"] .lfhc .cov { border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .28); }
+#lpage.full[data-lfs="top"] .lfht { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+#lpage.full[data-lfs="top"] .lfht b { font: 700 18px/1.25 var(--display); letter-spacing: -.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#lpage.full[data-lfs="top"] .lfht span { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lpage.full[data-lfs="top"] .ltrans::before { top: 0; height: 40%; }
+/* Style « Page de livre » : papier, caractères à empattements, le texte se lit comme une page */
+#lpage.full[data-lfs="book"] { --lfbg: #1d1a16; --lftx: #eadfc9; --lfdim: .5; --lfpast: .32; }
+:root[data-theme="dark"] #lpage.full[data-lfs="book"] { --lfbg: #1d1a16; --lftx: #eadfc9; }
+:root[data-theme="light"] #lpage.full[data-lfs="book"] { --lfbg: #f3ead7; --lftx: #3a2f24; }
+#lpage.full[data-lfs="book"] .trlines .ln { font-family: 'New York', 'Iowan Old Style', 'Palatino', Georgia, serif; font-weight: 500; font-size: calc(var(--lf, 30px) * .82); line-height: 1.5; letter-spacing: 0; padding: .12em 0; }
+#lpage.full[data-lfs="book"] .lft, #lpage.full[data-lfs="book"] .lfb { --bg: var(--lfbg); }
+.lfst { width: auto !important; padding: 0 14px; border-radius: 20px !important; font: 600 13px/1 var(--text-font, inherit); white-space: nowrap; }
 #lpage.full .lfbar { display: block; position: fixed; inset: 0; z-index: 81; pointer-events: none; }
 .lft, .lfb { position: absolute; left: 0; right: 0; opacity: 0; transform: translateY(0); transition: opacity .3s ease, transform .3s var(--ease); pointer-events: none; }
 .lft { top: 0; display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top) + 12px) max(16px, env(safe-area-inset-right)) 28px max(20px, env(safe-area-inset-left));

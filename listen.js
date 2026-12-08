@@ -34,10 +34,12 @@ function renderListen(r) {
         '</div>' +
         '<div class="lerr" id="lerr" hidden></div>' +
       '</div>' +
-      '<div class="ltrans" id="ltrans"><div class="trstatus" id="trstatus"></div><div class="trlines" id="trlines"></div></div>' +
+      '<div class="ltrans" id="ltrans"><canvas class="lfbg" id="lfbg" width="6" height="9" aria-hidden="true"></canvas>' +
+        '<div class="lfhead" id="lfhead"><div class="lfhc">' + covHTML(t, 'lfcov') + '</div><div class="lfht"><b>' + esc(s.title) + '</b><span id="lfhch"></span></div></div>' +
+        '<div class="trstatus" id="trstatus"></div><div class="trlines" id="trlines"></div></div>' +
       // Plein écran de lecture : le texte en grand, les commandes par-dessus (elles se cachent pendant l'écoute)
       '<div class="lfbar" id="lfbar">' +
-        '<div class="lft"><span class="lfch" id="lfch"></span><button class="lfx press" data-au="fullexit" aria-label="Quitter le plein écran">' + I.close + '</button></div>' +
+        '<div class="lft"><button class="lfx lfst press" data-au="lfstyle" aria-label="Changer de présentation"><span id="lfstn"></span></button><span class="lfch" id="lfch"></span><button class="lfx press" data-au="fullexit" aria-label="Quitter le plein écran">' + I.close + '</button></div>' +
         '<div class="lfb"><div class="lfprog"><i id="lfprog"></i></div><div class="lfctl">' +
           '<button class="lfa press" data-au="lfsmall" aria-label="Texte plus petit">A<small>−</small></button>' +
           '<button class="lbtn press" data-au="back" aria-label="Reculer">' + I.back15 + '</button>' +
@@ -74,13 +76,14 @@ function enterFull() {
   if (!$('#lpage').classList.contains('tr-on')) { p.classList.add('tr-on'); }
   const de = document.documentElement, standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (!standalone && de.requestFullscreen && !document.fullscreenElement) de.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-  keepAwake(true); LST.scrolledAt = 0; lfUi(true); paintProgress(); paintTranscript(true); TR.kick();
+  keepAwake(true); LST.scrolledAt = 0; LF.manual = 0; lfApplyStyle(); lfUi(true); paintProgress(); paintTranscript(true); lfStart(); TR.kick();
 }
 function exitFull(keepFs) {
   const p = $('#lpage'); LST.full = false; document.body.classList.remove('lfull'); clearTimeout(lfHideT);
   if (p) { p.classList.remove('full', 'ui'); p.classList.toggle('tr-on', wide() || ls.get('cpc:trOn', true)); }
   if (!keepFs && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-  keepAwake(false); LST.scrolledAt = 0; if (p) paintTranscript(true);
+  keepAwake(false); LST.scrolledAt = 0; const box = $('#trlines'); if (box) box.style.transform = '';
+  if (p) paintTranscript(true);
 }
 // Commandes visibles un moment, puis cachées pendant l'écoute
 function lfUi(show) {
@@ -124,6 +127,7 @@ function paintProgress() {
   const ch = $('#lchap'); if (ch && A.chapters.length) { const l = chapterLabel(); if (ch.textContent !== l) ch.textContent = l; }
   const fp = $('#lfprog'); if (fp) fp.style.width = (d ? 100 * c / d : 0) + '%';
   const fc = $('#lfch'); if (fc && A.tome) { const l = (A.series ? A.series.title + ' · ' : '') + chapterLabel(); if (fc.textContent !== l) fc.textContent = l; }
+  const fh = $('#lfhch'); if (fh && A.tome) { const l = chapterLabel(); if (fh.textContent !== l) fh.textContent = l; }
 }
 function paintSleep() {
   const b = $('#lsleep'); if (!b) return;
@@ -147,7 +151,7 @@ function paintTrStatus() {
 }
 // Les morceaux de la reconnaissance coupent souvent une phrase en deux : on les recolle en vraies phrases
 const ABBR = /(?:^|\s)(?:M|MM|Mme|Mmes|Mlle|Mlles|Dr|Pr|Me|Mgr|St|Ste|cf|n°|p|vol|chap)\.$/i;
-let LINES_C = { src: null, n: -1, lines: [] };
+let LINES_C = { src: null, n: -1, lines: [], starts: [] };
 function trLines() {
   const segs = TR.segs;
   if (LINES_C.src === segs && LINES_C.n === segs.length) return LINES_C.lines;
@@ -168,7 +172,7 @@ function trLines() {
     if (grouped || !(ABBR.test(cur.text) || cur.text.length < 14)) { out.push(cur); cur = null; }
   }
   if (cur) out.push(cur);
-  LINES_C = { src: segs, n: segs.length, lines: out };
+  LINES_C = { src: segs, n: segs.length, lines: out, starts: out.map((l) => l.s) };
   return out;
 }
 function paintTranscript(full) {
@@ -184,26 +188,90 @@ function paintTranscript(full) {
   box.innerHTML = segs.map((g, i) => '<p class="ln" data-i="' + i + '" data-s="' + g.s.toFixed(2) + '">' + esc(g.text) + '</p>').join('') +
     (more ? '<p class="ln wait"><span class="dots"><i></i><i></i><i></i></span></p>' : '');
   LST.curLine = -1; highlightLine(AU.currentTime || 0, true);
+  if (LST.full) lfMeasure(full);
 }
 function highlightLine(time, jump) {
   const box = $('#trlines'); if (!box) return;
   const segs = trLines(); if (!segs.length) return;
-  let i = bsearch(segs.map((g) => g.s), time + 0.15);
+  let i = bsearch(LINES_C.starts, time + 0.15);
   if (segs[i].s > time + 0.15) i = -1;
   if (i === LST.curLine && !jump) return;
-  const els = box.children;
-  if (LST.curLine >= 0 && els[LST.curLine]) els[LST.curLine].classList.remove('cur');
+  const els = box.children, old = LST.curLine;
+  if (old >= 0 && els[old]) els[old].classList.remove('cur');
+  // seules les lignes entre l'ancienne et la nouvelle position changent d'état
+  if (jump || old < 0) { for (let k = 0; k < els.length; k++) els[k].classList.toggle('past', k < i); }
+  else { const a = Math.min(old, i), b = Math.max(old, i); for (let k = Math.max(0, a); k <= b && k < els.length; k++) els[k].classList.toggle('past', k < i); }
   LST.curLine = i;
-  for (let k = 0; k < els.length; k++) els[k].classList.toggle('past', k < i);
   const el = i >= 0 ? els[i] : null;
   if (el) el.classList.add('cur');
+  if (LST.full) return; // en plein écran, c'est le moteur de défilement fluide qui s'en charge
   // Défilement automatique, sauf si on vient de faire défiler à la main
   if (el && Date.now() - LST.scrolledAt > 4000) {
     LST.auto = true;
-    box.scrollTo({ top: Math.max(0, el.offsetTop - box.clientHeight * (LST.full ? 0.36 : 0.32)), behavior: jump || reduced ? 'auto' : 'smooth' });
+    box.scrollTo({ top: Math.max(0, el.offsetTop - box.clientHeight * 0.32), behavior: jump || reduced ? 'auto' : 'smooth' });
     setTimeout(() => { LST.auto = false; }, 700);
   }
 }
+
+/* ---------- Plein écran : défilement fluide ----------
+   Le texte glisse d'une seule pièce (transformation GPU, une image par écran), avec un ressort amorti :
+   pas de saut, pas de recalcul de mise en page. On peut le faire défiler au doigt ; il revient tout seul ensuite. */
+const LF = { y: 0, raf: 0, last: 0, pos: [], anchor: 0, manual: 0, drag: null, dragged: false, release: 0, snap: true, n: -1 };
+const LF_STYLES = [['plain', 'Texte seul'], ['cover', 'Pochette en fond'], ['top', 'Pochette en haut'], ['book', 'Page de livre']];
+const lfStyle = () => { const v = ls.get('cpc:lfStyle', 'cover'); return LF_STYLES.some((x) => x[0] === v) ? v : 'cover'; };
+function lfMeasure(snap) {
+  const box = $('#trlines'), tr = $('#ltrans'); if (!box || !tr) return;
+  LF.pos = Array.from(box.children, (el) => el.offsetTop + el.offsetHeight / 2);
+  LF.n = box.children.length;
+  LF.anchor = tr.clientHeight * (lfStyle() === 'top' ? 0.5 : 0.42) - box.offsetTop;
+  if (snap) LF.snap = true;
+}
+function lfFrame(ts) {
+  if (!LST.full) { LF.raf = 0; return; }
+  LF.raf = requestAnimationFrame(lfFrame);
+  const dt = Math.min(0.1, LF.last ? (ts - LF.last) / 1000 : 0.016); LF.last = ts;
+  const box = $('#trlines'); if (!box) return;
+  if (box.children.length !== LF.n) lfMeasure();
+  if (!AU.paused) highlightLine(AU.currentTime || 0);
+  const i = Math.max(0, LST.curLine);
+  if (!LF.drag && LF.manual && performance.now() - LF.release > 3500) LF.manual *= Math.exp(-dt / 0.28);
+  if (Math.abs(LF.manual) < 0.5 && !LF.drag) LF.manual = 0;
+  const target = (LF.pos[i] || 0) - LF.anchor + LF.manual;
+  if (LF.snap || reduced) { LF.y = target; LF.snap = false; }
+  else LF.y += (target - LF.y) * (1 - Math.exp(-dt / (LF.drag ? 0.02 : 0.16)));
+  if (Math.abs(target - LF.y) < 0.15) LF.y = target;
+  const v = 'translate3d(0,' + (-LF.y).toFixed(2) + 'px,0)';
+  if (box.style.transform !== v) box.style.transform = v;
+}
+function lfStart() { lfMeasure(true); if (!LF.raf) { LF.last = 0; LF.raf = requestAnimationFrame(lfFrame); } }
+// Pochette en fond : ses couleurs, très floues, qui bougent lentement (une toile minuscule étirée : presque aucun calcul)
+function lfPaintBg() {
+  const c = $('#lfbg'), t = A.tome; if (!c || !t) return;
+  const url = coverFor(t); if (!url) return;
+  const im = new Image(); im.referrerPolicy = 'no-referrer';
+  im.onload = () => { try { const x = c.getContext('2d'); x.clearRect(0, 0, 6, 9); x.drawImage(im, -1.5, 0, 9, 9); x.fillStyle = 'rgba(0,0,0,.36)'; x.fillRect(0, 0, 6, 9); c.classList.add('in'); } catch (e) {} };
+  im.src = url;
+}
+function lfApplyStyle() {
+  const p = $('#lpage'); if (!p) return;
+  const st = lfStyle(); p.dataset.lfs = st;
+  const n = $('#lfstn'); if (n) n.textContent = (LF_STYLES.find((x) => x[0] === st) || [])[1] || '';
+  if (st === 'cover') lfPaintBg();
+  requestAnimationFrame(() => { lfMeasure(true); });
+}
+document.addEventListener('pointerdown', (e) => {
+  if (!LST.full || !e.target.closest('#ltrans') || e.target.closest('.lft, .lfb')) return;
+  LF.drag = { y0: e.clientY, m0: LF.manual, moved: false }; LF.dragged = false;
+});
+document.addEventListener('pointermove', (e) => {
+  if (!LF.drag) return;
+  const dy = e.clientY - LF.drag.y0;
+  if (!LF.drag.moved && Math.abs(dy) > 8) LF.drag.moved = true;
+  if (LF.drag.moved) { LF.manual = LF.drag.m0 - dy; e.preventDefault(); }
+}, { passive: false });
+const lfUp = () => { if (!LF.drag) return; LF.dragged = LF.drag.moved; LF.drag = null; LF.release = performance.now(); };
+document.addEventListener('pointerup', lfUp); document.addEventListener('pointercancel', lfUp);
+addEventListener('resize', () => { if (LST.full) lfMeasure(); });
 
 /* ---------- Mini-lecteur ---------- */
 function paintMini() {
@@ -240,8 +308,9 @@ document.addEventListener('click', (e) => {
     case 'speed': cycleSpeed(); break;
     case 'trtoggle': { const on = !$('#lpage').classList.contains('tr-on'); $('#lpage').classList.toggle('tr-on', on); b.setAttribute('aria-pressed', on); ls.set('cpc:trOn', on); if (on) { LST.scrolledAt = 0; paintTranscript(true); TR.kick(); } break; }
     case 'full': enterFull(); break;
+    case 'lfstyle': { const k = LF_STYLES.findIndex((x) => x[0] === lfStyle()); ls.set('cpc:lfStyle', LF_STYLES[(k + 1) % LF_STYLES.length][0]); lfApplyStyle(); lfUi(true); break; }
     case 'fullexit': exitFull(); break;
-    case 'lfsmall': case 'lfbig': { const n = Math.max(18, Math.min(56, lfSize() + (b.dataset.au === 'lfbig' ? 3 : -3))); ls.set('cpc:lfSize', n); $('#lpage').style.setProperty('--lf', n + 'px'); LST.scrolledAt = 0; highlightLine(AU.currentTime || 0, true); lfUi(true); break; }
+    case 'lfsmall': case 'lfbig': { const n = Math.max(18, Math.min(56, lfSize() + (b.dataset.au === 'lfbig' ? 3 : -3))); ls.set('cpc:lfSize', n); $('#lpage').style.setProperty('--lf', n + 'px'); LST.scrolledAt = 0; highlightLine(AU.currentTime || 0, true); requestAnimationFrame(lfMeasure); lfUi(true); break; }
     case 'tron': setSet('transcribe', true); paintTranscript(true); TR.kick(); break;
     case 'retry': TR.fail = 0; TR.status = ''; paintTrStatus(); TR.kick(); break;
     case 'sleep':
@@ -267,12 +336,13 @@ document.addEventListener('click', (e) => {
   if (b.dataset.seek != null) { seekTo(+b.dataset.seek); closeSheet(); if (AU.paused) play(); return; }
   if (b.dataset.chfile) { bless(); closeSheet(); const t = TOMES.get(b.dataset.chfile); if (t) loadChapter(t, null, true); return; }
   if (b.dataset.s != null) {
-    if (LST.full) { lfUi(!$('#lpage').classList.contains('ui')); return; }
+    if (LST.full) { if (LF.dragged) { LF.dragged = false; return; } lfUi(!$('#lpage').classList.contains('ui')); return; }
     LST.scrolledAt = 0; seekTo(+b.dataset.s); if (AU.paused) play();
   }
 });
 // Plein écran : un toucher n'importe où sur le texte montre ou cache les commandes
 document.addEventListener('click', (e) => {
   if (!LST.full || e.target.closest('.lft, .lfb, #trlines .ln[data-s]')) return;
+  if (LF.dragged) { LF.dragged = false; return; }
   if (e.target.closest('#ltrans')) lfUi(!$('#lpage').classList.contains('ui'));
 });
