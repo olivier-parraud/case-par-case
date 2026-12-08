@@ -804,6 +804,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.9.1', 'Plein écran : deux fonds au choix, « Fond pochette » ou « Fond uni » (bouton en haut à gauche).'],
   ['2.9', 'Plein écran des livres audio plus fluide : le texte glisse sans à-coups, et se fait défiler au doigt. Quatre présentations au choix (bouton en haut à gauche) : pochette en fond, texte seul, pochette en haut, page de livre.'],
   ['2.8.5', 'Texte des livres audio découpé selon les pauses du narrateur : la ligne en blanc suit sa voix, groupe de mots par groupe de mots. « Tous les livres audio » dans Préparer le texte.'],
   ['2.8.4', 'Texte des livres audio plus juste : préparation avec le grand modèle Whisper (large v3 turbo) sur le Mac, répétitions parasites supprimées, texte remis à jour quand tu avances ou recules. pour lire le texte en grand pendant l’écoute (bouton à côté de « Texte »). L’écran reste allumé, les commandes se cachent toutes seules.'],

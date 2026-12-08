@@ -217,7 +217,7 @@ function highlightLine(time, jump) {
    Le texte glisse d'une seule pièce (transformation GPU, une image par écran), avec un ressort amorti :
    pas de saut, pas de recalcul de mise en page. On peut le faire défiler au doigt ; il revient tout seul ensuite. */
 const LF = { y: 0, raf: 0, last: 0, pos: [], anchor: 0, manual: 0, drag: null, dragged: false, release: 0, snap: true, n: -1 };
-const LF_STYLES = [['plain', 'Texte seul'], ['cover', 'Pochette en fond'], ['top', 'Pochette en haut'], ['book', 'Page de livre']];
+const LF_STYLES = [['cover', 'Fond pochette'], ['plain', 'Fond uni']];
 const lfStyle = () => { const v = ls.get('cpc:lfStyle', 'cover'); return LF_STYLES.some((x) => x[0] === v) ? v : 'cover'; };
 function lfMeasure(snap) {
   const box = $('#trlines'), tr = $('#ltrans'); if (!box || !tr) return;
