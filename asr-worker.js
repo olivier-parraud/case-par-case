@@ -22,10 +22,35 @@ async function ensure(model) {
   })();
   try { await loading; } finally { loading = null; }
 }
+// Préparation précise : on pilote le modèle nous-mêmes pour lui donner une invite (noms propres du livre + les phrases
+// qui précèdent, comme le fait Whisper d'origine) et récupérer l'heure de chaque mot (alignement par attention croisée).
+async function gen(m) {
+  const tok = asr.tokenizer, idOf = (x) => tok.convert_tokens_to_ids([x])[0];
+  const SOT = idOf('<|startoftranscript|>'), FR = idOf('<|fr|>'), TRN = idOf('<|transcribe|>'), NOTS = idOf('<|notimestamps|>'), PREV = idOf('<|startofprev|>'), EOT = idOf('<|endoftext|>');
+  const feats = (await asr.processor(m.pcm)).input_features;
+  let pids = m.prompt ? tok.encode(' ' + m.prompt.trim(), { add_special_tokens: false }) : [];
+  if (pids.length > 200) pids = pids.slice(-200);
+  const dec = (pids.length ? [PREV, ...pids] : []).concat([SOT, FR, TRN, NOTS]);
+  const opts = { inputs: feats, decoder_input_ids: [dec], max_new_tokens: Math.max(64, 444 - dec.length), return_token_timestamps: true, num_frames: Math.min(3000, Math.ceil(m.pcm.length / 160)) };
+  if (m.temperature) Object.assign(opts, { do_sample: true, temperature: m.temperature, top_k: 0 });
+  const out = await asr.model.generate(opts);
+  const seq = Array.from(out.sequences.tolist()[0], Number), ts = Array.from(out.token_timestamps.tolist()[0], Number);
+  // Mots : un jeton qui commence par une espace ouvre un mot ; la ponctuation et l'apostrophe se collent au mot précédent
+  const words = []; let cur = null;
+  for (let i = dec.length; i < seq.length; i++) {
+    const id = seq[i]; if (id >= EOT) continue;
+    const piece = tok.decode([id]);
+    const opens = /^\s/.test(piece) && !/^\s*[,.;:!?…)»]/.test(piece);
+    if (!cur || opens) { if (cur) words.push(cur); cur = { ids: [id], s: ts[i] }; } else cur.ids.push(id);
+  }
+  if (cur) words.push(cur);
+  return { words: words.map((w) => ({ w: tok.decode(w.ids).trim(), s: w.s })).filter((w) => w.w), dur: m.pcm.length / 16000 };
+}
 self.onmessage = async (e) => {
   const m = e.data;
   try {
     if (m.type === 'load') { await ensure(m.model); return; }
+    if (m.type === 'gen') { await ensure(m.model); postMessage({ type: 'done', id: m.id, ...(await gen(m)) }); return; }
     if (m.type === 'run') {
       await ensure(m.model);
       const dur = m.pcm.length / 16000;

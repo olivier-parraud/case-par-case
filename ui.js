@@ -804,6 +804,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.10', 'Préparation du texte des livres audio refaite pour la précision : passages coupés dans les silences, noms propres du livre fournis au modèle, chaque passage vérifié et refait s’il est incomplet, lignes changées seulement aux pauses marquées du narrateur. Elle reprend toute seule si l’onglet a été fermé.'],
   ['2.9.1', 'Plein écran : deux fonds au choix, « Fond pochette » ou « Fond uni » (bouton en haut à gauche).'],
   ['2.9', 'Plein écran des livres audio plus fluide : le texte glisse sans à-coups, et se fait défiler au doigt. Quatre présentations au choix (bouton en haut à gauche) : pochette en fond, texte seul, pochette en haut, page de livre.'],
   ['2.8.5', 'Texte des livres audio découpé selon les pauses du narrateur : la ligne en blanc suit sa voix, groupe de mots par groupe de mots. « Tous les livres audio » dans Préparer le texte.'],
@@ -955,7 +956,7 @@ document.addEventListener('click', async (e) => {
   if (d.prepsid) {
     closeSheet();
     const q = d.prepsid === '__all' ? allSeries().filter((x) => x.audio).sort((a, b) => natural(a.title, b.title)) : [seriesOf(d.prepsid)].filter(Boolean);
-    (async () => { for (const ps of q) { PREP.stop = false; await prepareBook(ps); if (PREP.stop || /^Erreur|Arrêt/.test(PREP.msg)) break; } })();
+    PREP.stop = false; prepareQueue(q.map((x) => x.id));
     return;
   }
   if (d.settype) { const sid = route().s, nt = d.settype; closeSheet(); setType(sid, nt); toast('Rangée dans les ' + PART_LABEL[nt]); PART = nt; ls.set('cpc:part', nt); renderSeries(sid); renderSide(); return; }
@@ -981,7 +982,7 @@ document.addEventListener('click', async (e) => {
     case 'bfolder': openFolders('broot'); break;
     case 'cleartr': { try { await tx('trans', 'readwrite', (st) => st.clear()); } catch (err) {} if (TR.t) { TR.segs = []; TR.cov = []; TR.src = 'asr'; } toast('Retranscriptions effacées'); break; }
     case 'prep': openPrepSheet(); break;
-    case 'prepstop': PREP.stop = true; PREP.msg = 'Arrêt…'; prepPaint(); break;
+    case 'prepstop': prepStop(); break;
     case 'news': openNews(); break;
     case 'dir': { const sid = route().s; setRtlPref(sid, !seriesRtl(sid)); paintSeriesHead(); toast(seriesRtl(sid) ? 'Sens manga : de droite à gauche' : 'Sens BD : de gauche à droite'); break; }
     case 'type': {
@@ -1025,7 +1026,7 @@ function renderPrepBox() {
 async function openPrepSheet() {
   const list = allSeries().filter((s) => s.audio);
   if (!list.length) { toast('Aucun livre audio dans la bibliothèque.'); return; }
-  openSheet('<div class="phead"><b>Préparer le texte</b><button data-act="closesheet">Annuler</button></div><p class="pnote">Le livre entier est retranscrit avec la reconnaissance précise, puis rangé dans ton Drive. Sur le téléphone, le texte s’affiche alors tout de suite, bien calé sur la voix. Sur le Mac, le grand modèle de reconnaissance est téléchargé une fois (1,3 Go), puis compte environ 5 minutes par heure d’écoute ; garde l’appli ouverte pendant ce temps.</p><div class="cell" id="preplist">' +
+  openSheet('<div class="phead"><b>Préparer le texte</b><button data-act="closesheet">Annuler</button></div><p class="pnote">Le livre entier est retranscrit avec la reconnaissance précise, puis rangé dans ton Drive. Sur le téléphone, le texte s’affiche alors tout de suite, bien calé sur la voix. Sur le Mac, le grand modèle de reconnaissance est téléchargé une fois (1,3 Go). Chaque passage est vérifié et refait s’il est incomplet : compte environ 10 minutes par heure d’écoute. Laisse cet onglet ouvert au premier plan ; s’il est fermé, la préparation reprend toute seule à la réouverture de l’appli.</p><div class="cell" id="preplist">' +
     (list.length > 1 ? '<button class="it" data-prepsid="__all"><span class="lb"><span style="font-weight:600">Tous les livres audio</span><small>L’un après l’autre</small></span></button>' : '') +
     list.map((s) => '<button class="it" data-prepsid="' + esc(s.id) + '"><span class="lb"><span>' + esc(s.title) + '</span><small data-pst="' + esc(s.id) + '">…</small></span></button>').join('') + '</div>');
   for (const s of list) prepStatus(s).then((r) => { const el = document.querySelector('[data-pst="' + CSS.escape(s.id) + '"]'); if (el) el.textContent = r.done >= r.n ? 'Texte prêt ✓' : r.done ? r.done + ' chapitres prêts sur ' + r.n : r.n + ' chapitres'; });
