@@ -818,3 +818,18 @@ body.lfull #tabs, body.lfull #v-listen .navbar, body.lfull #miniplayer { visibil
 .lfa { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: baseline; justify-content: center; padding-top: 14px; box-sizing: border-box; color: var(--text); font: 600 16px/1 var(--display); background: var(--fill); }
 .lfa.big { font-size: 21px; padding-top: 12px; }
 .lfa small { font-size: .7em; margin-left: 1px; }
+
+/* Flou progressif des lignes autour de la ligne lue (plein écran et écran d'écoute) — comme les paroles d'Apple Music */
+.trlines .ln { transition: opacity .5s cubic-bezier(.2, .7, .2, 1), filter .5s cubic-bezier(.2, .7, .2, 1), color .5s ease; }
+.trlines .ln[data-d="1"] { filter: blur(.8px); }
+.trlines .ln[data-d="2"] { filter: blur(1.6px); }
+.trlines .ln[data-d="3"] { filter: blur(2.3px); }
+.trlines .ln[data-d="4"], .trlines .ln[data-d="5"] { filter: blur(3px); }
+#lpage.full .trlines .ln[data-d="1"] { filter: blur(1.2px); }
+#lpage.full .trlines .ln[data-d="2"] { filter: blur(2.2px); }
+#lpage.full .trlines .ln[data-d="3"] { filter: blur(3.2px); }
+#lpage.full .trlines .ln[data-d="4"], #lpage.full .trlines .ln[data-d="5"] { filter: blur(4px); }
+#lpage.full .trlines .ln[data-d="5"] { opacity: .16; }
+.trlines .ln.cur, #lpage.scrub .trlines .ln, .listen:not(.full) .trlines:hover .ln { filter: none !important; }
+@media (prefers-reduced-motion: reduce) { .trlines .ln[data-d] { filter: none !important; } }
+#lpage.full.nocur, #lpage.full.nocur * { cursor: none !important; }

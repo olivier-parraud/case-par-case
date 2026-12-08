@@ -804,6 +804,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.11', 'Livres audio : les lignes avant et après celle lue deviennent floues, comme les paroles d’Apple Music (net dès que tu fais défiler). En plein écran sur ordinateur, la souris disparaît quand elle ne bouge pas. Préparation du texte : passages oubliés réécoutés et complétés, et reconnexion automatique à Google pour tourner toute la nuit.'],
   ['2.10', 'Préparation du texte des livres audio refaite pour la précision : passages coupés dans les silences, noms propres du livre fournis au modèle, chaque passage vérifié et refait s’il est incomplet, lignes changées seulement aux pauses marquées du narrateur. Elle reprend toute seule si l’onglet a été fermé.'],
   ['2.9.1', 'Plein écran : deux fonds au choix, « Fond pochette » ou « Fond uni » (bouton en haut à gauche).'],
   ['2.9', 'Plein écran des livres audio plus fluide : le texte glisse sans à-coups, et se fait défiler au doigt. Quatre présentations au choix (bouton en haut à gauche) : pochette en fond, texte seul, pochette en haut, page de livre.'],

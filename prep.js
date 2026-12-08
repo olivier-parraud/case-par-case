@@ -94,8 +94,8 @@ function quality(words, en, len) {
   let rep = 0; for (let i = 1; i < n; i++) if (nrmTx(words[i].w) && nrmTx(words[i].w) === nrmTx(words[i - 1].w)) rep++;
   const loop = LOOP_RE.test(txt) || rep >= 3;
   const rate = n / Math.max(0.5, vo.v);
-  const headMiss = vo.v > 2 && n > 0 && words[0].s - vo.first > 3;
-  const tailMiss = vo.v > 2 && n > 0 && vo.last - words[n - 1].s > 4;
+  const headMiss = vo.v > 2 && n > 0 && words[0].s - vo.first > 1.8;
+  const tailMiss = vo.v > 2 && n > 0 && vo.last - words[n - 1].s > 2.2;
   const empty = vo.v > 2 && n === 0;
   const thin = vo.v > 4 && rate < 1.5;
   const ok = !loop && !headMiss && !tailMiss && !empty && !thin;
@@ -121,8 +121,36 @@ async function transcribeWin(pcm, off, ctx, depth) {
     const both = a.concat(b), q2 = quality(both, en, len);
     if (q2.score > best.q.score) best = { words: both, q: q2 };
   }
+  let words = best ? best.words : [];
+  if (!depth && !PREP.stop) words = await fillHoles(pcm, en, words, ctx);
   ctx.stats.wins++; if (best && !best.q.ok) ctx.stats.weak++;
-  return (best ? best.words : []).map((w) => ({ w: w.w, s: off + w.s }));
+  return words.map((w) => ({ w: w.w, s: off + w.s }));
+}
+
+// Phrase sautée : un passage où le narrateur parle (entre deux pauses) sans aucun mot écrit en face.
+// On réécoute ce passage seul, avec ce qui précède comme contexte, et on insère les mots retrouvés.
+async function fillHoles(pcm, en, words, ctx) {
+  const len = pcm.length / 16000, sl = silences(en, 0).filter((x) => x[1] - x[0] >= 0.25);
+  const bounds = [[0, 0], ...sl, [len, len]], holes = [];
+  for (let i = 0; i + 1 < bounds.length; i++) {
+    const a = bounds[i][1], b = bounds[i + 1][0]; if (b - a < 1.2) continue;
+    const n = words.filter((w) => w.s >= a - 0.4 && w.s < b + 0.2).length;
+    if (n / (b - a) < 0.6) holes.push([a, b]);
+  }
+  for (const [a, b] of holes.slice(0, 4)) {
+    if (PREP.stop) break;
+    const x0 = Math.max(0, a - 0.3), x1 = Math.min(len, b + 0.3);
+    const before = words.filter((w) => w.s < a).slice(-40).map((w) => w.w).join(' ');
+    let r = null; try { r = await TR.gen(pcm.slice(Math.round(x0 * 16000), Math.round(x1 * 16000)), ctx.model, ctx.gloss + '. ' + before, 0); } catch (e) { continue; }
+    const got = (r.words || []).map((w) => ({ w: w.w, s: x0 + w.s })).filter((w) => w.s >= a - 0.25 && w.s < b + 0.25);
+    if (!got.length) continue;
+    const prev = words.filter((w) => w.s < a - 0.4).slice(-1)[0], next = words.filter((w) => w.s >= b + 0.2)[0];
+    if (prev && nrmTx(got[0].w) === nrmTx(prev.w)) got.shift();
+    if (got.length && next && nrmTx(got[got.length - 1].w) === nrmTx(next.w)) got.pop();
+    words = words.filter((w) => !(w.s >= a - 0.4 && w.s < b + 0.2)).concat(got).sort((p, q) => p.s - q.s);
+    ctx.stats.filled = (ctx.stats.filled || 0) + 1;
+  }
+  return words;
 }
 
 /* ---------- Les lignes : on ne change de ligne qu'aux pauses marquées ---------- */
@@ -178,6 +206,7 @@ async function prepChapter(t, ctx) {
   if (!st || st.v !== 5) st = { v: 5, a: 0, words: [], sils: [] };
   ctx.prev = st.words.slice(-45).map((w) => w.w).join(' ');
   while (st.a < dur - 0.3 && !PREP.stop) {
+    if (!tokenOk() || AUTH.tok.exp - Date.now() < 5 * 60e3) await prepRelogin();
     const a = st.a, end0 = Math.min(dur, a + 30);
     const win = await pcmWindow(t, a, end0, dur); if (!win) throw new Error('audio illisible');
     let pcm = win.pcm, off = win.start;
@@ -202,6 +231,16 @@ async function prepChapter(t, ctx) {
   return { lines, dur, wip: WIP, words, sils };
 }
 
+// La connexion Google dure une heure : avant qu'elle expire, on se reconnecte en silence (aller-retour de page) ;
+// la préparation, enregistrée passage par passage, reprend d'elle-même au retour.
+async function prepRelogin() {
+  const last = ls.get('cpc:silentFail', 0);
+  if (last && Date.now() - last < 15 * 60e3) throw new NeedAuth();
+  ls.set('cpc:prepRelog', Date.now());
+  login(true, { v: 'settings' });
+  await new Promise(() => {});
+}
+
 /* ---------- Un livre, puis la file d'attente (qui reprend toute seule) ---------- */
 let prepLock = null;
 async function prepAwake(on) {
@@ -214,7 +253,7 @@ async function prepareBook(s) {
   if (!prepCanRun()) { toast('La préparation du texte se fait sur le Mac (ou un ordinateur avec carte graphique).'); return; }
   const gloss = glossaryFor(s);
   const ctx = { model: 'turbo', gloss, prev: '', fix: nameFixer(gloss), stats: { wins: 0, weak: 0 } };
-  Object.assign(PREP, { run: true, stop: false, sid: s.id, title: s.title, i: 0, n: 0, pct: 0, msg: 'Préparation…' }); prepPaint(); prepAwake(true);
+  Object.assign(PREP, { run: true, stop: false, err: null, sid: s.id, title: s.title, i: 0, n: 0, pct: 0, msg: 'Préparation…' }); prepPaint(); prepAwake(true);
   try {
     await prepIndex(true);
     const todo = s.tomes.filter((t) => t.kind === 'audio' && !PREPIX.has('tr4-' + t.id + '.json'));
@@ -229,7 +268,7 @@ async function prepareBook(s) {
       if (TR.t && TR.t.id === t.id) { TR.segs = r.lines; TR.cov = [[0, 1e9]]; TR.src = 'prep'; TR.ver = 4; paintTranscript(true); }
     }
     PREP.msg = PREP.stop ? 'Arrêté' : 'Terminé'; if (!PREP.stop) toast('Texte prêt : « ' + s.title + ' »');
-  } catch (e) { PREP.msg = 'Erreur : ' + (e && e.message ? e.message : e); }
+  } catch (e) { PREP.err = e; PREP.msg = 'Erreur : ' + (e instanceof NeedAuth ? 'connexion Google expirée' : e && e.message ? e.message : e); }
   finally { PREP.run = false; prepPaint(); if (!PREPQ_RUNNING) prepAwake(false); }
 }
 let PREPQ_RUNNING = false;
@@ -245,6 +284,7 @@ async function prepareQueue(ids) {
       if (!s) { ls.set('cpc:prepq', q.slice(1)); continue; }
       await prepareBook(s);
       if (PREP.stop) break;
+      if (PREP.err instanceof NeedAuth) { try { await prepRelogin(); } catch (e) { toast('Reconnecte-toi à Google pour continuer la préparation du texte.'); break; } }
       if (/^Erreur/.test(PREP.msg)) { if (++fails > 3) break; await new Promise((r) => setTimeout(r, 20000 * fails)); continue; }
       fails = 0; ls.set('cpc:prepq', ls.get('cpc:prepq', []).filter((x) => x !== s.id));
     }

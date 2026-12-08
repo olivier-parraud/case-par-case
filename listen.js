@@ -54,7 +54,13 @@ function renderListen(r) {
   bar.addEventListener('input', () => { LST.drag = true; const d = AU.duration || 0; $('#lcur').textContent = fmtTime(d * bar.value / 1000); $('#lleft').textContent = '-' + fmtTime(d - d * bar.value / 1000); bar.style.setProperty('--p', bar.value / 10 + '%'); });
   bar.addEventListener('change', () => { LST.drag = false; seekTo((AU.duration || 0) * bar.value / 1000); });
   const lines = $('#trlines');
-  lines.addEventListener('scroll', () => { if (!LST.auto) LST.scrolledAt = Date.now(); }, { passive: true });
+  let scrubT = 0;
+  lines.addEventListener('scroll', () => {
+    if (LST.auto || LST.full) return;
+    LST.scrolledAt = Date.now();
+    // on relit à la main : plus de flou le temps de parcourir le texte
+    const p = $('#lpage'); if (p) { p.classList.add('scrub'); clearTimeout(scrubT); scrubT = setTimeout(() => p.classList.remove('scrub'), 4000); }
+  }, { passive: true });
   LST.curLine = -1;
   $('#lpage').style.setProperty('--lf', lfSize() + 'px');
   if (LST.full) { LST.full = false; enterFull(); }
@@ -204,6 +210,9 @@ function highlightLine(time, jump) {
   LST.curLine = i;
   const el = i >= 0 ? els[i] : null;
   if (el) el.classList.add('cur');
+  // Flou progressif autour de la ligne lue (comme les paroles d'Apple Music) : seules les lignes proches changent
+  const D = 5, lo = Math.max(0, Math.min(old < 0 || jump ? 0 : old, i) - D - 1), hi = Math.min(els.length - 1, Math.max(old < 0 || jump ? els.length - 1 : old, i) + D + 1);
+  for (let k = lo; k <= hi; k++) { const d = i < 0 ? D : Math.min(D, Math.abs(k - i)); if (els[k].dataset.d !== String(d)) els[k].dataset.d = d; }
   if (LST.full) return; // en plein écran, c'est le moteur de défilement fluide qui s'en charge
   // Défilement automatique, sauf si on vient de faire défiler à la main
   if (el && Date.now() - LST.scrolledAt > 4000) {
@@ -235,6 +244,7 @@ function lfFrame(ts) {
   if (!AU.paused) highlightLine(AU.currentTime || 0);
   const i = Math.max(0, LST.curLine);
   if (!LF.drag && LF.manual && performance.now() - LF.release > 3500) LF.manual *= Math.exp(-dt / 0.28);
+  const sc = !!LF.drag || Math.abs(LF.manual) > 4, pg = $('#lpage'); if (pg && pg.classList.contains('scrub') !== sc) pg.classList.toggle('scrub', sc);
   if (Math.abs(LF.manual) < 0.5 && !LF.drag) LF.manual = 0;
   const target = (LF.pos[i] || 0) - LF.anchor + LF.manual;
   if (LF.snap || reduced) { LF.y = target; LF.snap = false; }
@@ -263,11 +273,19 @@ document.addEventListener('pointerdown', (e) => {
   if (!LST.full || !e.target.closest('#ltrans') || e.target.closest('.lft, .lfb')) return;
   LF.drag = { y0: e.clientY, m0: LF.manual, moved: false }; LF.dragged = false;
 });
+// Souris : elle disparaît quand elle ne bouge plus ; en bougeant, elle fait revenir les commandes
+let lfMouseT = 0;
+document.addEventListener('mousemove', () => {
+  const p = $('#lpage'); if (!p || !LST.full) return;
+  p.classList.remove('nocur'); clearTimeout(lfMouseT);
+  if (!p.classList.contains('ui')) lfUi(true);
+  lfMouseT = setTimeout(() => { if (LST.full && !document.querySelector('.lft:hover, .lfb:hover')) p.classList.add('nocur'); }, 2200);
+});
 document.addEventListener('pointermove', (e) => {
   if (!LF.drag) return;
   const dy = e.clientY - LF.drag.y0;
   if (!LF.drag.moved && Math.abs(dy) > 8) LF.drag.moved = true;
-  if (LF.drag.moved) { LF.manual = LF.drag.m0 - dy; e.preventDefault(); }
+  if (LF.drag.moved) { LF.manual = LF.drag.m0 - dy; e.preventDefault(); $('#lpage').classList.add('scrub'); }
 }, { passive: false });
 const lfUp = () => { if (!LF.drag) return; LF.dragged = LF.drag.moved; LF.drag = null; LF.release = performance.now(); };
 document.addEventListener('pointerup', lfUp); document.addEventListener('pointercancel', lfUp);
