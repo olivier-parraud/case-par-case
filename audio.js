@@ -450,9 +450,9 @@ const TR = {
     if (t.subId) {
       try { this.segs = parseSubs(await (await api('files/' + t.subId + '?alt=media&supportsAllDrives=true')).text()); this.src = 'subs'; this.cov = [[0, 1e9]]; } catch (e) {}
     }
-    if (this.src !== 'subs') { try { const c = await idbGet('trans', t.id); if (c && this.t === t) { this.segs = c.segs || []; this.cov = c.cov || []; if (c.done) { this.src = 'prep'; this.ver = c.ver || 1; } } } catch (e) {} }
+    if (this.src !== 'subs') { try { const c = await idbGet('trans', t.id); if (c && this.t === t) { this.segs = c.words && window.linesFromPrep ? linesFromPrep(c.words, c.sils || []) : c.segs || []; this.cov = c.cov || []; if (c.done) { this.src = 'prep'; this.ver = c.ver || 1; } } } catch (e) {} }
     if ((this.src === 'asr' || (this.src === 'prep' && this.ver < 4)) && this.t === t) { // texte préparé à l'avance sur le Mac (ou une version plus précise) ?
-      try { const p = await prepGet(t); if (p && p.segs && this.t === t && (this.src === 'asr' || p.ver > this.ver)) { this.segs = p.segs; this.cov = [[0, 1e9]]; this.src = 'prep'; this.ver = p.ver; idbPut('trans', t.id, { segs: p.segs, cov: this.cov, done: true, ver: p.ver }).catch(() => {}); paintTranscript(true); } } catch (e) {}
+      try { const p = await prepGet(t); if (p && p.segs && this.t === t && (this.src === 'asr' || p.ver > this.ver)) { this.segs = p.words && window.linesFromPrep ? linesFromPrep(p.words, p.sils || []) : p.segs; this.cov = [[0, 1e9]]; this.src = 'prep'; this.ver = p.ver; idbPut('trans', t.id, { segs: p.segs, words: p.words, sils: p.sils, cov: this.cov, done: true, ver: p.ver }).catch(() => {}); paintTranscript(true); } } catch (e) {}
     }
     if (this.t === t) { paintTranscript(true); this.kick(); }
   },

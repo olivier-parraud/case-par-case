@@ -9,7 +9,7 @@
 /* ---------- Noms propres (traduction française de Jean-François Ménard) ---------- */
 const HP_NAMES = {
   0: 'Harry Potter, Ron Weasley, Hermione Granger, Albus Dumbledore, Minerva McGonagall, Hagrid, Severus Rogue, Voldemort, Poudlard, Moldus, Gryffondor, Serpentard, Poufsouffle, Serdaigle, Quidditch, Drago Malefoy, Neville Londubat, Dursley, Privet Drive, Dudley, Pétunia, Vernon, Hedwige, Rusard, Miss Teigne, Peeves, Fred, George, Ginny, Percy, Mrs Weasley',
-  1: 'Grunnings, Chemin de Traverse, Chaudron Baveur, Gringotts, Ollivander, Gripsec, Quirrell, Touffu, Norbert, Nicolas Flamel, Riséd, Nimbus 2000, Vif d\'or, Souafle, Cognards, Choixpeau, Olivier Dubois, Bibine, Pomfresh, Flitwick, Chourave, Firenze, Seamus Finnigan, Dean Thomas, Lee Jordan, Crabbe, Goyle, Bertie Crochue, Chocogrenouilles, Croûtard, Vous-Savez-Qui',
+  1: 'Grunnings, Chemin de Traverse, Chaudron Baveur, Gringotts, Ollivander, Gripsec, Quirrell, Touffu, Norbert, Nicolas Flamel, Riséd, Nimbus 2000, Vif d\'or, Souafle, Cognards, Choixpeau, Olivier Dubois, Bibine, Pomfresh, Flitwick, Chourave, Firenze, Seamus Finnigan, Dean Thomas, Lee Jordan, Crabbe, Goyle, Bertie Crochue, Chocogrenouilles, Croûtard, Éteignoir, Vous-Savez-Qui',
   2: 'Dobby, Gilderoy Lockhart, Mimi Geignarde, Fumseck, Tom Jedusor, Lucius Malefoy, Aragog, Basilic, Terrier, Saule cogneur, Allée des Embrumes, Barjow et Beurk, Colin Crivey, Justin Finch-Fletchley, Ernie Macmillan, Pénélope Deauclaire, Nick Quasi-Sans-Tête, Polynectar, Sang-de-Bourbe, Fourchelang, Errol, Croûtard',
   3: 'Sirius Black, Remus Lupin, Peter Pettigrow, Croûtard, Pattenrond, Buck, Hippogriffe, Détraqueurs, Azkaban, Pré-au-Lard, Honeydukes, Trois Balais, Cabane hurlante, Carte du Maraudeur, Lunard, Queudver, Patmol, Cornedrue, Retourneur de Temps, Trelawney, Patronus, Éclair de Feu, Cornelius Fudge, tante Marge, Magicobus, Stan Rocade, Rosmerta, Cho Chang, Cedric Diggory, Olivier Dubois',
   4: 'Coupe de Feu, Croupton, Ludo Verpey, Maugrey, Fol Œil, Viktor Krum, Fleur Delacour, Beauxbâtons, Durmstrang, Karkaroff, Madame Maxime, Rita Skeeter, Winky, Charlie, Bill, Portoloin, Mangemorts, Marque des Ténèbres, Avada Kedavra, Endoloris, Impero, Tournoi des Trois Sorciers, Cedric Diggory, Queudver, Nagini, Little Hangleton, Coquecigrue, Gazette du sorcier, Bièraubeurre',
@@ -41,6 +41,8 @@ const TEXT_FIXES = [
   [/\b(?:Cat|Quatre|quatre),?\s+Privet Drive/g, '4, Privet Drive'],
   [/\b[Pp]ot(?:t)?[eèé]res?\b/g, 'Potter'],
   [/\bbonarien\b/g, 'bon à rien'],
+  [/\b(?:[ée]t[ée]noirs?|[ée]teignoirs?)\b/gi, 'Éteignoir'],
+  [/\bles ténoirs\b/g, 'l\'Éteignoir'],
   [/\bMoldue?s?\b/g, (m) => m[0].toUpperCase() + m.slice(1)],
 ];
 const fixText = (x) => TEXT_FIXES.reduce((t, [re, to]) => t.replace(re, to), x);
@@ -127,18 +129,15 @@ async function transcribeWin(pcm, off, ctx, depth) {
 const PAUSE_MARKED = 0.45, PAUSE_SENTENCE = 0.2, PAUSE_BREATH = 0.24;
 function groupLines(words, sils) {
   const out = []; if (!words.length) return out;
-  // durée de la pause juste avant le mot k (silence mesuré dans le son, qui finit quand ce mot commence)
-  let j = 0;
-  const pauseBefore = words.map((w, k) => {
-    if (!k) return { d: 9, end: w.s };
-    const prevS = words[k - 1].s; let d = 0, end = w.s;
-    while (j < sils.length && sils[j][1] < prevS) j++;
-    for (let i = j; i < sils.length && sils[i][0] < w.s + 0.3; i++) {
-      const [a, b] = sils[i]; if (a <= prevS + 0.04 || b < w.s - 0.7 || b > w.s + 0.35) continue;
-      if (b - a > d) { d = b - a; end = b; }
-    }
-    return { d, end };
-  });
+  // Chaque silence mesuré dans le son est rattaché au premier mot qui démarre après son début :
+  // c'est la pause juste avant ce mot (l'heure des mots est approximative, celle des silences est exacte)
+  const pauseBefore = words.map((w, k) => ({ d: k ? 0 : 9, end: w.s }));
+  let k = 0;
+  for (const [a, b] of sils) {
+    while (k < words.length && words[k].s < a - 0.08) k++;
+    if (k >= words.length) break;
+    if (k && b - a > pauseBefore[k].d && words[k].s < b + 0.9) pauseBefore[k] = { d: b - a, end: b };
+  }
   let cur = null;
   const close = (k) => { if (cur) { cur.e = k < words.length ? Math.max(cur.s + 0.2, words[k].s - pauseBefore[k].d) : cur.e; out.push(cur); cur = null; } };
   for (let k = 0; k < words.length; k++) {
@@ -152,6 +151,9 @@ function groupLines(words, sils) {
   close(words.length);
   return out.map(({ s, e, text }) => ({ s: +s.toFixed(2), e: +e.toFixed(2), text: fixText(text.replace(/\s+/g, ' ').trim()) }));
 }
+
+// À l'affichage : les lignes sont recalculées depuis les mots et les silences gardés (réglages de coupe à jour)
+function linesFromPrep(words, sils) { return unloopLines(groupLines(words.map((x) => ({ w: x[0], s: x[1] })), sils)); }
 
 /* ---------- Un chapitre ---------- */
 async function prepChapter(t, ctx) {
@@ -180,7 +182,8 @@ async function prepChapter(t, ctx) {
   }
   if (PREP.stop) return null;
   const lines = unloopLines(groupLines(st.words, st.sils));
-  return { lines, dur, wip: WIP };
+  const words = st.words.map((w) => [w.w, +w.s.toFixed(2)]), sils = st.sils.filter((x) => x[1] - x[0] >= 0.15).map((x) => [+x[0].toFixed(2), +x[1].toFixed(2)]);
+  return { lines, dur, wip: WIP, words, sils };
 }
 
 /* ---------- Un livre, puis la file d'attente (qui reprend toute seule) ---------- */
@@ -204,8 +207,8 @@ async function prepareBook(s) {
       if (PREP.stop) break;
       PREP.i++; PREP.pct = 0; PREP.msg = chapterLabelOf(t); prepPaint();
       const r = await prepChapter(t, ctx); if (!r) break;
-      await idbPut('trans', t.id, { segs: r.lines, cov: [[0, 1e9]], done: true, ver: 4 }).catch(() => {});
-      await prepPut(t, { v: 4, model: 'whisper-large-v3-turbo', dur: r.dur, segs: r.lines });
+      await idbPut('trans', t.id, { segs: r.lines, words: r.words, sils: r.sils, cov: [[0, 1e9]], done: true, ver: 4 }).catch(() => {});
+      await prepPut(t, { v: 4, model: 'whisper-large-v3-turbo', dur: r.dur, segs: r.lines, words: r.words, sils: r.sils });
       try { await tx('trans', 'readwrite', (st) => st.delete(r.wip)); } catch (e) {}
       if (TR.t && TR.t.id === t.id) { TR.segs = r.lines; TR.cov = [[0, 1e9]]; TR.src = 'prep'; TR.ver = 4; paintTranscript(true); }
     }
