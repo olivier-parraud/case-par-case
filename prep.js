@@ -36,6 +36,15 @@ function nameFixer(gloss) {
   };
 }
 
+// Erreurs d'écoute connues (mots que le modèle entend de travers chez ce narrateur)
+const TEXT_FIXES = [
+  [/\b(?:Cat|Quatre|quatre),?\s+Privet Drive/g, '4, Privet Drive'],
+  [/\b[Pp]ot(?:t)?[eèé]res?\b/g, 'Potter'],
+  [/\bbonarien\b/g, 'bon à rien'],
+  [/\bMoldue?s?\b/g, (m) => m[0].toUpperCase() + m.slice(1)],
+];
+const fixText = (x) => TEXT_FIXES.reduce((t, [re, to]) => t.replace(re, to), x);
+
 /* ---------- Le son : niveau, silences, voix ---------- */
 const FR_MS = 0.02, FR_N = 320; // trames de 20 ms à 16 kHz
 function energy(pcm) {
@@ -114,8 +123,8 @@ async function transcribeWin(pcm, off, ctx, depth) {
 }
 
 /* ---------- Les lignes : on ne change de ligne qu'aux pauses marquées ---------- */
-// pause marquée : ≥ 0,45 s ; fin de phrase : ≥ 0,3 s ; une ligne déjà longue (18 mots) change à une vraie respiration (≥ 0,28 s)
-const PAUSE_MARKED = 0.45, PAUSE_SENTENCE = 0.3, PAUSE_BREATH = 0.28;
+// pause marquée : ≥ 0,45 s ; fin de phrase : ≥ 0,2 s ; une ligne déjà longue (16 mots) change à une vraie respiration (≥ 0,24 s)
+const PAUSE_MARKED = 0.45, PAUSE_SENTENCE = 0.2, PAUSE_BREATH = 0.24;
 function groupLines(words, sils) {
   const out = []; if (!words.length) return out;
   // durée de la pause juste avant le mot k (silence mesuré dans le son, qui finit quand ce mot commence)
@@ -135,13 +144,13 @@ function groupLines(words, sils) {
   for (let k = 0; k < words.length; k++) {
     const w = words[k], p = pauseBefore[k], prevW = k ? words[k - 1].w : '';
     const sentEnd = /[.!?…]["»]?$/.test(prevW) && !ABBR2.test(prevW);
-    const brk = !cur || p.d >= PAUSE_MARKED || (sentEnd && p.d >= PAUSE_SENTENCE) || (cur.n >= 18 && p.d >= PAUSE_BREATH) || (cur.n >= 40 && p.d >= 0.15) || cur.n >= 60;
+    const brk = !cur || p.d >= PAUSE_MARKED || (sentEnd && p.d >= PAUSE_SENTENCE) || (cur.n >= 16 && p.d >= PAUSE_BREATH) || (cur.n >= 28 && p.d >= 0.15) || cur.n >= 60;
     if (brk) { close(k); cur = { s: Math.abs(p.end - w.s) < 0.6 ? Math.min(w.s, p.end) : w.s, e: w.s + 1, text: w.w, n: 1 }; }
     else { cur.text += (/^[,.;:!?…)»]/.test(w.w) ? '' : ' ') + w.w; cur.n++; }
     cur.e = (words[k + 1] ? words[k + 1].s : w.s + 1.2);
   }
   close(words.length);
-  return out.map(({ s, e, text }) => ({ s: +s.toFixed(2), e: +e.toFixed(2), text: text.replace(/\s+/g, ' ').trim() }));
+  return out.map(({ s, e, text }) => ({ s: +s.toFixed(2), e: +e.toFixed(2), text: fixText(text.replace(/\s+/g, ' ').trim()) }));
 }
 
 /* ---------- Un chapitre ---------- */
