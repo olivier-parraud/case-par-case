@@ -53,16 +53,17 @@ function energy(pcm) {
   const n = Math.floor(pcm.length / FR_N), db = new Float32Array(n);
   for (let f = 0; f < n; f++) { let s = 0; for (let i = f * FR_N, e = i + FR_N; i < e; i++) s += pcm[i] * pcm[i]; db[f] = 10 * Math.log10(s / FR_N + 1e-12); }
   const sorted = Float32Array.from(db).sort(), q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] || -90;
-  const noise = q(0.08), speech = q(0.9), thr = Math.max(noise + 9, speech - 30);
+  // seuil de silence : 21 dB sous la voix (une respiration entre deux phrases compte comme une pause)
+  const noise = q(0.08), speech = q(0.9), thr = Math.max(noise + 9, speech - 21);
   return { db, thr };
 }
-// Silences (début, fin, en secondes depuis `off`), d'au moins 120 ms
+// Silences (début, fin, en secondes depuis `off`), d'au moins 140 ms (plus court : une consonne, pas une pause)
 function silences(en, off) {
   const out = []; let st = -1;
   for (let f = 0; f <= en.db.length; f++) {
     const sil = f < en.db.length && en.db[f] < en.thr;
     if (sil && st < 0) st = f;
-    else if (!sil && st >= 0) { if (f - st >= 6) out.push([off + st * FR_MS, off + f * FR_MS]); st = -1; }
+    else if (!sil && st >= 0) { if (f - st >= 7) out.push([off + st * FR_MS, off + f * FR_MS]); st = -1; }
   }
   return out;
 }
@@ -144,17 +145,27 @@ function groupLines(words, sils) {
     if (at && b - a > pauseBefore[at].d && words[at].s < b + 1.2) pauseBefore[at] = { d: b - a, end: b };
   }
   let cur = null;
-  const close = (k) => { if (cur) { cur.e = k < words.length ? Math.max(cur.s + 0.2, words[k].s - pauseBefore[k].d) : cur.e; out.push(cur); cur = null; } };
+  const close = (k) => { if (cur) { cur.k1 = k - 1; cur.e = k < words.length ? Math.max(cur.s + 0.2, words[k].s - pauseBefore[k].d) : cur.e; out.push(cur); cur = null; } };
   for (let k = 0; k < words.length; k++) {
     const w = words[k], p = pauseBefore[k], prevW = k ? words[k - 1].w : '';
     const sentEnd = /[.!?…]["»]?$/.test(prevW) && !ABBR2.test(prevW);
     const brk = !cur || p.d >= PAUSE_MARKED || (sentEnd && p.d >= PAUSE_SENTENCE) || (cur.n >= 16 && p.d >= PAUSE_BREATH) || (cur.n >= 28 && p.d >= 0.15) || cur.n >= 60;
-    if (brk) { close(k); cur = { s: Math.abs(p.end - w.s) < 0.6 ? Math.min(w.s, p.end) : w.s, e: w.s + 1, text: w.w, n: 1 }; }
+    if (brk) { close(k); cur = { s: Math.abs(p.end - w.s) < 0.6 ? Math.min(w.s, p.end) : w.s, e: w.s + 1, text: w.w, n: 1, k0: k }; }
     else { cur.text += (/^[,.;:!?…)»]/.test(w.w) ? '' : ' ') + w.w; cur.n++; }
     cur.e = (words[k + 1] ? words[k + 1].s : w.s + 1.2);
   }
   close(words.length);
-  return out.map(({ s, e, text }) => ({ s: +s.toFixed(2), e: +e.toFixed(2), text: fixText(text.replace(/\s+/g, ' ').trim()) }));
+  // Une ligne vraiment longue (le narrateur enchaîne sans s'arrêter) est partagée à la virgule la plus proche du milieu
+  const splitLong = (l) => {
+    const n = l.k1 - l.k0 + 1; if (n <= 24) return [l];
+    let best = -1, bd = 1e9;
+    for (let i = l.k0 + 5; i < l.k1 - 4; i++) if (/[,;:]$/.test(words[i].w)) { const dd = Math.abs(i - l.k0 + 1 - n / 2); if (dd < bd) { bd = dd; best = i + 1; } }
+    if (best < 0) return [l];
+    const txt = (a, b) => words.slice(a, b + 1).map((w) => w.w).join(' ').replace(/ ([,.;:!?…)»])/g, '$1');
+    return [...splitLong({ s: l.s, e: words[best].s, text: txt(l.k0, best - 1), k0: l.k0, k1: best - 1 }), ...splitLong({ s: words[best].s, e: l.e, text: txt(best, l.k1), k0: best, k1: l.k1 })];
+  };
+  const out2 = out.flatMap(splitLong);
+  return out2.map(({ s, e, text }) => ({ s: +s.toFixed(2), e: +e.toFixed(2), text: fixText(text.replace(/\s+/g, ' ').trim()) }));
 }
 
 // À l'affichage : les lignes sont recalculées depuis les mots et les silences gardés (réglages de coupe à jour)
@@ -164,7 +175,7 @@ function linesFromPrep(words, sils) { return unloopLines(groupLines(words.map((x
 async function prepChapter(t, ctx) {
   const dur = await durOf(t), WIP = 'wip:' + t.id;
   let st = null; try { st = await idbGet('trans', WIP); } catch (e) {}
-  if (!st || st.v !== 4) st = { v: 4, a: 0, words: [], sils: [] };
+  if (!st || st.v !== 5) st = { v: 5, a: 0, words: [], sils: [] };
   ctx.prev = st.words.slice(-45).map((w) => w.w).join(' ');
   while (st.a < dur - 0.3 && !PREP.stop) {
     const a = st.a, end0 = Math.min(dur, a + 30);
