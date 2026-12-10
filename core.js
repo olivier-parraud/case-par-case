@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.12.2';
+const VERSION = '2.12.3';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -563,7 +563,7 @@ function hydrateCovers(root) {
 const coverQ = [], coverTried = new Set(); let coverBusy = 0;
 function wantCover(t) {
   if (!t || coverTried.has(t.id) || !tokenOk() || !navigator.onLine) return;
-  if (!(t.kind === 'pdf' || t.kind === 'dir')) { if (t.kind === 'audio' && window.wantAudioCover) wantAudioCover(t); return; }
+  if (!(t.kind === 'pdf' || t.kind === 'dir' || t.kind === 'zip')) { if (t.kind === 'audio' && window.wantAudioCover) wantAudioCover(t); return; }
   coverTried.add(t.id); coverQ.push(t); pumpCovers();
 }
 function pumpCovers() {
@@ -575,6 +575,8 @@ function pumpCovers() {
         if (t.kind === 'pdf') {
           const pdf = await rangePdf(t);
           try { await ensureCover(t, pdfSource(pdf)); } finally { try { pdf.destroy(); } catch (e) {} }
+        } else if (t.kind === 'zip') {
+          const b = await zipFirstImage(t); if (b) await ensureCover(t, imageSource(1, () => Promise.resolve(b)));
         } else {
           const kids = (await listChildren(t.id)).filter((k) => IMG_RE.test(k.name)).sort((a, b) => natural(a.name, b.name));
           if (kids[0]) { const b = await fetchBlob(kids[0].id, kids[0].size, () => {}); await ensureCover(t, imageSource(1, () => Promise.resolve(b))); }
@@ -583,6 +585,34 @@ function pumpCovers() {
       finally { coverBusy--; pumpCovers(); }
     })();
   }
+}
+// Couverture d'un CBZ sans le télécharger : on lit la table des matières du zip (à la fin du fichier),
+// puis seulement la première image (quelques centaines de Ko sur des dizaines de Mo).
+async function zipFirstImage(t) {
+  const size = await fileSize(t); if (!size) return null;
+  const tailLen = Math.min(size, 66000), tail = await readRange(t, size - tailLen, size);
+  const dv = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+  let e = -1; for (let i = tail.length - 22; i >= 0; i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) return null;
+  const cdSize = dv.getUint32(e + 12, true), cdOff = dv.getUint32(e + 16, true);
+  if (cdOff === 0xffffffff) return null; // zip64 : on laisse faire l'ouverture normale
+  const cd = await readRange(t, cdOff, cdOff + cdSize), cv = new DataView(cd.buffer, cd.byteOffset, cd.byteLength), dec = new TextDecoder();
+  const ents = [];
+  for (let o = 0; o + 46 <= cd.length && cv.getUint32(o, true) === 0x02014b50;) {
+    const method = cv.getUint16(o + 10, true), csize = cv.getUint32(o + 20, true), nlen = cv.getUint16(o + 28, true), xlen = cv.getUint16(o + 30, true), clen = cv.getUint16(o + 32, true), lho = cv.getUint32(o + 42, true);
+    const name = dec.decode(cd.subarray(o + 46, o + 46 + nlen));
+    if (IMG_RE.test(name) && !/__MACOSX|\/\./.test(name)) ents.push({ name, method, csize, lho });
+    o += 46 + nlen + xlen + clen;
+  }
+  ents.sort((a, b) => natural(a.name, b.name));
+  const f = ents[0]; if (!f || f.csize > 30e6) return null;
+  const lh = await readRange(t, f.lho, f.lho + 30), lv = new DataView(lh.buffer, lh.byteOffset, lh.byteLength);
+  const start = f.lho + 30 + lv.getUint16(26, true) + lv.getUint16(28, true);
+  const data = await readRange(t, start, start + f.csize);
+  const type = /\.png$/i.test(f.name) ? 'image/png' : /\.webp$/i.test(f.name) ? 'image/webp' : 'image/jpeg';
+  if (f.method === 0) return new Blob([data], { type });
+  if (f.method === 8 && typeof DecompressionStream !== 'undefined') return new Blob([await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()], { type });
+  return null;
 }
 const covering = new Set();
 let TEXTISH = ls.get('cpc:textish', {}); // seriesId -> true si c'est un livre de texte
