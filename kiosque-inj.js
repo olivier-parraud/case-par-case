@@ -155,7 +155,7 @@ window.scanTree2 = async function scanTree2(rootId) {
         const hs = it.hs || L.fm.hs, sp = it.sp || L.fm.sp, extra = it.extra || L.fm.extra;
         const kind = sp ? 'sp' : hs ? 'hs' : '';
         let vol = it.vol || L.fm.vol || null;
-        if (!ev && (!kind && !extra || hasMain)) vol = vol || 1; // les hors-séries rangés avec une série vont avec elle
+        if (!ev && !extra && (!kind || hasMain)) vol = vol || 1; // les hors-séries rangés avec une série vont avec elle
         const pk = ev ? L.role + '|' + (L.role === 'main' ? '' : L.n.id) + '|' + kind : vol + '|' + (extra ? 'x' : '') + '|' + kind;
         items.push({ f, L, it, note, kind, vol, extra, pk });
       }
@@ -263,5 +263,106 @@ window.scanTree2 = async function scanTree2(rootId) {
   }
   return uniq;
 }
+/* ---------- Comics rangés par personnage, événement, saga et kiosque ---------- */
+// Le personnage d'un titre : celui qui apparaît en premier (« Avengers & X-Men » -> Avengers, « Thor Collection Flash » -> Thor)
+const HEROES = [
+  ['Spider-Man', /spider|spidey|araign[ée]e|miles morales|peter parker/i], ['Venom', /venom|carnage|symbiote/i], ['Deadpool', /deadpool/i],
+  ['Wolverine', /wolverine|old man logan/i], ['X-Men', /x-?men|x-?force|facteur x|x-?factor|g[ée]n[ée]ration x|\bcable\b|magneto|dawn of x|house of x|excalibur|mutants/i],
+  ['Hulk', /hulk/i], ['Thor', /\bthors?\b/i], ['Iron Man', /iron[\s-]?man/i], ['Captain America', /captain america|capitaine am[ée]rique/i],
+  ['Avengers', /avengers|vengeurs?|ultimates|s\.?h\.?i\.?e\.?l\.?d|nick fury|ant-?man|miss marvel|ms\.? marvel|captain marvel|veuve noire|black widow|d[ée]fenseurs|defenders/i],
+  ['Fantastic Four', /fantastic|fantastiques/i], ['Daredevil', /dare?devil/i], ['Doctor Strange', /docteur strange|doctor strange|dr\.? strange/i],
+  ['Moon Knight', /moon knight/i], ['Ghost Rider', /ghost rider|motard fant[ôo]me|ghost racers/i],
+  ['Cosmique', /gardiens de la galaxie|guardians of the galaxy|star-?lord|thanos|silver surfer|surfer d'argent|nova corps/i],
+  ['Punisher', /punisher/i], ['Batman', /batman|dark knight|killing joke|\bjoker\b/i], ['The Flash', /\bflash\b/i], ['Superman', /superman/i], ['Invincible', /invincible/i],
+  ['Autres héros', /ka-?zar|namor|sub-?mariner|power ?man|luke cage|iron fist|dracula|frankenstein|marvel boy|black panther|panth[èe]re noire|\bblade\b|elektra|inhumans?|inhumains/i]
+];
+function heroOf(name) {
+  let best = null, at = 1e9;
+  for (const [h, re] of HEROES) { const m = String(name || '').match(re); if (m && m.index < at) { at = m.index; best = h; } }
+  return best;
+}
+// Les grandes périodes éditoriales : on les lit d'un bout à l'autre
+const SAGAS = [
+  ['Univers Ultimate', /\bultimates?\b/i, 'Le Marvel repensé à partir de zéro, de 2000 à 2015'],
+  ['All-New, All-Different', /\ball-new\b/i, 'Le relaunch Marvel de 2015–2016'],
+  ['Marvel Legacy', /marvel legacy|\(legacy\)/i, 'Le retour aux sources de 2017–2018'],
+  ['Fresh Start', /fresh start/i, 'Le nouveau départ Marvel de 2018–2020'],
+  ['Marvel Knights', /marvel knights/i, 'La ligne adulte de Marvel'],
+  ['2099', /2099/, 'Le futur de Marvel']
+];
+// Années de début des séries connues (quand le dossier ne les donne pas)
+const KNOWN_YEARS = [
+  [/killing joke/i, 1988], [/dark knight returns|dk strikes/i, 1986], [/derni[èe]re chasse de kraven|kraven'?s last hunt/i, 1987], [/new 52/i, 2011],
+  [/superior spider-man/i, 2013], [/peter parker.*spectacular/i, 2017], [/life story/i, 2019], [/immortal hulk/i, 2018], [/venom inc/i, 2017],
+  [/space knight/i, 2015], [/\(cates\)/i, 2018], [/back in black/i, 2016], [/deadpool vs\.? thanos/i, 2015], [/spider-man.{0,3}deadpool/i, 2016],
+  [/all-new,? all-different avengers/i, 2015], [/who am i/i, 2014], [/j\.\s*j\.\s*abrams/i, 2019], [/^ultimate spider-man \(miles/i, 2011],
+  [/^ultimate spider-man$/i, 2000], [/^invincible$/i, 2003], [/^the flash$/i, 2016], [/spider-man 2099$/i, 2014]
+];
+function seriesYear(s) {
+  if (s.y0) return s.y0;
+  const m = s.title.match(/\((?:[^)]*?)((?:19|20)\d{2})\)/); if (m) return +m[1];
+  const e = eventOf(s.title); if (e && e.year) return e.year;
+  for (const [re, y] of KNOWN_YEARS) if (re.test(s.title)) return y;
+  const mt = MATCH[s.id]; if (mt && mt.year && mt.type === 'comics') return mt.year;
+  return null;
+}
+const yearsLabel = (s) => (s.y0 ? (s.y1 && s.y1 !== s.y0 ? s.y0 + '–' + s.y1 : '' + s.y0) : '' + (seriesYear(s) || ''));
+const byYear = (a, b) => (seriesYear(a) || 9999) - (seriesYear(b) || 9999) || natural(a.title, b.title);
+const CATS = [['perso', 'Personnages'], ['event', 'Événements'], ['saga', 'Sagas'], ['kiosk', 'Kiosque']];
+let CCAT = ls.get('cpc:ccat', 'perso');
+const decade = (y) => (y ? 'Années ' + Math.floor(y / 10) * 10 : 'Sans date');
+function comicsIndex(series) {
+  const perso = new Map(), events = new Map(), sagas = new Map(), kiosk = new Map(), EVY = new Map();
+  const add = (m, k, s) => { if (!m.has(k)) m.set(k, []); m.get(k).push(s); };
+  for (const s of series) {
+    if (s.audio || s.book) continue;
+    const ev = s.event ? (eventOf(s.ev || s.title) || { name: s.title }) : eventOf(s.title);
+    // rayon du dossier (Personnages › Spider-Man) en priorité, sinon le personnage du titre
+    const p = (s.path || '').split(' › ').filter(Boolean), dir = s.mag ? '' : p.find((x) => !SHELF_RE.test(x.trim()) && !KIOSK_RE.test(x)) || '';
+    const hero = (dir && (heroOf(dir) || dir)) || heroOf(s.title);
+    if (ev) { const y = ev.year || seriesYear(s); EVY.set(s.id, y); add(events, decade(y), s); }
+    if (hero && !(ev && hero === 'Autres héros')) add(perso, hero, s);
+    for (const [k, re] of SAGAS) if (re.test(s.title) || re.test(s.path || '')) { add(sagas, k, s); break; }
+    if (!hero && !ev) add(s.mag ? kiosk : perso, s.mag ? decade(seriesYear(s)) : 'Autres séries', s);
+  }
+  const last = (k) => /^Autres|^Sans date/.test(k);
+  const shelves = (m, order, cmp) => [...m.entries()].map(([k, items]) => ({ k, title: k, items: items.sort(cmp || byYear) }))
+    .sort((a, b) => (last(a.k) - last(b.k)) || (order ? order(a.k) - order(b.k) : 0) || natural(a.k, b.k));
+  const sagaIdx = (k) => SAGAS.findIndex((x) => x[0] === k);
+  const cats = [
+    { k: 'perso', label: 'Personnages', shelves: shelves(perso) },
+    { k: 'event', label: 'Événements', shelves: shelves(events, null, (a, b) => (EVY.get(a.id) || 9999) - (EVY.get(b.id) || 9999) || natural(a.title, b.title)).map((x) => ({ ...x, yl: (s) => '' + (EVY.get(s.id) || '') })) },
+    { k: 'saga', label: 'Sagas', shelves: shelves(sagas, sagaIdx).map((x) => ({ ...x, note: (SAGAS[sagaIdx(x.k)] || [])[2] || '' })) },
+    { k: 'kiosk', label: 'Kiosque', shelves: shelves(kiosk) }
+  ].filter((c) => c.shelves.length);
+  return { cats };
+}
+const useCats0 = (series) => series.length > 12;
+const useCats = (series) => PART === 'comics' && useCats0(series);
+function seriesTile(s, yl) {
+  const st = seriesStats(s), y = (yl && yl(s)) || yearsLabel(s);
+  return '<button class="tile w110" data-series="' + s.id + '">' + covHTML(coverTome(s), s.title, st.pinned ? '⤓ ' + st.pinned : '', st.started ? { prog: Math.max(4, Math.round(100 * st.done / st.n)) } : null) +
+    '<span class="t">' + esc(s.title) + '</span><span class="s">' + esc(y || plural(st.n, unitOf(s))) + '</span></button>';
+}
+function shelfRow(c, sh) {
+  const n = sh.items.length;
+  return '<section class="block rise shelf"><div class="sechead"><h2>' + esc(sh.title) + '<span class="cnt">' + n + '</span></h2>' +
+    (n > 4 ? '<button class="link" data-shelf="' + esc(sh.k) + '" data-cat="' + c + '">Tout voir</button>' : '') + '</div>' +
+    (sh.note ? '<span class="shnote">' + esc(sh.note) + '</span>' : '') +
+    '<div class="row">' + sh.items.slice(0, 24).map((s) => seriesTile(s, sh.yl)).join('') + '</div></section>';
+}
+function renderShelf(r) {
+  const v = $('#v-shelf'), cx = comicsIndex(partSeries('comics')), cat = cx.cats.find((c) => c.k === r.c), sh = cat && cat.shelves.find((x) => x.k === r.k);
+  if (!sh) { go({ v: 'home' }, true); return; }
+  const n = sh.items.reduce((a, s) => a + s.tomes.length, 0), ys = sh.items.map(seriesYear).filter(Boolean);
+  const span = ys.length ? (Math.min(...ys) === Math.max(...ys) ? '' + ys[0] : Math.min(...ys) + '–' + Math.max(...sh.items.map((s) => s.y1 || seriesYear(s) || 0))) : '';
+  v.innerHTML = navbar({ back: 'Bibliothèque', title: sh.title }) + '<div class="page">' +
+    '<div style="display:flex;flex-direction:column;gap:6px"><span class="kick">' + esc(cat.label) + '</span><h1>' + esc(sh.title) + '</h1>' +
+    '<span class="small" style="font-size:15px;color:var(--muted)">' + esc([plural(sh.items.length, 'série'), plural(n, 'numéro'), span].filter(Boolean).join(' · ')) + '</span>' +
+    (sh.note ? '<span class="small" style="font-size:15px;color:var(--muted2)">' + esc(sh.note) + '</span>' : '') + '</div>' +
+    '<div class="sechead"><h2>Dans l’ordre de parution</h2></div><div class="grid">' + sh.items.map(seriesCard).join('') + '</div></div>';
+  hydrateCovers(v);
+}
 
+window.comicsIndex2 = comicsIndex; window.seriesYear2 = seriesYear;
 }
