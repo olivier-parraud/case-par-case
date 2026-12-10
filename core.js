@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.12';
+const VERSION = '2.12.1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -299,6 +299,8 @@ function comicLabel(name, sname) {
   if (sname) { const r = n.replace(new RegExp('^' + reEsc(sname) + '\\s*[-–:]?\\s*', 'i'), ''); if (r && r !== n) n = r; }
   const m = n.match(/^(?:v\d+\s*)?(?:#|n°|no\.?|tome|t\.?|vol(?:ume)?\.?)\s*0*(\d+)\s*(?:[-–:.]\s*(.*))?$/i);
   if (m) return { title: (/tome|t\.?|vol/i.test(n) ? 'Tome ' : 'N° ') + m[1], sub: (m[2] || '').trim() };
+  const a = n.match(/^0*(\d{1,3})\s+[-–]\s+(.+)$/); // « 01 - Affaires de famille » : un album numéroté
+  if (a) return { title: 'Tome ' + a[1], sub: a[2].trim() };
   return { title: n.replace(/^#/, 'N° ') || cleanTitle(name), sub: '' };
 }
 async function scanTree(rootId) {
@@ -390,7 +392,8 @@ async function scanTree(rootId) {
   };
   visit(N.get(rootId));
   // Une même série rangée à deux endroits (copie) n'apparaît qu'une fois ; deux séries différentes au même nom sont précisées
-  const sig = (x) => x.tomes.map((t) => t.title + '|' + t.size).join(',');
+  const sig = (x) => x.tomes.map((t) => nrmK(t.title + ' ' + t.sub)).join(',');
+  const nrmK = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '');
   const read = (x) => x.tomes.filter((t) => POS[t.id]).length;
   const best = new Map();
   for (const x of series) { const k = x.title.toLowerCase() + '#' + sig(x), o = best.get(k); if (!o || read(x) > read(o) || (read(x) === read(o) && x.path.split('›').length < o.path.split('›').length)) best.set(k, x); }
