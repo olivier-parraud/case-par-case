@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.12.5';
+const VERSION = '2.12.6';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -669,6 +669,23 @@ async function zipFirstImage(t) {
 }
 // Couverture d'un CBR (RAR 4) sans le télécharger : on saute d'en-tête en en-tête pour lister les pages,
 // on ne télécharge que la première, et on la décompresse en la plaçant seule dans une petite archive.
+// UnRAR officiel (WebAssembly) : sait lire les RAR que libarchive refuse (« filtres » RAR 3, RAR 5)
+let UNRAR = null;
+async function loadUnrar() {
+  if (!UNRAR) UNRAR = (async () => {
+    const mod = await import('./vendor/unrar/unrar.bundle.js');
+    const wasmBinary = await (await fetch(new URL('vendor/unrar/unrar.wasm', location.href).href)).arrayBuffer();
+    return { mod, wasmBinary };
+  })().catch((e) => { UNRAR = null; throw e; });
+  return UNRAR;
+}
+async function unrarOpen(buf) {
+  const { mod, wasmBinary } = await loadUnrar();
+  const ex = await mod.createExtractorFromData({ wasmBinary: wasmBinary.slice(0), data: buf });
+  const names = [...ex.getFileList().fileHeaders].filter((h) => !h.flags.directory).map((h) => h.name);
+  const get = (name) => { const r = [...ex.extract({ files: [name] }).files]; const f = r[0]; if (!f || !f.extraction) throw new Error('page illisible'); return f.extraction; };
+  return { names, get };
+}
 async function loadArchiveLib() {
   const { Archive } = await import('./vendor/libarchive/src/libarchive.js');
   if (!loadArchiveLib.ok) { Archive.init({ workerUrl: new URL('vendor/libarchive/dist/worker-bundle.js', location.href).href }); loadArchiveLib.ok = true; }
@@ -699,6 +716,11 @@ async function rarFirstImage(t) {
   const f = files[0]; if (f.pack > 30e6) return null;
   const [head, body] = await Promise.all([readRange(t, 0, main.o + main.hsize), readRange(t, f.o, f.o + f.hsize + f.pack)]);
   const end = new Uint8Array([0xc4, 0x3d, 0x7b, 0x00, 0x40, 0x07, 0x00]);
+  const type = /\.png$/i.test(f.name) ? 'image/png' : 'image/jpeg';
+  try {
+    const mini = await new Blob([head, body, end]).arrayBuffer(), u = await unrarOpen(mini);
+    if (u.names.length) return new Blob([u.get(u.names[0])], { type });
+  } catch (e) {}
   const Archive = await loadArchiveLib();
   const arc = await Archive.open(new File([head, body, end], 'couverture.cbr'));
   try {
@@ -841,6 +863,14 @@ async function openSource(title, data) {
   catch (e) { throw new Error("Le lecteur d'archives RAR n'a pas pu se charger."); }
   Archive.init({ workerUrl: new URL('vendor/libarchive/dist/worker-bundle.js', location.href).href });
   let arc, list;
+  // RAR : UnRAR officiel d'abord (il lit tout), libarchive pour le reste (7z…)
+  if (kind === 'rar') {
+    try {
+      const u = await unrarOpen(await blob.arrayBuffer());
+      const names = u.names.filter((n) => IMG_RE.test(n) && !/(^|\/)(__MACOSX|\.)/.test(n)).sort(natural);
+      if (names.length) return imageSource(names.length, async (i) => new Blob([u.get(names[i])], { type: /\.png$/i.test(names[i]) ? 'image/png' : 'image/jpeg' }));
+    } catch (e) {}
+  }
   try {
     arc = await Archive.open(blob instanceof File ? blob : new File([blob], 'tome.cbr'));
     list = (await arc.getFilesArray()).filter((x) => IMG_RE.test(x.file.name) && !/(^|\/)(__MACOSX|\.)/.test((x.path || '') + x.file.name))
