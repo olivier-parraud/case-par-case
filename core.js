@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.12.1';
+const VERSION = '2.12.2';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -392,12 +392,19 @@ async function scanTree(rootId) {
   };
   visit(N.get(rootId));
   // Une même série rangée à deux endroits (copie) n'apparaît qu'une fois ; deux séries différentes au même nom sont précisées
-  const sig = (x) => x.tomes.map((t) => nrmK(t.title + ' ' + t.sub)).join(',');
   const nrmK = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '');
   const read = (x) => x.tomes.filter((t) => POS[t.id]).length;
-  const best = new Map();
-  for (const x of series) { const k = x.title.toLowerCase() + '#' + sig(x), o = best.get(k); if (!o || read(x) > read(o) || (read(x) === read(o) && x.path.split('›').length < o.path.split('›').length)) best.set(k, x); }
-  const uniq = series.filter((x) => best.get(x.title.toLowerCase() + '#' + sig(x)) === x);
+  // même titre, mêmes numéros, et la plupart des sous-titres identiques : c'est une copie de la même série
+  const same = (x, y) => x.title.toLowerCase() === y.title.toLowerCase() && x.tomes.length === y.tomes.length &&
+    x.tomes.every((t, i) => nrmK(t.title) === nrmK(y.tomes[i].title)) &&
+    x.tomes.filter((t, i) => nrmK(t.sub) === nrmK(y.tomes[i].sub)).length >= 0.6 * x.tomes.length;
+  const uniq = [];
+  for (const x of series) {
+    const j = uniq.findIndex((y) => same(x, y));
+    if (j < 0) { uniq.push(x); continue; }
+    const y = uniq[j]; // on garde celle où tu as déjà lu, sinon la moins enfouie
+    if (read(x) > read(y) || (read(x) === read(y) && (x.path || '').split('›').length < (y.path || '').split('›').length)) uniq[j] = x;
+  }
   const byTitle = new Map(); for (const x of uniq) byTitle.set(x.title.toLowerCase(), (byTitle.get(x.title.toLowerCase()) || 0) + 1);
   for (const x of uniq) if (byTitle.get(x.title.toLowerCase()) > 1 && x.group && !SHELF_RE.test(x.group) && !x.title.toLowerCase().includes(x.group.toLowerCase())) x.title += ' (' + x.group + ')';
   return uniq;
