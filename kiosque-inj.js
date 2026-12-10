@@ -1,20 +1,20 @@
 /* ---------- Kiosque : magazines rangés « Strange (#335) », « Hulk S3 (#22+3 HS) », « Avengers HS », « Civil War_Extra »… ---------- */
-const KIOSK_RE = /kiosque|\bmagazines?\b|\bpresse\b|\brevues\b|p[ée]riodiques/i;
-const nrmKey = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '');
-const MONTH_RE = /\b(janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\s+((?:19|20)\d{2})\b/i;
-const MONTHS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+var KIOSK_RE = /kiosque|\bmagazines?\b|\bpresse\b|\brevues\b|p[ée]riodiques/i;
+var nrmKey = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '');
+var MONTH_RE = /\b(janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\s+((?:19|20)\d{2})\b/i;
+var MONTHS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
 // « Juillet 2013 » -> mois compté depuis l'an 0 (pour trier) ; une année seule compte pour janvier
 function magDate(s) {
-  const m = String(s || '').match(MONTH_RE);
+  var m = String(s || '').match(MONTH_RE);
   if (m) return +m[2] * 12 + MONTHS.indexOf(nrmKey(m[1]));
-  const y = String(s || '').match(/\b((?:19|20)\d{2})\b/);
+  var y = String(s || '').match(/\b((?:19|20)\d{2})\b/);
   return y ? +y[1] * 12 : null;
 }
 // Nom d'un magazine sans ses mentions de rangement : « Marvel Universe HS S2 » -> { base: « Marvel Universe », vol: 2, hs: true }
 function magName(raw) {
   let s = String(raw).replace(/_+/g, ' ').replace(/\((?:[^)]*#[^)]*|\s*manque[^)]*)\)/gi, ' ').replace(/\s+/g, ' ').trim();
-  const o = { vol: null, hs: false, sp: false, extra: false };
-  const mid = s.match(/^(.+?)\s+S(\d{1,2})\s+-\s+(.+)$/); // « Fresh Start S2 - Avengers »
+  var o = { vol: null, hs: false, sp: false, extra: false };
+  var mid = s.match(/^(.+?)\s+S(\d{1,2})\s+-\s+(.+)$/); // « Fresh Start S2 - Avengers »
   if (mid) { o.vol = +mid[2]; s = mid[1] + ' - ' + mid[3]; }
   for (let k = 0; k < 5; k++) {
     let m;
@@ -29,15 +29,16 @@ function magName(raw) {
 }
 // Un numéro : « Avengers S4 H.S. 03 - Mars 2014.cbz » -> { base: « Avengers », vol: 4, hs: true, num: 3, sub: « Mars 2014 » }
 function magIssue(file) {
-  const stem = file.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
-  let m = stem.match(/^(.*?)\s+0*(\d{1,4})\s+-\s+(.+)$/);
-  if (m && m[1]) return { ...magName(m[1]), num: +m[2], name: '', sub: m[3].trim(), date: magDate(m[3]) };
+  var stem = file.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+  // le numéro peut porter « Bis », une décimale ou une seconde numérotation : « Strange 336 (01) (Extra 03) - Mai 2010 »
+  let m = stem.match(/^(.*?)\s+0*(\d{1,4}(?:[.,]\d+)?(?:\s*(?:bis|ter)\b)?)((?:\s*\([^)]*\))*)\s+-\s+(.+)$/i);
+  if (m && m[1]) return { ...magName(m[1]), num: parseFloat(m[2].replace(',', '.')), numLabel: (m[2].replace(/\s+/g, ' ').toLowerCase() + (m[3] ? ' ' + m[3].trim().replace(/\s+/g, ' ') : '')).trim(), name: '', sub: m[4].trim(), date: magDate(m[4]) };
   m = stem.match(/^(.*?)\s+-\s+(.+)$/); // « Wolverine Spécial - Avril 2009 » : un numéro unique
   if (m && magDate(m[2]) != null) return { ...magName(m[1]), num: null, name: m[1].trim(), sub: m[2].trim(), date: magDate(m[2]) };
   return { ...magName(stem), num: null, name: stem, sub: '', date: null };
 }
 // Les grands événements Marvel / DC, avec leur année de parution US (pour les lire dans l'ordre)
-const EVENTS = [
+var EVENTS = [
   [/house of m\b/i, 'House of M', 2005], [/civil war (ii|2)\b/i, 'Civil War II', 2016], [/civil war/i, 'Civil War', 2006],
   [/world war hulk/i, 'World War Hulk', 2007], [/secret invasion/i, 'Secret Invasion', 2008], [/dark reign/i, 'Dark Reign', 2009],
   [/^siege\b|\bsiege$/i, 'Siege', 2010], [/fear itself/i, 'Fear Itself', 2011], [/avengers\s*(vs\.?|versus|contre)\s*x-?men|x-sanction|\bavx\b/i, 'Avengers vs X-Men', 2012],
@@ -53,8 +54,8 @@ const EVENTS = [
 // L'événement dont parle un titre ; s'il y en a plusieurs (« Secret Wars - Civil War »), celui qui vient en premier dans le titre
 function eventOf(name) {
   let best = null, at = 1e9;
-  const n = String(name || '').replace(/_+/g, ' ');
-  for (const [re, ev, year] of EVENTS) { const m = n.match(re); if (m && m.index < at) { at = m.index; best = { name: ev, year, re, end: m.index + m[0].length }; } }
+  var n = String(name || '').replace(/_+/g, ' ');
+  for (var [re, ev, year] of EVENTS) { var m = n.match(re); if (m && m.index < at) { at = m.index; best = { name: ev, year, re, end: m.index + m[0].length }; } }
   return best;
 }
 window.scanTree2 = async function scanTree2(rootId) {
@@ -147,12 +148,13 @@ window.scanTree2 = async function scanTree2(rootId) {
     }
     const tieName = (L) => { const b = L.fm.base.replace(/_+/g, ' '), e = eventOf(b); const r = (e && e.name === ev.name ? b.slice(e.end) : b).replace(/^[\s\-–:,.]+/, '').trim(); return r || (L.fm.extra ? 'Extra' : b); };
     for (const L of F.leaves) {
+      const hasMain = L.n.files.some((f) => { const i = magIssue(f.name); return !i.hs && !i.sp; }) && !L.fm.hs && !L.fm.sp;
       for (const f of [...L.n.files, ...L.n.notes]) {
         const it = magIssue(f.name), note = /\.txt$/i.test(f.name);
         const hs = it.hs || L.fm.hs, sp = it.sp || L.fm.sp, extra = it.extra || L.fm.extra;
         const kind = sp ? 'sp' : hs ? 'hs' : '';
         let vol = it.vol || L.fm.vol || null;
-        if (!kind && !extra && !ev) vol = vol || 1;
+        if (!ev && (!kind && !extra || hasMain)) vol = vol || 1; // les hors-séries rangés avec une série vont avec elle
         const pk = ev ? L.role + '|' + (L.role === 'main' ? '' : L.n.id) + '|' + kind : vol + '|' + (extra ? 'x' : '') + '|' + kind;
         items.push({ f, L, it, note, kind, vol, extra, pk });
       }
@@ -162,7 +164,7 @@ window.scanTree2 = async function scanTree2(rootId) {
     for (const x of items) { if (!parts.has(x.pk)) parts.set(x.pk, { pk: x.pk, L: x.L, kind: x.kind, vol: x.vol, extra: x.extra, items: [], d0: Infinity }); const p = parts.get(x.pk); p.items.push(x); if (x.it.date != null && x.it.date < p.d0) p.d0 = x.it.date; }
     const P = [...parts.values()], multiVol = !ev && P.some((p) => p.vol >= 2);
     const span = (xs) => { const ds = xs.map((x) => x.it.date).filter((d) => d != null); if (!ds.length) return ''; const a = Math.floor(Math.min(...ds) / 12), b = Math.floor(Math.max(...ds) / 12); return a === b ? '' + a : a + '–' + b; };
-    const volYears = {}; if (multiVol) for (const v of new Set(P.map((p) => p.vol).filter(Boolean))) volYears[v] = span(items.filter((x) => x.vol === v));
+    const volYears = {}; if (multiVol) for (const v of new Set(P.map((p) => p.vol).filter(Boolean))) { const mn = items.filter((x) => x.vol === v && !x.kind && !x.extra); volYears[v] = span(mn.length ? mn : items.filter((x) => x.vol === v)); }
     const mainD0 = {}; for (const p of P) if (!ev && !p.kind && !p.extra && p.vol) mainD0[p.vol] = p.d0;
     const KL = { hs: 'Hors-séries', sp: 'Spéciaux' };
     for (const p of P) {
@@ -174,17 +176,18 @@ window.scanTree2 = async function scanTree2(rootId) {
       } else {
         const vl = multiVol && p.vol ? 'Série ' + p.vol + (volYears[p.vol] ? ' (' + volYears[p.vol] + ')' : '') : '';
         p.rank = 2; p.short = p.extra ? 'Extra' : '';
-        p.label = p.extra ? ['Extra', vl, p.kind ? KL[p.kind] : ''].filter(Boolean).join(' · ') : p.kind ? (vl ? vl + ' · ' : '') + KL[p.kind] : vl;
-        p.era = p.vol && mainD0[p.vol] != null ? mainD0[p.vol] : p.d0;
+        p.label = p.extra ? ['Extra', vl, p.kind ? KL[p.kind] : ''].filter(Boolean).join(' · ') : p.kind ? (vl ? vl + ' · ' : '') + KL[p.kind] : vl || 'Série régulière';
+        // plusieurs séries : dans l'ordre de parution ; une seule : la série, puis ses Extra, hors-séries et spéciaux
+        p.era = !multiVol ? 0 : p.vol && mainD0[p.vol] != null ? mainD0[p.vol] : p.d0;
       }
     }
-    P.sort((a, b) => a.rank - b.rank || a.era - b.era || (a.vol || 0) - (b.vol || 0) || KORD[a.extra ? 'extra' : a.kind] - KORD[b.extra ? 'extra' : b.kind] || a.d0 - b.d0 || natural(a.label, b.label));
+    P.sort((a, b) => a.rank - b.rank || a.era - b.era || (multiVol ? (a.vol || 0) - (b.vol || 0) : 0) || KORD[a.extra ? 'extra' : a.kind] - KORD[b.extra ? 'extra' : b.kind] || a.d0 - b.d0 || natural(a.label, b.label));
     const one = P.length === 1;
     const tomes = [], notes = []; let prev = null;
     for (const p of P) {
       p.items.sort((a, b) => KORD[a.kind] - KORD[b.kind] || (a.it.num ?? 1e9) - (b.it.num ?? 1e9) || (a.it.date ?? 1e9) - (b.it.date ?? 1e9) || natural(a.f.name, b.f.name));
       for (const x of p.items) {
-        const title = x.it.num != null ? (x.kind === 'hs' ? 'Hors-série ' : x.kind === 'sp' ? 'Spécial ' : 'N° ') + x.it.num : x.it.name || cleanTitle(x.f.name);
+        const title = x.it.num != null ? (x.kind === 'hs' ? 'Hors-série ' : x.kind === 'sp' ? 'Spécial ' : 'N° ') + (x.it.numLabel || x.it.num) : x.it.name || cleanTitle(x.f.name);
         const sub = [one ? '' : p.short, x.it.sub].filter(Boolean).join(' · '), part = one ? '' : p.label;
         if (x.note) { notes.push({ title, part, after: prev }); continue; }
         tomes.push({ id: x.f.id, title, sub, kind: kindOf(x.f.name, x.f.mimeType), size: +x.f.size || 0, thumb: x.f.thumbnailLink || '', ...(part ? { part } : {}) });
