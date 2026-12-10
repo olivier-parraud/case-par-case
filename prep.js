@@ -275,6 +275,12 @@ let PREPQ_RUNNING = false;
 // File d'attente gardée dans le navigateur : si l'onglet est fermé ou rechargé, elle repart à la réouverture
 async function prepareQueue(ids) {
   if (ids) ls.set('cpc:prepq', ids);
+  if (PREPQ_RUNNING) return;
+  // un seul onglet prépare à la fois (deux onglets ouverts sur le Mac ne font pas le travail en double)
+  if (navigator.locks && navigator.locks.request) return navigator.locks.request('cpc-prep', { ifAvailable: true }, (lock) => (lock ? runPrepQueue() : ids && toast('La préparation tourne déjà dans un autre onglet.')));
+  return runPrepQueue();
+}
+async function runPrepQueue() {
   if (PREPQ_RUNNING) return; PREPQ_RUNNING = true;
   try {
     let fails = 0;
@@ -295,7 +301,7 @@ function prepStop() { PREP.stop = true; PREP.msg = 'Arrêt…'; ls.del('cpc:prep
 ;(function prepResume() {
   let tries = 0;
   const tick = () => {
-    if (!ls.get('cpc:prepq', []).length || !prepCanRun()) return;
+    if (!ls.get('cpc:prepq', []).length || !prepCanRun() || /noprep/.test(location.hash)) return;
     if (typeof LIB === 'undefined' || !LIB || !LIB.series || !LIB.series.length || !tokenOk()) { if (++tries < 60) setTimeout(tick, 3000); return; }
     toast('Je reprends la préparation du texte des livres audio.');
     prepareQueue();

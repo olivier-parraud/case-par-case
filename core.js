@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.12.6';
+const VERSION = '2.13.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -232,8 +232,9 @@ function tomeLabel(name, series) {
 const fullTitle = (t) => t.title + (t.sub ? ' · ' + t.sub : '');
 let LIB = ls.get('cpc:lib', null); // { series: [{ id, title, tomes: [{ id, title, kind, size, thumb, s }] }], at }
 const TOMES = new Map();
-function indexLib() { TOMES.clear(); for (const s of (LIB && LIB.series) || []) for (const t of s.tomes) TOMES.set(t.id, t); }
-const seriesOf = (id) => ((LIB && LIB.series) || []).find((s) => s.id === id) || null;
+const SIDX = new Map();
+function indexLib() { TOMES.clear(); SIDX.clear(); for (const s of (LIB && LIB.series) || []) { SIDX.set(s.id, s); for (const t of s.tomes) TOMES.set(t.id, t); } }
+const seriesOf = (id) => SIDX.get(id) || null;
 async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); })); }
 
 let refreshing = false, statusMsg = '';
@@ -290,6 +291,66 @@ async function scanRoot(rootId, rootName, audioRoot, bookRoot) {
    - un dossier qui ne contient que des dossiers est un rayon (Marvel, Personnages, Spider-Man…) : on y descend ;
    - un événement (dossiers « Prérequis », « Prélude », « Main Event »…) devient une seule série, dans l'ordre de lecture ;
    - les petits fichiers .txt (« 4.Howard the Duck #4.txt ») marquent un numéro absent du Drive, à sa place dans l'ordre. */
+/* ---------- Kiosque : magazines rangés « Strange (#335) », « Hulk S3 (#22+3 HS) », « Avengers HS », « Civil War_Extra »… ---------- */
+const KIOSK_RE = /kiosque|\bmagazines?\b|\bpresse\b|\brevues\b|p[ée]riodiques/i;
+const nrmKey = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '');
+const MONTH_RE = /\b(janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\s+((?:19|20)\d{2})\b/i;
+const MONTHS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+// « Juillet 2013 » -> mois compté depuis l'an 0 (pour trier) ; une année seule compte pour janvier
+function magDate(s) {
+  const m = String(s || '').match(MONTH_RE);
+  if (m) return +m[2] * 12 + MONTHS.indexOf(nrmKey(m[1]));
+  const y = String(s || '').match(/\b((?:19|20)\d{2})\b/);
+  return y ? +y[1] * 12 : null;
+}
+// Nom d'un magazine sans ses mentions de rangement : « Marvel Universe HS S2 » -> { base: « Marvel Universe », vol: 2, hs: true }
+function magName(raw) {
+  let s = String(raw).replace(/_+/g, ' ').replace(/\((?:[^)]*#[^)]*|\s*manque[^)]*)\)/gi, ' ').replace(/\s+/g, ' ').trim();
+  const o = { vol: null, hs: false, sp: false, extra: false };
+  const mid = s.match(/^(.+?)\s+S(\d{1,2})\s+-\s+(.+)$/); // « Fresh Start S2 - Avengers »
+  if (mid) { o.vol = +mid[2]; s = mid[1] + ' - ' + mid[3]; }
+  for (let k = 0; k < 5; k++) {
+    let m;
+    if ((m = s.match(/^(.+?)\s+(?:H\.?\s?S\.?|Hors[\s-]*S[ée]ries?)$/i))) { o.hs = true; s = m[1]; continue; }
+    if ((m = s.match(/^(.+?)\s+SP\.?$/))) { o.sp = true; s = m[1]; continue; }
+    if ((m = s.match(/^(.+?)\s+S(\d{1,2})$/))) { o.vol = o.vol || +m[2]; s = m[1]; continue; }
+    if ((m = s.match(/^(.+?)\s+Extra$/i))) { o.extra = true; s = m[1]; continue; }
+    break;
+  }
+  o.base = s.trim();
+  return o;
+}
+// Un numéro : « Avengers S4 H.S. 03 - Mars 2014.cbz » -> { base: « Avengers », vol: 4, hs: true, num: 3, sub: « Mars 2014 » }
+function magIssue(file) {
+  const stem = file.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+  // le numéro peut porter « Bis », une décimale ou une seconde numérotation : « Strange 336 (01) (Extra 03) - Mai 2010 »
+  let m = stem.match(/^(.*?)\s+0*(\d{1,4}(?:[.,]\d+)?(?:\s*(?:bis|ter)\b)?)((?:\s*\([^)]*\))*)\s+-\s+(.+)$/i);
+  if (m && m[1]) return { ...magName(m[1]), num: parseFloat(m[2].replace(',', '.')), numLabel: (m[2].replace(/\s+/g, ' ').toLowerCase() + (m[3] ? ' ' + m[3].trim().replace(/\s+/g, ' ') : '')).trim(), name: '', sub: m[4].trim(), date: magDate(m[4]) };
+  m = stem.match(/^(.*?)\s+-\s+(.+)$/); // « Wolverine Spécial - Avril 2009 » : un numéro unique
+  if (m && magDate(m[2]) != null) return { ...magName(m[1]), num: null, name: m[1].trim(), sub: m[2].trim(), date: magDate(m[2]) };
+  return { ...magName(stem), num: null, name: stem, sub: '', date: null };
+}
+// Les grands événements Marvel / DC, avec leur année de parution US (pour les lire dans l'ordre)
+const EVENTS = [
+  [/house of m\b/i, 'House of M', 2005], [/civil war (ii|2)\b/i, 'Civil War II', 2016], [/civil war/i, 'Civil War', 2006],
+  [/world war hulk/i, 'World War Hulk', 2007], [/secret invasion/i, 'Secret Invasion', 2008], [/dark reign/i, 'Dark Reign', 2009],
+  [/^siege\b|\bsiege$/i, 'Siege', 2010], [/fear itself/i, 'Fear Itself', 2011], [/avengers\s*(vs\.?|versus|contre)\s*x-?men|x-sanction|\bavx\b/i, 'Avengers vs X-Men', 2012],
+  [/age of ultron/i, 'Age of Ultron', 2013], [/infinity wars/i, 'Infinity Wars', 2018], [/^infinity\b(?! gauntlet| crusade)/i, 'Infinity', 2013],
+  [/original sin/i, 'Original Sin', 2014], [/spider-?verse/i, 'Spider-Verse', 2014], [/secret wars?\b/i, 'Secret Wars', 2015],
+  [/clone conspiracy|conspiration des clones/i, 'The Clone Conspiracy', 2016], [/inhumans?\s*(vs\.?|versus|contre)\s*x-?men/i, 'Inhumans vs X-Men', 2016],
+  [/monsters unleashed|monstres attaquent/i, 'Monsters Unleashed', 2017], [/secret empire/i, 'Secret Empire', 2017], [/\bgenerations\b/i, 'Generations', 2017],
+  [/spider-?geddon/i, 'Spider-Geddon', 2018], [/war of the realms|guerre des royaumes/i, 'War of the Realms', 2019],
+  [/absolute carnage/i, 'Absolute Carnage', 2019], [/house of x|powers of x/i, 'House of X', 2019], [/king in black/i, 'King in Black', 2020],
+  [/croisade cosmique|infinity crusade/i, 'Croisade cosmique', 1993], [/guerre du pouvoir/i, 'La guerre du pouvoir', null],
+  [/dc\s*vs\.?\s*marvel|marvel\s*vs\.?\s*dc/i, 'DC vs Marvel', 1996], [/jla[\s/-]*avengers/i, 'JLA / Avengers', 2003]
+];
+// L'événement dont parle un titre ; s'il y en a plusieurs (« Secret Wars - Civil War »), celui qui vient en premier dans le titre
+function eventOf(name) {
+  let best = null, at = 1e9;
+  const n = String(name || '').replace(/_+/g, ' ');
+  for (const [re, ev, year] of EVENTS) { const m = n.match(re); if (m && m.index < at) { at = m.index; best = { name: ev, year, re, end: m.index + m[0].length }; } }
+  return best;
+}
 const SECTION_RE = /^(main[\s-]*event|[ée]v[ée]nement(\s+principal)?|pr[ée]lude|prologue|pr[ée]-?requis.*|prerequisites?|lecture(s)?\s+conseill[ée]e?s?|[àa]\s+lire\s+avant|tie-?ins?|crossover|[ée]pilogue|aftermath|cons[ée]quences?|arc\s*\d+|partie\s*\d+|part\s*\d+|vol(ume)?\.?\s*\d+|tome\s*\d+|saison\s*\d+|season\s*\d+|cycle\s*\d+|book\s*\d+|act[e]?\s*\d+|phase\s*\d+)$/i;
 const SECTION_RANK = (n) => /pr[ée]-?requis|prerequisite|conseill|lire\s+avant/i.test(n) ? 0 : /pr[ée]lude|prologue/i.test(n) ? 1 : /main|principal|^[ée]v[ée]nement$/i.test(n) ? 2 : /tie-?in|crossover/i.test(n) ? 3 : /[ée]pilogue|aftermath|cons[ée]quence/i.test(n) ? 4 : 2.5;
 const SHELF_RE = /^(comics?|bd|mangas?|marvel|dc|dc comics|image|dark horse|personnages?|[ée]v[ée]nements?|events?|s[ée]ries|h[ée]ros|heroes|characters?|divers|autres?)$/i;
@@ -360,7 +421,102 @@ async function scanTree(rootId) {
     if (isImgTome(n)) out.push(mkDir(n, '', { sub: sec, rank, sec }));
     for (const c of kids(n)) collect(c, sec ? (isImgTome(c) ? sec : sec + ' · ' + c.name) : c.name, rank, out);
   };
+  // Kiosque : chaque magazine réunit ses séries (S1, S2…), hors-séries et « Extra » dans l'ordre de parution ;
+  // un événement (Secret Wars, Civil War…) réunit son magazine principal, ses préludes et ses tie-ins
+  const visitKiosk = (k) => {
+    const leaves = [];
+    const walk = (n, top) => {
+      if (n === k && n.files.length) { // numéros posés en vrac : un magazine par nom
+        const by = new Map();
+        for (const f of n.files) { const b = nrmKey(magIssue(f.name).base); if (!by.has(b)) by.set(b, []); by.get(b).push(f); }
+        for (const [b, fs] of by) leaves.push({ n: { id: k.id + ':' + b, name: magIssue(fs[0].name).base, files: fs, notes: [] }, top: null });
+      } else if (n.files.length || n.notes.length) leaves.push({ n, top });
+      for (const c of kids(n)) { if (isImgTome(c)) { push(c, seriesName(c.name), [mkDir(c, '', { title: 'One-shot' })], { hint: 'comics' }); continue; } walk(c, n === k ? c : top); }
+    };
+    walk(k, null);
+    const fams = new Map();
+    for (const L of leaves) {
+      const fm = magName(L.n.name), ev = eventOf(L.n.name) || (L.top && L.top !== L.n ? eventOf(L.top.name) : null);
+      const key = ev ? 'ev:' + nrmKey(ev.name) : 'mag:' + nrmKey(fm.base);
+      if (!fams.has(key)) fams.set(key, { key, ev, leaves: [] });
+      fams.get(key).leaves.push({ ...L, fm });
+    }
+    const kpath = [...pathOf(k), k.name].filter(Boolean);
+    for (const F of fams.values()) pushMag(F, kpath, k);
+  };
+  const KORD = { '': 0, extra: 1, hs: 2, sp: 3 };
+  const pushMag = (F, kpath, k) => {
+    const ev = F.ev, items = [];
+    // rôle de chaque dossier dans un événement : prélude, événement principal ou tie-in
+    if (ev) {
+      for (const L of F.leaves) L.role = /x-sanction|pr[ée]lude|prologue/i.test(L.n.name) ? 'pre' : !L.fm.extra && nrmKey(L.fm.base) === nrmKey(ev.name) ? 'main' : 'tie';
+      if (!F.leaves.some((L) => L.role === 'main')) { const m = F.leaves.filter((L) => !L.fm.extra && L.role !== 'pre').sort((a, b) => b.n.files.length - a.n.files.length)[0]; if (m) m.role = 'main'; }
+    }
+    const tieName = (L) => { const b = L.fm.base.replace(/_+/g, ' '), e = eventOf(b); const r = (e && e.name === ev.name ? b.slice(e.end) : b).replace(/^[\s\-–:,.]+/, '').trim(); return r || (L.fm.extra ? 'Extra' : b); };
+    for (const L of F.leaves) {
+      const hasMain = L.n.files.some((f) => { const i = magIssue(f.name); return !i.hs && !i.sp; }) && !L.fm.hs && !L.fm.sp;
+      for (const f of [...L.n.files, ...L.n.notes]) {
+        const it = magIssue(f.name), note = /\.txt$/i.test(f.name);
+        const hs = it.hs || L.fm.hs, sp = it.sp || L.fm.sp, extra = it.extra || L.fm.extra;
+        const kind = sp ? 'sp' : hs ? 'hs' : '';
+        let vol = it.vol || L.fm.vol || null;
+        if (!ev && !extra && (!kind || hasMain)) vol = vol || 1; // les hors-séries rangés avec une série vont avec elle
+        const pk = ev ? L.role + '|' + (L.role === 'main' ? '' : L.n.id) + '|' + kind : vol + '|' + (extra ? 'x' : '') + '|' + kind;
+        items.push({ f, L, it, note, kind, vol, extra, pk });
+      }
+    }
+    if (!items.some((x) => !x.note)) return;
+    const parts = new Map();
+    for (const x of items) { if (!parts.has(x.pk)) parts.set(x.pk, { pk: x.pk, L: x.L, kind: x.kind, vol: x.vol, extra: x.extra, items: [], d0: Infinity }); const p = parts.get(x.pk); p.items.push(x); if (x.it.date != null && x.it.date < p.d0) p.d0 = x.it.date; }
+    const P = [...parts.values()], multiVol = !ev && P.some((p) => p.vol >= 2);
+    const span = (xs) => { const ds = xs.map((x) => x.it.date).filter((d) => d != null); if (!ds.length) return ''; const a = Math.floor(Math.min(...ds) / 12), b = Math.floor(Math.max(...ds) / 12); return a === b ? '' + a : a + '–' + b; };
+    const volYears = {}; if (multiVol) for (const v of new Set(P.map((p) => p.vol).filter(Boolean))) { const mn = items.filter((x) => x.vol === v && !x.kind && !x.extra); volYears[v] = span(mn.length ? mn : items.filter((x) => x.vol === v)); }
+    const mainD0 = {}; for (const p of P) if (!ev && !p.kind && !p.extra && p.vol) mainD0[p.vol] = p.d0;
+    const KL = { hs: 'Hors-séries', sp: 'Spéciaux' };
+    for (const p of P) {
+      if (ev) {
+        p.rank = p.L.role === 'pre' ? 1 : p.L.role === 'main' ? 2 : 3;
+        p.short = p.L.role === 'main' ? '' : tieName(p.L);
+        p.label = p.L.role === 'pre' ? 'Prélude · ' + p.short : p.L.role === 'main' ? 'Événement' + (p.kind ? ' · ' + KL[p.kind] : '') : 'Tie-ins · ' + p.short + (p.kind ? ' ' + KL[p.kind].toLowerCase() : '');
+        p.era = p.d0;
+      } else {
+        const vl = multiVol && p.vol ? 'Série ' + p.vol + (volYears[p.vol] ? ' (' + volYears[p.vol] + ')' : '') : '';
+        p.rank = 2; p.short = p.extra ? 'Extra' : '';
+        p.label = p.extra ? ['Extra', vl, p.kind ? KL[p.kind] : ''].filter(Boolean).join(' · ') : p.kind ? (vl ? vl + ' · ' : '') + KL[p.kind] : vl || 'Série régulière';
+        // plusieurs séries : dans l'ordre de parution ; une seule : la série, puis ses Extra, hors-séries et spéciaux
+        p.era = !multiVol ? 0 : p.vol && mainD0[p.vol] != null ? mainD0[p.vol] : p.d0;
+      }
+    }
+    P.sort((a, b) => a.rank - b.rank || a.era - b.era || (multiVol ? (a.vol || 0) - (b.vol || 0) : 0) || KORD[a.extra ? 'extra' : a.kind] - KORD[b.extra ? 'extra' : b.kind] || a.d0 - b.d0 || natural(a.label, b.label));
+    const one = P.length === 1;
+    const tomes = [], notes = []; let prev = null;
+    for (const p of P) {
+      p.items.sort((a, b) => KORD[a.kind] - KORD[b.kind] || (a.it.num ?? 1e9) - (b.it.num ?? 1e9) || (a.it.date ?? 1e9) - (b.it.date ?? 1e9) || natural(a.f.name, b.f.name));
+      for (const x of p.items) {
+        const title = x.it.num != null ? (x.kind === 'hs' ? 'Hors-série ' : x.kind === 'sp' ? 'Spécial ' : 'N° ') + (x.it.numLabel || x.it.num) : x.it.name || cleanTitle(x.f.name);
+        const sub = [one ? '' : p.short, x.it.sub].filter(Boolean).join(' · '), part = one ? '' : p.label;
+        if (x.note) { notes.push({ title, part, after: prev }); continue; }
+        tomes.push({ id: x.f.id, title, sub, kind: kindOf(x.f.name, x.f.mimeType), size: +x.f.size || 0, thumb: x.f.thumbnailLink || '', ...(part ? { part } : {}) });
+        prev = x.f.id;
+      }
+    }
+    if (!tomes.length) return;
+    // le titre : celui des fichiers quand il est plus précis que le dossier (« 2099 » -> « Spider-Man 2099 »), le nom de l'événement s'il réunit plusieurs magazines
+    const prim = (ev && F.leaves.length > 1) ? null : (F.leaves.find((L) => !L.fm.extra && !L.fm.hs && !L.fm.sp && (L.fm.vol || 1) === 1) || F.leaves[0]);
+    let title = ev && !prim ? ev.name : prim.fm.base;
+    if (prim) {
+      const cnt = new Map(); for (const f of prim.n.files) { const b = magIssue(f.name).base; cnt.set(b, (cnt.get(b) || 0) + 1); }
+      const fb = [...cnt.entries()].sort((a, b) => b[1] - a[1])[0];
+      if (fb && fb[0] && nrmKey(fb[0]).includes(nrmKey(title)) && nrmKey(title)) title = fb[0];
+    }
+    const ds = items.map((x) => x.it.date).filter((d) => d != null);
+    const id = k.id + '~' + F.key;
+    series.push({ id, title, tomes, ...(notes.length ? { notes } : {}), group: 'Kiosque', path: kpath.join(' › '), hint: 'comics', mag: true,
+      ...(ev ? { event: true, ev: ev.name } : {}), ...(!one ? { parts: true } : {}),
+      ...(ds.length ? { y0: Math.floor(Math.min(...ds) / 12), y1: Math.floor(Math.max(...ds) / 12) } : {}) });
+  };
   const visit = (n) => {
+    if (n.parent && KIOSK_RE.test(n.name)) { visitKiosk(n); return; }
     const ks = kids(n), secs = ks.filter((c) => SECTION_RE.test(c.name.trim()));
     if (n.parent && secs.length && secs.length >= ks.length / 2) { // un événement
       const out = [];
@@ -406,7 +562,10 @@ async function scanTree(rootId) {
     if (read(x) > read(y) || (read(x) === read(y) && (x.path || '').split('›').length < (y.path || '').split('›').length)) uniq[j] = x;
   }
   const byTitle = new Map(); for (const x of uniq) byTitle.set(x.title.toLowerCase(), (byTitle.get(x.title.toLowerCase()) || 0) + 1);
-  for (const x of uniq) if (byTitle.get(x.title.toLowerCase()) > 1 && x.group && !SHELF_RE.test(x.group) && !x.title.toLowerCase().includes(x.group.toLowerCase())) x.title += ' (' + x.group + ')';
+  for (const x of uniq) if (byTitle.get(x.title.toLowerCase()) > 1) {
+    if (x.mag) x.title += ' (magazine)';
+    else if (x.group && !SHELF_RE.test(x.group) && !x.title.toLowerCase().includes(x.group.toLowerCase())) x.title += ' (' + x.group + ')';
+  }
   return uniq;
 }
 // Retrouve tout seul le dossier « Livre(s) audio » du Drive, et à côté de lui le dossier des livres à lire (« Livre », « Livres », « Romans »…)
@@ -438,7 +597,7 @@ async function refreshLibrary(manual) {
       catch (e) { if (e instanceof NeedAuth) throw e; }
     }
     series.sort((a, b) => natural(a.title, b.title));
-    for (const s of series) for (const t of s.tomes) t.s = s.id;
+    for (const s of series) for (const t of s.tomes) { t.s = s.id; if (!t.thumb) delete t.thumb; }
     LIB = { series, at: Date.now(), root: ROOT.id }; ls.set('cpc:lib', LIB); indexLib();
     if (window.onLibrary) onLibrary();
     statusMsg = '';
@@ -598,25 +757,32 @@ function setCovImg(img, src) {
   img.onerror = () => { img.classList.remove('in'); };
   img.src = src;
 }
+// Les couvertures se chargent quand elles arrivent à l'écran : une bibliothèque de centaines de séries reste fluide
+let covIO = null;
 function hydrateCovers(root) {
-  for (const el of $$('.cov[data-c]', root)) {
-    const id = el.dataset.c; if (!id) continue;
-    const img = $('img', el), t = TOMES.get(id);
-    coverURL(id).then((u) => {
-      // Livres et livres audio : la vraie couverture trouvée en ligne passe avant la première page du PDF
-      const lv = t && (t.kind === 'audio' || (window.seriesType && seriesType(t.s) === 'livre')), on = t && window.ACOV_ && ACOV_()[t.s];
-      if (!u) wantCover(t);
-      if (lv && !on && window.wantBookCover) wantBookCover(t);
-      const src = (lv && on) || u || (t && t.thumb && navigator.onLine ? t.thumb : '');
-      if (src) setCovImg(img, src);
-    });
-  }
+  const els = $$('.cov[data-c]', root);
+  if (els.length < 30 || !('IntersectionObserver' in window)) { for (const el of els) hydrateCover(el); return; }
+  if (!covIO) covIO = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { covIO.unobserve(e.target); hydrateCover(e.target); } }, { rootMargin: '500px 300px' });
+  else covIO.disconnect(); // une seule grande page à l'écran à la fois : les anciennes cases sont parties avec elle
+  for (const el of els) covIO.observe(el);
+}
+function hydrateCover(el) {
+  const id = el.dataset.c; if (!id) return;
+  const img = $('img', el), t = TOMES.get(id);
+  coverURL(id).then((u) => {
+    // Livres et livres audio : la vraie couverture trouvée en ligne passe avant la première page du PDF
+    const lv = t && (t.kind === 'audio' || (window.seriesType && seriesType(t.s) === 'livre')), on = t && window.ACOV_ && ACOV_()[t.s];
+    if (!u) wantCover(t);
+    if (lv && !on && window.wantBookCover) wantBookCover(t);
+    const src = (lv && on) || u || (t && t.thumb && navigator.onLine ? t.thumb : '');
+    if (src) setCovImg(img, src);
+  });
 }
 const coverQ = [], coverTried = new Set(); let coverBusy = 0;
 function wantCover(t) {
   if (!t || coverTried.has(t.id) || !tokenOk() || !navigator.onLine) return;
   if (!(t.kind === 'pdf' || t.kind === 'dir' || t.kind === 'zip' || t.kind === 'rar')) { if (t.kind === 'audio' && window.wantAudioCover) wantAudioCover(t); return; }
-  coverTried.add(t.id); coverQ.push(t); pumpCovers();
+  coverTried.add(t.id); coverQ.unshift(t); pumpCovers(); // la dernière demandée (celle qui vient d'apparaître) passe d'abord
 }
 function pumpCovers() {
   while (coverBusy < 2 && coverQ.length && VIEW !== 'read') {

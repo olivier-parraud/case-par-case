@@ -841,3 +841,14 @@ body.lfull #tabs, body.lfull #v-listen .navbar, body.lfull #miniplayer { visibil
 .tomes .tome.note { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; margin: 2px 0; border-radius: 12px; border: 1.5px dashed var(--line, rgba(127, 127, 127, .3)); opacity: .7; }
 .tomes .tome.note .nt { font-size: 15px; font-weight: 600; }
 .tomes .tome.note .s { font-size: 13px; color: var(--muted); }
+
+/* Comics rangés : Personnages, Événements, Sagas, Kiosque */
+.chips.cats { padding-top: 2px; padding-bottom: 2px; }
+.sechead h2 .cnt { margin-left: 8px; font: 500 17px/1 var(--font); color: var(--muted2); letter-spacing: 0; }
+section.shelf { gap: 10px; }
+.shelf .shnote { font-size: 14px; color: var(--muted); margin-top: -6px; }
+.kick { font-size: 13px; font-weight: 700; color: var(--link); text-transform: uppercase; letter-spacing: .04em; }
+.sitem.sub { min-height: 34px; padding-left: 28px; font-size: 14px; color: var(--muted); }
+.sitem.sub[aria-current="page"] { background: none; color: var(--link); font-weight: 600; }
+.sitem.sub .n { font-size: 12px; }
+.chips > .chip { flex: none; }
