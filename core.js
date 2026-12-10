@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.13.0';
+const VERSION = '2.13.1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -785,7 +785,7 @@ function wantCover(t) {
   coverTried.add(t.id); coverQ.unshift(t); pumpCovers(); // la dernière demandée (celle qui vient d'apparaître) passe d'abord
 }
 function pumpCovers() {
-  while (coverBusy < 2 && coverQ.length && VIEW !== 'read') {
+  while (coverBusy < 3 && coverQ.length && VIEW !== 'read') {
     const t = coverQ.shift(); coverBusy++;
     (async () => {
       try {
@@ -815,7 +815,10 @@ async function zipFirstImage(t) {
   if (e < 0) return null;
   const cdSize = dv.getUint32(e + 12, true), cdOff = dv.getUint32(e + 16, true);
   if (cdOff === 0xffffffff) return null; // zip64 : on laisse faire l'ouverture normale
-  const cd = await readRange(t, cdOff, cdOff + cdSize), cv = new DataView(cd.buffer, cd.byteOffset, cd.byteLength), dec = new TextDecoder();
+  // le sommaire de l'archive est presque toujours dans la fin déjà lue : une requête de moins
+  const tailAt = size - tailLen;
+  const cd = cdOff >= tailAt && cdOff + cdSize <= size ? tail.subarray(cdOff - tailAt, cdOff - tailAt + cdSize) : await readRange(t, cdOff, cdOff + cdSize);
+  const cv = new DataView(cd.buffer, cd.byteOffset, cd.byteLength), dec = new TextDecoder();
   const ents = [];
   for (let o = 0; o + 46 <= cd.length && cv.getUint32(o, true) === 0x02014b50;) {
     const method = cv.getUint16(o + 10, true), csize = cv.getUint32(o + 20, true), nlen = cv.getUint16(o + 28, true), xlen = cv.getUint16(o + 30, true), clen = cv.getUint16(o + 32, true), lho = cv.getUint32(o + 42, true);
@@ -825,9 +828,11 @@ async function zipFirstImage(t) {
   }
   ents.sort((a, b) => natural(a.name, b.name));
   const f = ents[0]; if (!f || f.csize > 30e6) return null;
-  const lh = await readRange(t, f.lho, f.lho + 30), lv = new DataView(lh.buffer, lh.byteOffset, lh.byteLength);
-  const start = f.lho + 30 + lv.getUint16(26, true) + lv.getUint16(28, true);
-  const data = await readRange(t, start, start + f.csize);
+  // en-tête local et image d'un seul coup (nom et « extra » tiennent presque toujours dans 1 Ko)
+  let blk = await readRange(t, f.lho, Math.min(size, f.lho + 30 + 1024 + f.csize));
+  const lv = new DataView(blk.buffer, blk.byteOffset, blk.byteLength), skip = 30 + lv.getUint16(26, true) + lv.getUint16(28, true);
+  if (skip + f.csize > blk.length) blk = await readRange(t, f.lho, f.lho + skip + f.csize);
+  const data = blk.subarray(skip, skip + f.csize);
   const type = /\.png$/i.test(f.name) ? 'image/png' : /\.webp$/i.test(f.name) ? 'image/webp' : 'image/jpeg';
   if (f.method === 0) return new Blob([data], { type });
   if (f.method === 8 && typeof DecompressionStream !== 'undefined') return new Blob([await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()], { type });

@@ -951,6 +951,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.13.1', 'Couvertures des CBZ trouvées deux à quatre fois plus vite (deux requêtes au lieu de quatre), trois à la fois, en commençant par celles à l’écran.'],
   ['2.13', 'Comics rangés pour les lire dans l’ordre : par Personnages (Spider-Man, X-Men, Avengers…), par Événements (Civil War, Secret Wars… de 2005 à aujourd’hui), par Sagas (Ultimate, All-New, Marvel Legacy, Fresh Start…) et au Kiosque (Strange, Nova, Titans… décennie par décennie). Chaque magazine du kiosque réunit ses séries (Série 1, Série 2…), ses hors-séries et ses « Extra » ; chaque événement, son prélude et ses tie-ins. « Tout voir » ouvre un rayon entier, du plus ancien au plus récent.'],
   ['2.12.6', 'Les CBR que l’ancien lecteur refusait (« filtres » RAR) s’ouvrent maintenant, grâce au décompresseur officiel UnRAR.'],
   ['2.12.5', 'Les couvertures calculées sur le Mac sont partagées avec ton téléphone et ta tablette : plus besoin d’attendre qu’ils relisent chaque BD.'],
