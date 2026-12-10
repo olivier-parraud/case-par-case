@@ -833,3 +833,11 @@ body.lfull #tabs, body.lfull #v-listen .navbar, body.lfull #miniplayer { visibil
 .trlines .ln.cur, #lpage.scrub .trlines .ln, .listen:not(.full) .trlines:hover .ln { filter: none !important; }
 @media (prefers-reduced-motion: reduce) { .trlines .ln[data-d] { filter: none !important; } }
 #lpage.full.nocur, #lpage.full.nocur * { cursor: none !important; }
+
+/* Événements : intertitres des parties et numéros absents du Drive */
+.tomes .tpart { font: 700 13px/1.2 var(--text-font, inherit); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 18px 4px 6px; }
+.tomes .tpart:first-child { padding-top: 4px; }
+.tomes .tpart.sub { text-transform: none; letter-spacing: 0; font: 600 15px/1.2 var(--text-font, inherit); color: var(--text); padding: 6px 4px 4px; }
+.tomes .tome.note { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; margin: 2px 0; border-radius: 12px; border: 1.5px dashed var(--line, rgba(127, 127, 127, .3)); opacity: .7; }
+.tomes .tome.note .nt { font-size: 15px; font-weight: 600; }
+.tomes .tome.note .s { font-size: 13px; color: var(--muted); }

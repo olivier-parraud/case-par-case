@@ -45,6 +45,7 @@ function seriesType(sid) {
   if (TYPES[sid]) return TYPES[sid].type;
   const s = seriesOf(sid);
   if (s && (s.audio || s.book)) return 'livre';
+  if (s && s.hint) return s.hint; // rangée sous « Comics », « Marvel », « DC »… ou « Mangas »
   if (TEXTISH[sid]) return 'livre';
   if (MATCH[sid]) return MATCH[sid].type;
   if (PREFS[sid] && PREFS[sid].rtl) return 'manga';
@@ -313,10 +314,12 @@ function welcomeHTML() {
     '<span>Connecte-toi une fois sur cet appareil pour voir ta bibliothèque.</span>' +
     (navigator.onLine ? '<button class="btn primary press" data-act="login">Se connecter avec Google</button>' : '<span>Il faut du réseau pour la première connexion.</span>') + '</div>';
 }
-const unitOf = (s) => (s.audio ? (s.tomes.length === 1 ? null : 'chapitre') : seriesType(s.id) === 'livre' ? 'volume' : 'tome');
+const unitOf = (s) => (s.audio ? (s.tomes.length === 1 ? null : 'chapitre') : seriesType(s.id) === 'livre' ? 'volume' : seriesType(s.id) === 'comics' && (s.event || !s.tomes.every((t) => /^Tome /.test(t.title))) ? 'numéro' : 'tome');
+// Le rayon d'une série dans la bibliothèque : le personnage ou la collection qui la contient (« Spider-Man », « Venom »…)
+const shelfOf = (s) => { if (s.event) return 'Événements'; const p = (s.path || '').split(' › ').filter(Boolean); return p.find((x) => !SHELF_RE.test(x.trim())) || p.reverse().find((x) => !/^(comics?|bd|mangas?)$/i.test(x.trim())) || ''; };
 function seriesMeta(s, st) {
   if (s.audio) { const p = POS[s.tomes[0].id]; return 'Livre audio' + (s.tomes.length > 1 ? ' · ' + plural(s.tomes.length, 'chapitre') : p && p.n ? ' · ' + fmtTime(p.n) : ''); }
-  return plural(st.n, unitOf(s)) + (st.done ? ' · ' + st.done + ' lu' + (st.done > 1 ? 's' : '') : '');
+  return (s.event ? 'Événement · ' : '') + plural(st.n, unitOf(s)) + (st.done ? ' · ' + st.done + ' lu' + (st.done > 1 ? 's' : '') : '');
 }
 function seriesCard(s) {
   const st = seriesStats(s);
@@ -329,7 +332,7 @@ function renderHome() {
   const total = series.reduce((n, s) => n + s.tomes.length, 0);
   let h = navbar({ title: wide() ? PART_LABEL[PART] : 'Bibliothèque', right: '<button class="round filled press phone-only" data-tab="settings" aria-label="Réglages">' + I.gear + '</button>' }) + '<div class="page">';
   h += '<div style="display:flex;flex-direction:column;gap:6px"><h1>' + (wide() ? PART_LABEL[PART] : 'Bibliothèque') + '</h1>' +
-    (wide() && LIB ? '<span class="small" style="font-size:15px;color:var(--muted)">' + (series.length ? (PART === 'livre' ? plural(series.length, 'livre') : plural(series.length, 'série') + ' · ' + plural(total, 'tome')) : PART === 'livre' ? 'Aucun livre pour l’instant' : 'Aucune série pour l’instant') +
+    (wide() && LIB ? '<span class="small" style="font-size:15px;color:var(--muted)">' + (series.length ? (PART === 'livre' ? plural(series.length, 'livre') : plural(series.length, 'série') + ' · ' + plural(total, PART === 'comics' ? 'numéro' : 'tome')) : PART === 'livre' ? 'Aucun livre pour l’instant' : 'Aucune série pour l’instant') +
       (refreshing ? ' · <span style="display:inline-flex;gap:6px;align-items:center">mise à jour <span class="spin" style="width:12px;height:12px"></span></span>' : '') + '</span>' : '') + '</div>';
   h += installBanner() + statusBanner();
   if (!LIB && tokenOk()) { h += '<div class="empty rise">' + (refreshing ? '<span style="display:flex;gap:10px;align-items:center"><span class="spin"></span>Chargement de ta bibliothèque…</span>' : 'Ta bibliothèque n’a pas pu être chargée. Vérifie ta connexion puis réessaie.<button class="btn sm press" data-act="refresh">Réessayer</button>') + '</div>'; }
@@ -354,7 +357,12 @@ function renderHome() {
           '<span>Range tes tomes dans Google Drive › <b>' + esc(ROOT.name) + '</b>, avec un dossier par série (par exemple <b>Ma série › Tome 01.pdf</b>). Ils apparaîtront ici tout seuls.</span>' +
           '<button class="btn tint sm press" data-tab="discover">Découvrir des ' + (PART === 'manga' ? 'mangas' : 'comics') + '</button></div>';
     } else {
-      h += '<section class="block rise"><div class="sechead"><h2>' + (PART === 'livre' ? 'Mes livres' : 'Mes séries') + '</h2></div><div class="grid">' + series.map(seriesCard).join('') + '</div></section>';
+      // Beaucoup de séries rangées par rayons dans le Drive : une section par rayon (Événements, Spider-Man, Venom…)
+      const shelves = new Map(); for (const x of series) { const k = shelfOf(x); if (!shelves.has(k)) shelves.set(k, []); shelves.get(k).push(x); }
+      if (series.length > 10 && shelves.size > 2) {
+        const keys = [...shelves.keys()].sort((a, b) => (a === 'Événements' ? -1 : b === 'Événements' ? 1 : !a ? 1 : !b ? -1 : natural(a, b)));
+        for (const k of keys) h += '<section class="block rise"><div class="sechead"><h2>' + esc(k || (PART === 'livre' ? 'Autres livres' : 'Autres séries')) + '</h2></div><div class="grid">' + shelves.get(k).map(seriesCard).join('') + '</div></section>';
+      } else h += '<section class="block rise"><div class="sechead"><h2>' + (PART === 'livre' ? 'Mes livres' : 'Mes séries') + '</h2></div><div class="grid">' + series.map(seriesCard).join('') + '</div></section>';
       const nexts = [];
       for (const s of series) {
         if (s.audio || s.tomes.length < 2) continue;
@@ -440,7 +448,24 @@ function renderSeries(sid) {
     (s.audio ? '' : '<button class="link small" data-act="type" style="align-self:flex-start;color:var(--link);font-size:14px;min-height:32px">Ranger dans… (' + PART_LABEL[type] + ')</button>');
   const chips = s.tomes.length < 2 ? '' : '<div class="chips" role="group" aria-label="Filtrer">' + [['all', 'Tous (' + st.n + ')'], ['unread', s.audio ? 'À écouter' : 'À lire'], ['local', 'Téléchargés' + (st.pinned ? ' (' + st.pinned + ')' : '')]]
     .map(([k, l]) => '<button class="chip press" data-filter="' + k + '" aria-pressed="' + (FILTER === k) + '">' + l + '</button>').join('') + '</div>';
-  const list = '<div class="tomes" id="tomeList">' + (tomes.length ? tomes.map(tomeRowHTML).join('') : '<div class="empty center">' + (FILTER === 'local' ? 'Rien de téléchargé dans cette série.' : s.audio ? 'Tout est écouté. Bravo !' : 'Tu as tout lu. Bravo !') + '</div>') + '</div>';
+  // Événement : un intertitre par partie (Prérequis, Prélude, Main Event…) ; numéros absents du Drive à leur place
+  const rows = () => {
+    if (FILTER !== 'all' || (!s.event && !s.notes)) return tomes.map(tomeRowHTML).join('');
+    const notesAfter = (id) => (s.notes || []).filter((x) => x.after === id).map((x) => '<div class="tome note"><span class="nt">' + esc(x.title) + '</span><span class="s">Pas dans ton Drive</span></div>').join('');
+    let out = '', part = null, main = null;
+    const head = (p) => {
+      if (!s.event || p === part) return '';
+      part = p; const [m, ...rest] = (p || '').split(' · '); let h = '';
+      if (m !== main) { main = m; if (m) h += '<div class="tpart">' + esc(m) + '</div>'; }
+      if (rest.length) h += '<div class="tpart sub">' + esc(rest.join(' · ')) + '</div>';
+      return h;
+    };
+    const firstNotes = (s.notes || []).filter((x) => x.after === null);
+    if (firstNotes.length) out += head(firstNotes[0].part) + notesAfter(null);
+    for (const t of tomes) out += head(t.part || '') + tomeRowHTML(t) + notesAfter(t.id);
+    return out;
+  };
+  const list = '<div class="tomes" id="tomeList">' + (tomes.length ? rows() : '<div class="empty center">' + (FILTER === 'local' ? 'Rien de téléchargé dans cette série.' : s.audio ? 'Tout est écouté. Bravo !' : 'Tu as tout lu. Bravo !') + '</div>') + '</div>';
   v.innerHTML = navbar({ back: 'Bibliothèque', title: s.title }) + '<div class="page"><div class="split2"><div class="stick">' + head + '</div><div style="display:flex;flex-direction:column;gap:14px">' + chips + list + '</div></div></div>';
   hydrateCovers(v); applyTint($('#shead'), s.tomes[0].id);
 }
@@ -804,6 +829,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.12', 'Bibliothèque rangée en dossiers reconnue : éditeur › personnage › série, événements (Prérequis, Prélude, Main Event) lus dans l’ordre comme une seule série, numéros absents du Drive affichés à leur place, doublons fusionnés. Les comics sont classés par rayon (Événements, Spider-Man, Venom…).'],
   ['2.11', 'Livres audio : les lignes avant et après celle lue deviennent floues, comme les paroles d’Apple Music (net dès que tu fais défiler). En plein écran sur ordinateur, la souris disparaît quand elle ne bouge pas. Préparation du texte : passages oubliés réécoutés et complétés, et reconnexion automatique à Google pour tourner toute la nuit.'],
   ['2.10', 'Préparation du texte des livres audio refaite pour la précision : passages coupés dans les silences, noms propres du livre fournis au modèle, chaque passage vérifié et refait s’il est incomplet, lignes changées seulement aux pauses marquées du narrateur. Elle reprend toute seule si l’onglet a été fermé.'],
   ['2.9.1', 'Plein écran : deux fonds au choix, « Fond pochette » ou « Fond uni » (bouton en haut à gauche).'],

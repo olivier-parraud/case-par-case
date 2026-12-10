@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.11';
+const VERSION = '2.12';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -283,6 +283,122 @@ async function scanRoot(rootId, rootName, audioRoot, bookRoot) {
   if (loose.length) { loose.sort((a, b) => natural(a.title, b.title)); series.push({ id: rootId, title: 'Divers', tomes: loose }); }
   return series;
 }
+/* ---------- Bibliothèque rangée en dossiers (éditeur › personnage › série, événements…) ----------
+   Tout l'arbre est lu d'un coup (requêtes groupées par niveau), puis chaque dossier est reconnu :
+   - un dossier qui contient des BD (cbz, cbr, pdf…) est une série ;
+   - un dossier qui ne contient que des images est un tome (ou un one-shot) ;
+   - un dossier qui ne contient que des dossiers est un rayon (Marvel, Personnages, Spider-Man…) : on y descend ;
+   - un événement (dossiers « Prérequis », « Prélude », « Main Event »…) devient une seule série, dans l'ordre de lecture ;
+   - les petits fichiers .txt (« 4.Howard the Duck #4.txt ») marquent un numéro absent du Drive, à sa place dans l'ordre. */
+const SECTION_RE = /^(main[\s-]*event|[ée]v[ée]nement(\s+principal)?|pr[ée]lude|prologue|pr[ée]-?requis.*|prerequisites?|lecture(s)?\s+conseill[ée]e?s?|[àa]\s+lire\s+avant|tie-?ins?|crossover|[ée]pilogue|aftermath|cons[ée]quences?|arc\s*\d+|partie\s*\d+|part\s*\d+|vol(ume)?\.?\s*\d+|tome\s*\d+|saison\s*\d+|season\s*\d+|cycle\s*\d+|book\s*\d+|act[e]?\s*\d+|phase\s*\d+)$/i;
+const SECTION_RANK = (n) => /pr[ée]-?requis|prerequisite|conseill|lire\s+avant/i.test(n) ? 0 : /pr[ée]lude|prologue/i.test(n) ? 1 : /main|principal|^[ée]v[ée]nement$/i.test(n) ? 2 : /tie-?in|crossover/i.test(n) ? 3 : /[ée]pilogue|aftermath|cons[ée]quence/i.test(n) ? 4 : 2.5;
+const SHELF_RE = /^(comics?|bd|mangas?|marvel|dc|dc comics|image|dark horse|personnages?|[ée]v[ée]nements?|events?|s[ée]ries|h[ée]ros|heroes|characters?|divers|autres?)$/i;
+// « 19..Venom v4#16 » → { title: « Venom v4 #16 » } ; « Atlantis Attacks #1 » dans la série Atlantis Attacks → « N° 1 »
+function comicLabel(name, sname) {
+  let n = cleanTitle(name).replace(/\.(txt|nfo)$/i, '').replace(/^\s*\d{1,4}\s*\.+\s*/, '').replace(/\s*#\s*/g, ' #').replace(/\s+/g, ' ').trim();
+  if (sname) { const r = n.replace(new RegExp('^' + reEsc(sname) + '\\s*[-–:]?\\s*', 'i'), ''); if (r && r !== n) n = r; }
+  const m = n.match(/^(?:v\d+\s*)?(?:#|n°|no\.?|tome|t\.?|vol(?:ume)?\.?)\s*0*(\d+)\s*(?:[-–:.]\s*(.*))?$/i);
+  if (m) return { title: (/tome|t\.?|vol/i.test(n) ? 'Tome ' : 'N° ') + m[1], sub: (m[2] || '').trim() };
+  return { title: n.replace(/^#/, 'N° ') || cleanTitle(name), sub: '' };
+}
+async function scanTree(rootId) {
+  const N = new Map(); N.set(rootId, { id: rootId, name: '', parent: null, dirs: [], files: [], imgs: 0, notes: [], subs: [] });
+  let level = [rootId];
+  while (level.length) {
+    const next = [];
+    for (let i = 0; i < level.length; i += 30) {
+      const ids = level.slice(i, i + 30); let pt = '';
+      do {
+        const q = encodeURIComponent('(' + ids.map((x) => `'${x}' in parents`).join(' or ') + ') and trashed=false');
+        const j = await (await api(`files?q=${q}&fields=nextPageToken,files(id,name,mimeType,size,thumbnailLink,parents,shortcutDetails(targetId,targetMimeType))&pageSize=1000&${ALL}${pt ? '&pageToken=' + pt : ''}`)).json();
+        for (let f of j.files || []) {
+          const par = N.get((f.parents || [])[0]); if (!par) continue;
+          if (f.shortcutDetails) f = { ...f, id: f.shortcutDetails.targetId, mimeType: f.shortcutDetails.targetMimeType };
+          if (f.mimeType === FOLDER) { if (N.has(f.id)) continue; N.set(f.id, { id: f.id, name: f.name, parent: par, dirs: [], files: [], imgs: 0, notes: [], subs: [] }); par.dirs.push(f.id); next.push(f.id); }
+          else if (/^image\//.test(f.mimeType) || IMG_RE.test(f.name)) par.imgs++;
+          else if (/\.txt$/i.test(f.name)) par.notes.push(f);
+          else if (SUB_RE.test(f.name)) par.subs.push(f);
+          else if (kindOf(f.name, f.mimeType)) par.files.push(f);
+        }
+        pt = j.nextPageToken || '';
+      } while (pt);
+    }
+    level = next;
+  }
+  const kids = (n) => n.dirs.map((id) => N.get(id)).sort((a, b) => natural(a.name, b.name));
+  const isImgTome = (n) => n.imgs >= 3 && !n.files.length && !n.dirs.length;
+  const base = (x) => x.replace(/\.[^.]+$/, '').toLowerCase();
+  const mkT = (f, sname, extra, n) => {
+    const k = kindOf(f.name, f.mimeType);
+    if (k === 'audio') { const sub = n && n.subs.find((x) => base(x.name) === base(f.name)); return { id: f.id, ...tomeLabel(f.name, sname), kind: k, size: +f.size || 0, thumb: '', key: f.name, name: f.name, mime: f.mimeType, subId: sub ? sub.id : null, ...(extra || {}) }; }
+    return { id: f.id, ...comicLabel(f.name, sname), kind: k, size: +f.size || 0, thumb: f.thumbnailLink || '', key: f.name, ...(extra || {}) };
+  };
+  const mkDir = (n, sname, extra) => ({ id: n.id, ...comicLabel(n.name, sname), kind: 'dir', size: 0, thumb: '', key: n.name, ...(extra || {}) });
+  const mkNote = (f, sname, extra) => ({ id: 'note:' + f.id, ...comicLabel(f.name, sname), kind: 'note', size: 0, thumb: '', key: f.name, ...(extra || {}) });
+  const pathOf = (n) => { const out = []; for (let p = n.parent; p && p.parent; p = p.parent) out.unshift(p.name); return out; };
+  const hintOf = (n) => { const p = pathOf(n).join(' / '); return /mangas?\b/i.test(p) ? 'manga' : /comics?\b|marvel|\bdc\b|image comics|dark horse/i.test(p) ? 'comics' : ''; };
+  const series = [];
+  const push = (n, title, tomes, extra) => {
+    if (!tomes.some((t) => t.kind !== 'note')) return;
+    tomes.sort((a, b) => (a.rank ?? 2.5) - (b.rank ?? 2.5) || natural(a.sec || '', b.sec || '') || natural(a.key, b.key));
+    // les numéros absents (.txt) restent à leur place dans l'ordre de lecture, mais hors de la liste des tomes
+    const real = [], notes = []; let prev = null;
+    for (const t of tomes) {
+      if (t.sec) { t.part = t.sec; if (t.sub === t.sec) t.sub = ''; }
+      delete t.key; delete t.rank; delete t.sec;
+      if (t.kind === 'note') notes.push({ title: t.title, part: t.part || '', after: prev }); else { real.push(t); prev = t.id; }
+    }
+    const path = pathOf(n).filter((x) => x);
+    series.push({ id: n.id, title, tomes: real, ...(notes.length ? { notes } : {}), group: path.slice(-1)[0] || '', path: path.join(' › '), hint: hintOf(n), ...(extra || {}) });
+  };
+  // Événement : tout ce qu'il y a dessous, section par section, dans l'ordre de lecture
+  const collect = (n, sec, rank, out) => {
+    for (const f of n.files) out.push(mkT(f, '', { sub: sec, rank, sec }));
+    for (const f of n.notes) out.push(mkNote(f, '', { sub: sec, rank, sec }));
+    if (isImgTome(n)) out.push(mkDir(n, '', { sub: sec, rank, sec }));
+    for (const c of kids(n)) collect(c, sec ? (isImgTome(c) ? sec : sec + ' · ' + c.name) : c.name, rank, out);
+  };
+  const visit = (n) => {
+    const ks = kids(n), secs = ks.filter((c) => SECTION_RE.test(c.name.trim()));
+    if (n.parent && secs.length && secs.length >= ks.length / 2) { // un événement
+      const out = [];
+      for (const f of n.files) out.push(mkT(f, '', { rank: 2.5 }));
+      for (const c of ks) { const r = SECTION_RE.test(c.name.trim()) ? SECTION_RANK(c.name) : 2.5; const before = out.length; collect(c, c.name, r, out); for (let i = before; i < out.length; i++) out[i].rank = r; }
+      push(n, n.name, out, { event: true });
+      return;
+    }
+    const sname = seriesName(n.name), imgKids = ks.filter(isImgTome), other = ks.filter((c) => !isImgTome(c));
+    // des dossiers d'images à côté d'autres séries : chacun est un one-shot ; sinon ce sont les tomes de cette série
+    const oneShots = other.length ? imgKids : [];
+    const tomes = [...n.files.map((f) => mkT(f, sname, null, n)), ...n.notes.map((f) => mkNote(f, sname)), ...(oneShots.length ? [] : imgKids.map((c) => mkDir(c, sname)))];
+    if (n.parent && isImgTome(n)) tomes.push(mkDir(n, '', { title: 'One-shot' }));
+    const audio = tomes.filter((t) => t.kind === 'audio').length > tomes.filter((t) => t.kind !== 'note').length / 2;
+    if (!n.parent) { // fichiers posés à la racine : un fichier audio seul est un livre audio, le reste va dans « Divers »
+      const loose = [];
+      for (const t of tomes) {
+        if (t.kind === 'note') continue;
+        if (t.kind === 'audio') { const k = t.key; delete t.key; series.push({ id: t.id + ':b', title: seriesName(k), tomes: [{ ...t, title: 'Livre complet', sub: '' }], audio: true }); }
+        else { Object.assign(t, tomeLabel(t.key)); loose.push(t); }
+      }
+      if (loose.length) { loose.sort((a, b) => natural(a.key, b.key)); series.push({ id: rootId, title: 'Divers', tomes: loose.map((t) => { delete t.key; return t; }) }); }
+    } else if (tomes.some((t) => t.kind !== 'note')) {
+      if (audio && tomes.filter((t) => t.kind !== 'note').length === 1) { const t = tomes.find((x) => x.kind !== 'note'); t.title = 'Livre complet'; t.sub = ''; }
+      push(n, sname, tomes, audio ? { audio: true } : null);
+    }
+    for (const c of oneShots) push(c, seriesName(c.name), [mkDir(c, '', { title: 'One-shot' })]);
+    for (const c of other) visit(c);
+  };
+  visit(N.get(rootId));
+  // Une même série rangée à deux endroits (copie) n'apparaît qu'une fois ; deux séries différentes au même nom sont précisées
+  const sig = (x) => x.tomes.map((t) => t.title + '|' + t.size).join(',');
+  const read = (x) => x.tomes.filter((t) => POS[t.id]).length;
+  const best = new Map();
+  for (const x of series) { const k = x.title.toLowerCase() + '#' + sig(x), o = best.get(k); if (!o || read(x) > read(o) || (read(x) === read(o) && x.path.split('›').length < o.path.split('›').length)) best.set(k, x); }
+  const uniq = series.filter((x) => best.get(x.title.toLowerCase() + '#' + sig(x)) === x);
+  const byTitle = new Map(); for (const x of uniq) byTitle.set(x.title.toLowerCase(), (byTitle.get(x.title.toLowerCase()) || 0) + 1);
+  for (const x of uniq) if (byTitle.get(x.title.toLowerCase()) > 1 && x.group && !SHELF_RE.test(x.group) && !x.title.toLowerCase().includes(x.group.toLowerCase())) x.title += ' (' + x.group + ')';
+  return uniq;
+}
 // Retrouve tout seul le dossier « Livre(s) audio » du Drive, et à côté de lui le dossier des livres à lire (« Livre », « Livres », « Romans »…)
 async function findBookRoots() {
   const get = async (q, f) => (await (await api('files?q=' + encodeURIComponent(q) + '&fields=files(' + f + ')&pageSize=50&' + ALL)).json()).files || [];
@@ -304,7 +420,7 @@ async function refreshLibrary(manual) {
   if (!tokenOk()) { if (manual) login(false); return; }
   refreshing = true; statusMsg = ''; render();
   try {
-    const series = await scanRoot(ROOT.id, ROOT.name);
+    const series = await scanTree(ROOT.id);
     if ((!AROOT && !ls.get('cpc:aroot-off', false)) || (!BROOT && !ls.get('cpc:broot-off', false))) await findBookRoots().catch(() => {});
     for (const [R, au, bk] of [[AROOT, true, false], [BROOT, false, true]]) {
       if (!R || !R.id || R.id === ROOT.id) continue;
