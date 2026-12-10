@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.12.4';
+const VERSION = '2.12.5';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -509,6 +509,58 @@ async function syncProgress() {
 
 /* ---------- Couvertures ---------- */
 const COVURL = new Map();
+// Range une couverture et l'affiche partout où ce tome apparaît
+async function storeCover(t, b) {
+  await idbPut('covers', t.id, b);
+  const old = COVURL.get(t.id); if (old) URL.revokeObjectURL(old);
+  COVURL.set(t.id, URL.createObjectURL(b));
+  if (!(window.ACOV_ && ACOV_()[t.s])) for (const el of $$('.cov[data-c="' + t.id + '"]')) setCovImg($('img', el), COVURL.get(t.id));
+  if (window.onCover) onCover(t.id);
+}
+/* Couvertures partagées entre tes appareils : une couverture calculée sur le Mac est rangée (petite image) dans
+   l'espace privé de l'appli sur le Drive ; le téléphone la récupère au lieu de relire l'archive. */
+const COVIX = { map: null, at: 0, p: null };
+async function covIndex() {
+  if (COVIX.map && Date.now() - COVIX.at < 10 * 60e3) return COVIX.map;
+  if (COVIX.p) return COVIX.p;
+  COVIX.p = (async () => {
+    const m = new Map(); let pt = '';
+    do {
+      const j = await (await api('files?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name)&q=' + encodeURIComponent("name contains 'cov'") + (pt ? '&pageToken=' + pt : ''))).json();
+      for (const f of j.files || []) if (f.name.startsWith('cov-')) m.set(f.name, f.id);
+      pt = j.nextPageToken || '';
+    } while (pt);
+    COVIX.map = m; COVIX.at = Date.now(); return m;
+  })().finally(() => { COVIX.p = null; });
+  return COVIX.p;
+}
+async function fetchSharedCover(t) {
+  try {
+    const id = (await covIndex()).get('cov-' + t.id + '.jpg'); if (!id) return false;
+    const b = await (await api('files/' + id + '?alt=media')).blob(); if (!b || b.size < 500) return false;
+    await storeCover(t, new Blob([b], { type: 'image/jpeg' })); return true;
+  } catch (e) { return false; }
+}
+// Partage d'un coup toutes les couvertures déjà calculées sur cet appareil (BD et comics, pas les PDF)
+async function shareAllCovers() {
+  let n = 0;
+  for (const s of (LIB && LIB.series) || []) for (const t of s.tomes) {
+    if (t.kind === 'pdf' || t.kind === 'audio') continue;
+    const b = await idbGet('covers', t.id).catch(() => null); if (!b) continue;
+    const before = (await covIndex()).has('cov-' + t.id + '.jpg'); if (before) continue;
+    await shareCover(t, b); n++;
+  }
+  return n;
+}
+async function shareCover(t, b) {
+  try {
+    const ix = await covIndex(), name = 'cov-' + t.id + '.jpg'; if (ix.has(name)) return;
+    const B = 'cpccov' + Date.now().toString(36);
+    const body = new Blob(['--' + B + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({ name, parents: ['appDataFolder'], mimeType: 'image/jpeg' }) + '\r\n--' + B + '\r\nContent-Type: image/jpeg\r\n\r\n', b, '\r\n--' + B + '--']);
+    const j = await (await api('files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + B }, body }, UPLOAD)).json();
+    if (j.id) ix.set(name, j.id);
+  } catch (e) {}
+}
 async function coverURL(id) {
   if (COVURL.has(id)) return COVURL.get(id);
   let u = null;
@@ -572,6 +624,7 @@ function pumpCovers() {
     (async () => {
       try {
         if (await idbGet('covers', t.id) && (t.kind !== 'pdf' || t.s in TEXTISH)) return;
+        if (t.kind !== 'pdf' && await fetchSharedCover(t)) return; // déjà calculée sur un autre appareil
         if (t.kind === 'pdf') {
           const pdf = await rangePdf(t);
           try { await ensureCover(t, pdfSource(pdf)); } finally { try { pdf.destroy(); } catch (e) {} }
@@ -677,13 +730,7 @@ async function ensureCover(t, src) {
       const g = c2.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, c2.width, c2.height); cv = c2;
     }
     const b = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.78));
-    if (b) {
-      await idbPut('covers', t.id, b);
-      const old = COVURL.get(t.id); if (old) URL.revokeObjectURL(old);
-      COVURL.set(t.id, URL.createObjectURL(b));
-      if (!(window.ACOV_ && ACOV_()[t.s])) for (const el of $$('.cov[data-c="' + t.id + '"]')) setCovImg($('img', el), COVURL.get(t.id));
-      if (window.onCover) onCover(t.id);
-    }
+    if (b) { await storeCover(t, b); if (t.kind !== 'pdf') shareCover(t, b); }
   } catch (e) {} finally { covering.delete(t.id); }
 }
 

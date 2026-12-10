@@ -831,6 +831,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.12.5', 'Les couvertures calculées sur le Mac sont partagées avec ton téléphone et ta tablette : plus besoin d’attendre qu’ils relisent chaque BD.'],
   ['2.12', 'Bibliothèque rangée en dossiers reconnue : éditeur › personnage › série, événements (Prérequis, Prélude, Main Event) lus dans l’ordre comme une seule série, numéros absents du Drive affichés à leur place, doublons fusionnés. Les comics sont classés par rayon (Événements, Spider-Man, Venom…), et les couvertures des CBZ et CBR apparaissent sans les télécharger.'],
   ['2.11', 'Livres audio : les lignes avant et après celle lue deviennent floues, comme les paroles d’Apple Music (net dès que tu fais défiler). En plein écran sur ordinateur, la souris disparaît quand elle ne bouge pas. Préparation du texte : passages oubliés réécoutés et complétés, et reconnexion automatique à Google pour tourner toute la nuit.'],
   ['2.10', 'Préparation du texte des livres audio refaite pour la précision : passages coupés dans les silences, noms propres du livre fournis au modèle, chaque passage vérifié et refait s’il est incomplet, lignes changées seulement aux pauses marquées du narrateur. Elle reprend toute seule si l’onglet a été fermé.'],
