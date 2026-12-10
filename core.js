@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.12.3';
+const VERSION = '2.12.4';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -563,7 +563,7 @@ function hydrateCovers(root) {
 const coverQ = [], coverTried = new Set(); let coverBusy = 0;
 function wantCover(t) {
   if (!t || coverTried.has(t.id) || !tokenOk() || !navigator.onLine) return;
-  if (!(t.kind === 'pdf' || t.kind === 'dir' || t.kind === 'zip')) { if (t.kind === 'audio' && window.wantAudioCover) wantAudioCover(t); return; }
+  if (!(t.kind === 'pdf' || t.kind === 'dir' || t.kind === 'zip' || t.kind === 'rar')) { if (t.kind === 'audio' && window.wantAudioCover) wantAudioCover(t); return; }
   coverTried.add(t.id); coverQ.push(t); pumpCovers();
 }
 function pumpCovers() {
@@ -575,8 +575,8 @@ function pumpCovers() {
         if (t.kind === 'pdf') {
           const pdf = await rangePdf(t);
           try { await ensureCover(t, pdfSource(pdf)); } finally { try { pdf.destroy(); } catch (e) {} }
-        } else if (t.kind === 'zip') {
-          const b = await zipFirstImage(t); if (b) await ensureCover(t, imageSource(1, () => Promise.resolve(b)));
+        } else if (t.kind === 'zip' || t.kind === 'rar') {
+          const b = await (t.kind === 'zip' ? zipFirstImage(t) : rarFirstImage(t)); if (b) await ensureCover(t, imageSource(1, () => Promise.resolve(b)));
         } else {
           const kids = (await listChildren(t.id)).filter((k) => IMG_RE.test(k.name)).sort((a, b) => natural(a.name, b.name));
           if (kids[0]) { const b = await fetchBlob(kids[0].id, kids[0].size, () => {}); await ensureCover(t, imageSource(1, () => Promise.resolve(b))); }
@@ -613,6 +613,46 @@ async function zipFirstImage(t) {
   if (f.method === 0) return new Blob([data], { type });
   if (f.method === 8 && typeof DecompressionStream !== 'undefined') return new Blob([await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()], { type });
   return null;
+}
+// Couverture d'un CBR (RAR 4) sans le télécharger : on saute d'en-tête en en-tête pour lister les pages,
+// on ne télécharge que la première, et on la décompresse en la plaçant seule dans une petite archive.
+async function loadArchiveLib() {
+  const { Archive } = await import('./vendor/libarchive/src/libarchive.js');
+  if (!loadArchiveLib.ok) { Archive.init({ workerUrl: new URL('vendor/libarchive/dist/worker-bundle.js', location.href).href }); loadArchiveLib.ok = true; }
+  return Archive;
+}
+async function rarFirstImage(t) {
+  const size = await fileSize(t); if (!size) return null;
+  const sig = await readRange(t, 0, 7);
+  if (sig[0] === 0x50 && sig[1] === 0x4b) return zipFirstImage(t); // un « .cbr » qui est en fait un zip
+  if (String.fromCharCode(...sig.subarray(0, 4)) !== 'Rar!' || sig[6] !== 0) return null; // RAR 5 : ouverture normale
+  let o = 7, main = null; const files = [];
+  for (let k = 0; k < 400 && o + 7 < size; k++) {
+    const h = await readRange(t, o, Math.min(size, o + 512)), dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
+    const type = h[2], flags = dv.getUint16(3, true), hsize = dv.getUint16(5, true);
+    if (hsize < 7) break;
+    if (type === 0x73) { if (flags & 0x0008) return null; main = { o, hsize }; o += hsize; continue; } // archive « solide » : impossible page par page
+    if (type === 0x7b) break;
+    let add = flags & 0x8000 || type === 0x74 ? dv.getUint32(7, true) : 0;
+    if (type === 0x74) {
+      if (flags & 0x0100) add += dv.getUint32(32, true) * 4294967296;
+      const nlen = dv.getUint16(26, true), name = new TextDecoder().decode(h.subarray(flags & 0x0100 ? 40 : 32, (flags & 0x0100 ? 40 : 32) + nlen)).replace(/\0.*$/, '');
+      if (!(flags & 0x0004) && !(flags & 0x0010) && IMG_RE.test(name) && !/__MACOSX/.test(name)) files.push({ o, hsize, pack: add, name });
+    }
+    o += hsize + add;
+  }
+  if (!main || !files.length) return null;
+  files.sort((a, b) => natural(a.name, b.name));
+  const f = files[0]; if (f.pack > 30e6) return null;
+  const [head, body] = await Promise.all([readRange(t, 0, main.o + main.hsize), readRange(t, f.o, f.o + f.hsize + f.pack)]);
+  const end = new Uint8Array([0xc4, 0x3d, 0x7b, 0x00, 0x40, 0x07, 0x00]);
+  const Archive = await loadArchiveLib();
+  const arc = await Archive.open(new File([head, body, end], 'couverture.cbr'));
+  try {
+    const list = await arc.getFilesArray(); if (!list.length) return null;
+    const file = await list[0].file.extract();
+    return new Blob([file], { type: /\.png$/i.test(f.name) ? 'image/png' : 'image/jpeg' });
+  } finally { try { arc._worker.terminate(); } catch (e) {} }
 }
 const covering = new Set();
 let TEXTISH = ls.get('cpc:textish', {}); // seriesId -> true si c'est un livre de texte

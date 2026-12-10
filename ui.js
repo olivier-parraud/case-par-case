@@ -321,10 +321,12 @@ function seriesMeta(s, st) {
   if (s.audio) { const p = POS[s.tomes[0].id]; return 'Livre audio' + (s.tomes.length > 1 ? ' · ' + plural(s.tomes.length, 'chapitre') : p && p.n ? ' · ' + fmtTime(p.n) : ''); }
   return (s.event ? 'Événement · ' : '') + plural(st.n, unitOf(s)) + (st.done ? ' · ' + st.done + ' lu' + (st.done > 1 ? 's' : '') : '');
 }
+// Couverture d'une série : pour un événement, le premier numéro de l'événement lui-même (pas un prérequis)
+const coverTome = (s) => (s.event && s.tomes.find((t) => /main|principal|^[ée]v[ée]nement/i.test(t.part || ''))) || s.tomes[0];
 function seriesCard(s) {
   const st = seriesStats(s);
   const meta = seriesMeta(s, st);
-  return '<button class="card" data-series="' + s.id + '">' + covHTML(s.tomes[0], s.title, s.audio ? '🎧' : st.pinned ? '⤓ ' + st.pinned : '') +
+  return '<button class="card" data-series="' + s.id + '">' + covHTML(coverTome(s), s.title, s.audio ? '🎧' : st.pinned ? '⤓ ' + st.pinned : '') +
     '<span class="t">' + esc(s.title) + '</span><span class="s">' + meta + '</span></button>';
 }
 function renderHome() {
@@ -441,7 +443,7 @@ function renderSeries(sid) {
   const meta = s.audio ? seriesMeta(s, st) : [m && m.kind && type === 'manga' ? m.kind : typeLabel(type), plural(st.n, unitOf(s)), st.done ? st.done + ' lu' + (st.done > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
   const tomes = s.tomes.filter((t) => FILTER === 'all' || (FILTER === 'unread' ? !isDone(t, POS[t.id]) : LOCAL.has(t.id) && LOCAL.get(t.id).pinned));
   const v = $('#v-series');
-  const head = '<div class="shead rise" id="shead"><span class="glow"></span>' + covHTML(s.tomes[0], s.title) +
+  const head = '<div class="shead rise" id="shead"><span class="glow"></span>' + covHTML(coverTome(s), s.title) +
     '<div style="display:flex;flex-direction:column"><span class="k">' + esc(meta.split(' · ')[0]) + '</span><h1>' + esc(s.title) + '</h1>' +
     '<span class="s">' + esc([m && m.who, meta.split(' · ').slice(1).join(' · ')].filter(Boolean).join(' · ')) + '</span></div></div>' +
     '<div class="sactions rise" id="shActions">' + seriesActions(s) + '</div>' +
@@ -467,7 +469,7 @@ function renderSeries(sid) {
   };
   const list = '<div class="tomes" id="tomeList">' + (tomes.length ? rows() : '<div class="empty center">' + (FILTER === 'local' ? 'Rien de téléchargé dans cette série.' : s.audio ? 'Tout est écouté. Bravo !' : 'Tu as tout lu. Bravo !') + '</div>') + '</div>';
   v.innerHTML = navbar({ back: 'Bibliothèque', title: s.title }) + '<div class="page"><div class="split2"><div class="stick">' + head + '</div><div style="display:flex;flex-direction:column;gap:14px">' + chips + list + '</div></div></div>';
-  hydrateCovers(v); applyTint($('#shead'), s.tomes[0].id);
+  hydrateCovers(v); applyTint($('#shead'), coverTome(s).id);
 }
 function paintTome(id) {
   if (VIEW !== 'series') return;
@@ -829,7 +831,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
-  ['2.12', 'Bibliothèque rangée en dossiers reconnue : éditeur › personnage › série, événements (Prérequis, Prélude, Main Event) lus dans l’ordre comme une seule série, numéros absents du Drive affichés à leur place, doublons fusionnés. Les comics sont classés par rayon (Événements, Spider-Man, Venom…), et les couvertures des CBZ apparaissent sans les télécharger.'],
+  ['2.12', 'Bibliothèque rangée en dossiers reconnue : éditeur › personnage › série, événements (Prérequis, Prélude, Main Event) lus dans l’ordre comme une seule série, numéros absents du Drive affichés à leur place, doublons fusionnés. Les comics sont classés par rayon (Événements, Spider-Man, Venom…), et les couvertures des CBZ et CBR apparaissent sans les télécharger.'],
   ['2.11', 'Livres audio : les lignes avant et après celle lue deviennent floues, comme les paroles d’Apple Music (net dès que tu fais défiler). En plein écran sur ordinateur, la souris disparaît quand elle ne bouge pas. Préparation du texte : passages oubliés réécoutés et complétés, et reconnexion automatique à Google pour tourner toute la nuit.'],
   ['2.10', 'Préparation du texte des livres audio refaite pour la précision : passages coupés dans les silences, noms propres du livre fournis au modèle, chaque passage vérifié et refait s’il est incomplet, lignes changées seulement aux pauses marquées du narrateur. Elle reprend toute seule si l’onglet a été fermé.'],
   ['2.9.1', 'Plein écran : deux fonds au choix, « Fond pochette » ou « Fond uni » (bouton en haut à gauche).'],
