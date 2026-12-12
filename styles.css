@@ -878,7 +878,7 @@ section.shelf { gap: 10px; }
 .tline .dot.lu, .frise .dot.lu { background: var(--muted2); box-shadow: 0 0 0 3px var(--bg); }
 .tlrow .cov.sm { width: 40px; }
 .tlrow .tx, .lnk .tx, .hrow .tx, .krow .tx, .hstart .tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.tlrow .t, .lnk .t, .hrow .t, .krow .t { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tlrow .t, .lnk .t, .hrow .t, .krow .t { font-size: 16px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .tlrow .s, .lnk .s, .hrow .s, .krow .s { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tlrow .st { font-size: 12px; font-weight: 600; color: var(--muted); }
 .tlrow .st.cours { font-weight: 700; color: var(--link); background: var(--accent-soft); padding: 4px 8px; border-radius: 8px; }
@@ -890,8 +890,8 @@ section.shelf { gap: 10px; }
 .fev .dot { justify-self: auto; margin: 3px 0 7px; }
 .fev .cov { width: 116px; border-radius: 10px; }
 .fev.sel .cov { box-shadow: 0 0 0 3px var(--accent), var(--cov-shadow); }
-.fev .t { font-size: 13px; font-weight: 600; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fev .s { font-size: 12px; color: var(--muted2); margin-top: -4px; }
+.fev .t { font-size: 13px; font-weight: 600; line-height: 1.25; width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; }
+.fev .s { font-size: 12px; color: var(--muted2); margin-top: -2px; }
 .fev .s.cours { color: var(--link); font-weight: 700; }
 
 .sagas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -917,7 +917,7 @@ section.shelf { gap: 10px; }
 .evhero .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; text-shadow: none; }
 .evhero .stats span { background: rgba(0, 0, 0, .28); border-radius: 12px; padding: 9px 10px; font-size: 12px; color: rgba(255, 255, 255, .82); display: flex; flex-direction: column; gap: 2px; }
 .evhero .stats b { font-size: 20px; color: #fff; }
-.btn.white { background: #fff; color: #1a0a02; text-shadow: none; justify-content: center; }
+.btn.white { background: #fff; color: #1a0a02; text-shadow: none; justify-content: center; max-width: 100%; min-width: 0; }
 .seg.evseg { background: rgba(0, 0, 0, .32); text-shadow: none; }
 .seg.evseg button { color: rgba(255, 255, 255, .8); min-height: 40px; }
 .seg.evseg button[aria-pressed="true"] { color: #fff; }
@@ -960,7 +960,7 @@ section.shelf { gap: 10px; }
   .evgrid { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 28px; align-items: start; }
   .evhero.card { position: sticky; top: 64px; background: linear-gradient(165deg, var(--c1) 0%, var(--c2) 70%, #141416 100%); }
   .evhero.card .evtx { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-  .evhero.card .evtx > .seg { align-self: stretch; }
+  .evhero.card .evtx > .seg, .evhero.card .evtx > .btn { align-self: stretch; }
   .evhero.card .evtx > .stats { margin-top: 4px; }
 }
 .phase .tomes .tpart.sub { padding: 14px 0 0; font-size: 14px; color: var(--muted); }
@@ -1015,3 +1015,4 @@ section.shelf { gap: 10px; }
 .slinks { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: -6px; }
 .slink { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; color: var(--link); font-size: 14px; text-align: left; }
 .slink svg { width: 13px; height: 13px; flex: none; }
+.nw { white-space: nowrap; }

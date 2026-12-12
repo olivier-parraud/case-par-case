@@ -110,6 +110,8 @@ function evStats(ev) {
   return { n, done, started, last, full, state: full ? 'lu' : started ? 'cours' : '' };
 }
 function kindOfSeries(s) { return s.mag ? 'Magazine' : s.event || eventOf(s.title) ? 'Événement' : s.tomes.length && s.tomes.every((t) => t.kind === 'pdf') ? 'Albums' : 'Épisodes'; }
+// garde « X-Men » ou « Spider-Man » sur une seule ligne quand le nom passe à la ligne
+const keepWords = (x) => x.split(' ').map((w) => (/\S-\S/.test(w) ? '<span class="nw">' + esc(w) + '</span>' : esc(w))).join(' ');
 const lowFirst = (x) => x.charAt(0).toLowerCase() + x.slice(1);
 const KIND_CLS = { Magazine: 'k-mag', Événement: 'k-ev', Albums: 'k-alb', Épisodes: 'k-ep' };
 
@@ -302,7 +304,7 @@ function comicsHomeHTML() {
         '<div class="frise"><div class="frail"></div>' + evs.map((e, i) => {
           const st = evStats(e), showY = !i || evs[i - 1].year !== e.year;
           return '<button class="fev press' + (e === cur ? ' sel' : '') + '" data-evsel="' + e.key + '"><span class="y">' + (showY ? e.year || '' : '') + '</span><span class="dot ' + st.state + '"></span>' +
-            covHTML(coverTome(e.versions[0]), e.name) + '<span class="t">' + esc(e.name) + '</span><span class="s ' + st.state + '">' + (st.state === 'lu' ? 'Lu' : st.state === 'cours' ? 'En cours' : plural(e.n, 'numéro')) + '</span></button>';
+            covHTML(coverTome(e.versions[0]), e.name) + '<span class="t">' + keepWords(e.name) + '</span><span class="s ' + st.state + '">' + (st.state === 'lu' ? 'Lu' : st.state === 'cours' ? 'En cours' : plural(e.n, 'numéro')) + '</span></button>';
         }).join('') + '</div></section>';
       if (cur) h += '<section class="block rise" id="evDetail">' + eventDetailHTML(cur, 'wide') + '</section>';
     } else {
@@ -311,7 +313,7 @@ function comicsHomeHTML() {
         evs.map((e, i) => {
           const st = evStats(e), showY = !i || evs[i - 1].year !== e.year;
           return '<button class="tlrow press" data-event="' + e.key + '"><span class="y">' + (showY ? e.year || '' : '') + '</span><span class="dot ' + st.state + (showY ? '' : ' small') + '"></span>' +
-            covHTML(coverTome(e.versions[0]), e.name, '', { cls: 'sm' }) + '<span class="tx"><span class="t">' + esc(e.name) + '</span><span class="s">' + esc(plural(e.n, 'numéro') + (e.versions.length > 1 ? ' · ' + e.versions.length + ' versions' : ' · ' + lowFirst(e.labels[0]))) + '</span></span>' +
+            covHTML(coverTome(e.versions[0]), e.name, '', { cls: 'sm' }) + '<span class="tx"><span class="t">' + keepWords(e.name) + '</span><span class="s">' + esc(plural(e.n, 'numéro') + (e.versions.length > 1 ? ' · ' + e.versions.length + ' versions' : ' · ' + lowFirst(e.labels[0]))) + '</span></span>' +
             (st.state ? '<span class="st ' + st.state + '">' + (st.state === 'lu' ? 'Lu' : 'En cours') + '</span>' : '<span></span>') + '</button>';
         }).join('') + '</div></section>';
     }

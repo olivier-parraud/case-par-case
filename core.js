@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.14.1';
+const VERSION = '2.14.2';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -216,7 +216,8 @@ async function rangePdf(t) {
 /* ---------- Bibliothèque ---------- */
 const kindOf = (n, mt) => (/\.pdf$/i.test(n) || mt === 'application/pdf') ? 'pdf' : /\.(cbz|zip)$/i.test(n) ? 'zip' : /\.(cbr|rar|cb7|7z)$/i.test(n) ? 'rar'
   : (AUD_RE.test(n) || /^audio\//.test(mt || '')) ? 'audio' : null;
-const cleanTitle = (n) => n.replace(TOME_RE, '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+// les étiquettes entre crochets des fichiers téléchargés (« [Comics Fr] », « [Digital-1920] ») ne font pas partie du titre
+const cleanTitle = (n) => { const c = n.replace(TOME_RE, '').replace(/_+/g, ' '), t = c.replace(/\[[^\]]*\]/g, ' '); return (t.trim() ? t : c).replace(/\s+/g, ' ').replace(/^\s*[-–]\s*|\s*[-–]\s*$/g, '').trim(); };
 const seriesName = (n) => cleanTitle(n).replace(/\s*[\[(]?\b(pdf|cbz|cbr|fr|vf)\b[\])]?\s*$/i, '').trim() || cleanTitle(n);
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // « Invincible - Tome 01 - Affaires de famille » dans la série Invincible -> { title: « Tome 1 », sub: « Affaires de famille » }
