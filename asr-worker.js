@@ -1,4 +1,4 @@
-/* Case par Case — reconnaissance vocale Whisper, dans un worker pour ne pas ralentir l'appli.
+/* Sugoy — reconnaissance vocale Whisper, dans un worker pour ne pas ralentir l'appli.
    Le modèle est téléchargé une seule fois puis gardé par le navigateur. */
 import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
 env.allowLocalModels = false;

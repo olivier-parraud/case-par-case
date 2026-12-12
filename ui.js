@@ -1,4 +1,4 @@
-/* Case par Case — ui.js : écrans (Bibliothèque, Série, Découvrir, Recherche, Fiche, Ma liste, Réglages),
+/* Sugoy — ui.js : écrans (Bibliothèque, Série, Découvrir, Recherche, Fiche, Ma liste, Réglages),
    barre d'onglets, barre latérale, transitions, téléchargements et démarrage. */
 'use strict';
 
@@ -262,7 +262,7 @@ function renderSide() {
   const n = wishList().length;
   $('#side').innerHTML =
     '<div class="sbox">' +
-      '<div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><b>Case par Case</b>' +
+      '<div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><b>Sugoy</b>' +
         '<button class="collapse dim" data-act="rail" aria-label="Masquer la barre latérale">' + I.side + '</button></div>' +
       '<button class="searchbox" data-act="search">' + I.search + 'Rechercher une série</button>' +
       '<nav class="snav">' +
@@ -317,7 +317,7 @@ function welcomeHTML() {
   return '<div class="empty rise" style="padding:28px 24px;gap:14px;max-width:560px">' +
     '<span class="logo" aria-hidden="true" style="width:56px;height:56px;border-radius:14px;padding:10px;gap:3px"><i></i><i></i><i></i></span>' +
     '<h2>Tes mangas et BD, une case à la fois</h2>' +
-    '<span>Case par Case lit les tomes rangés dans ton Google Drive, dans le dossier <b>' + esc(ROOT.name) + '</b> : un sous-dossier par série.</span>' +
+    '<span>Sugoy lit les tomes rangés dans ton Google Drive, dans le dossier <b>' + esc(ROOT.name) + '</b> : un sous-dossier par série.</span>' +
     '<span>Connecte-toi une fois sur cet appareil pour voir ta bibliothèque.</span>' +
     (navigator.onLine ? '<button class="btn primary press" data-act="login">Se connecter avec Google</button>' : '<span>Il faut du réseau pour la première connexion.</span>') + '</div>';
 }
@@ -695,7 +695,7 @@ function renderDiscover() {
       '<div style="display:flex;flex-direction:column;min-width:0"><span class="k">' + (p === 'manga' ? 'N° 1 des tendances cette semaine' : 'À la une') + '</span><span class="t">' + esc(spot.title) + '</span>' +
       '<span class="s">' + esc([spot.who, spot.year].filter(Boolean).join(' · ')) + '</span>' + (pitch ? '<span class="p">' + esc(pitch) + '</span>' : '') +
       '<div class="acts" style="margin-top:16px">' + wishBtn(spot, 'big') + '<button class="ghost press" data-item="' + esc(spot.key) + '">Voir la fiche</button></div></div></div>';
-    h += '<section class="block' + rise + '"><div class="sechead"><h2>' + (p === 'manga' ? 'Tendances de la semaine' : 'Sélection comics') + '</h2><span class="note">' + (p === 'manga' ? 'AniList' : 'Choix Case par Case') + '</span></div>';
+    h += '<section class="block' + rise + '"><div class="sechead"><h2>' + (p === 'manga' ? 'Tendances de la semaine' : 'Sélection comics') + '</h2><span class="note">' + (p === 'manga' ? 'AniList' : 'Choix Sugoy') + '</span></div>';
     if (wide()) h += '<div class="ranks">' + top.slice(0, 8).map((it, i) => '<div class="ranked"><span class="n">' + (i + 1) + '</span><button class="press" data-item="' + esc(it.key) + '" aria-label="' + esc(it.title) + '">' + catCov(it, 'sm') + '</button>' +
       '<button class="tx" data-item="' + esc(it.key) + '"><span class="t">' + esc(it.title) + '</span><span class="s">' + esc([it.who, it.year].filter(Boolean).join(' · ')) + '</span></button>' + wishBtn(it, 'round') + '</div>').join('') + '</div>';
     else h += '<div class="row">' + top.slice(0, 10).map((it, i) => '<div class="tile"><button class="press" data-item="' + esc(it.key) + '" aria-label="' + esc(it.title) + '">' + catCov(it, '', '<span class="rank">' + (i + 1) + '</span>') + '</button>' +
@@ -954,6 +954,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.15', 'Case par Case s’appelle désormais Sugoy (« génial ! » en japonais). Tout le reste ne change pas : ta bibliothèque, tes lectures en cours et tes tomes téléchargés.'],
   ['2.14.3', 'Comics : Marvel et DC séparés. Les personnages sont rangés par éditeur (Marvel, DC Comics, autres éditeurs), chaque fiche indique sa maison, et les crossovers Marvel × DC sont signalés dans la chronologie. Les noms s’affichent en entier sous les couvertures, et les boutons sont moins serrés.'],
   ['2.14.2', 'Comics : les noms des événements s’affichent en entier dans la chronologie, le bouton « Commencer » ne déborde plus de la fiche, et les étiquettes des fichiers téléchargés (« [Comics Fr] », « [Digital-1920] ») disparaissent des titres.'],
   ['2.14', 'Nouveau rangement des comics, sur iPhone, iPad et ordinateur. Personnages : une tuile par héros, puis sa fiche avec « Par où commencer », ses séries décennie par décennie et ses événements. Événements : une frise de 1993 à 2020 ; chaque événement est une seule fiche qui réunit ses épisodes, ses albums et ses magazines du kiosque, avec son ordre de lecture en étapes, les numéros manquants à leur place, « Avant de lire » et « Ensuite » pour enchaîner les événements. Collections : les sagas et les revues du kiosque.'],

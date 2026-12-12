@@ -1,4 +1,4 @@
-/* Case par Case — book.js : mode Texte.
+/* Sugoy — book.js : mode Texte.
    Le texte d'un PDF est extrait (pdf.js), remis en paragraphes et en titres, puis affiché en grand,
    page d'écran par page d'écran (comme dans Apple Books). Les images du PDF sont glissées entre les paragraphes. */
 'use strict';

@@ -1,4 +1,4 @@
-/* Case par Case — listen.js : l'écran d'écoute d'un livre audio, le mini-lecteur et la retranscription affichée. */
+/* Sugoy — listen.js : l'écran d'écoute d'un livre audio, le mini-lecteur et la retranscription affichée. */
 'use strict';
 
 let LST = { scrolledAt: 0, curLine: -1 };

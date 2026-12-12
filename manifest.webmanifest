@@ -1,7 +1,7 @@
 {
-  "name": "Case par Case",
-  "short_name": "Case par Case",
-  "description": "Tes mangas et BD, lus case par case, depuis ton Google Drive.",
+  "name": "Sugoy",
+  "short_name": "Sugoy",
+  "description": "Sugoy : tes mangas, comics et livres, lus case par case, depuis ton Google Drive.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

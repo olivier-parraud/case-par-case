@@ -1,4 +1,4 @@
-/* Case par Case — liseuse de BD et mangas case par case.
+/* Sugoy — liseuse de BD et mangas case par case.
    core.js : réglages, stockage sur l'appareil, connexion Google, Google Drive, bibliothèque, synchronisation,
    couvertures, ouverture des tomes et détection des cases. */
 'use strict';
@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '2.14.4';
+const VERSION = '2.15.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];

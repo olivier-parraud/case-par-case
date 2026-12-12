@@ -1,4 +1,4 @@
-/* Case par Case — catalog.js : catalogues en ligne gratuits, sans compte.
+/* Sugoy — catalog.js : catalogues en ligne gratuits, sans compte.
    Mangas : AniList (recherche, tendances de la semaine, recommandations).
    Comics : Google Books (éditions françaises, couvertures et résumés en français). */
 'use strict';
@@ -210,7 +210,7 @@ async function wikiType(title) {
   return null;
 }
 
-/* ---------- Sélection comics (pas de classement public gratuit des comics : choix Case par Case) ---------- */
+/* ---------- Sélection comics (pas de classement public gratuit des comics : choix Sugoy) ---------- */
 const COMICS_PICKS = [
   { title: 'Absolute Batman', who: 'Scott Snyder, Nick Dragotta', year: 2024, pitch: 'Un Batman repensé de zéro, sans fortune ni manoir. La série DC dont tout le monde parle.', c1: '#3a86ff', c2: '#0b090a' },
   { title: 'Ultimate Spider-Man', who: 'Jonathan Hickman, Marco Checchetto', year: 2024, c1: '#ff4d6d', c2: '#1d3557' },

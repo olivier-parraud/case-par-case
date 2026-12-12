@@ -1,4 +1,4 @@
-# Case par Case
+# Sugoy
 
 Liseuse de mangas et de BD qui zoome case par case, installable sur iPhone et iPad (Safari › Partager › Sur l'écran d'accueil).
 
