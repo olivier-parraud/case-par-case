@@ -158,7 +158,7 @@ function phasesOf(s) {
   const out = [];
   for (const p of phases) {
     if (p.rows.length <= 24) { out.push(p); continue; }
-    for (let i = 0; i < p.rows.length; i += 12) out.push({ title: p.title, slice: 'Numéros ' + (i + 1) + ' à ' + Math.min(p.rows.length, i + 12), rows: p.rows.slice(i, i + 12) });
+    for (let i = 0; i < p.rows.length; i += 12) out.push({ title: p.title, slice: (i + 1) + ' à ' + Math.min(p.rows.length, i + 12) + ' sur ' + p.rows.length, rows: p.rows.slice(i, i + 12) });
   }
   for (const p of out) {
     const ts = p.rows.filter((r) => r.t);
@@ -232,7 +232,10 @@ function heroStart(h) {
   const items = h.items, lt = items.map((s) => [s, lastTouched(s)]).filter((x) => x[1]).sort((a, b) => b[1] - a[1]);
   for (const [s] of lt) { const n = nextTome(s); if (!n.done) return { s, t: n.t, k: 'Reprendre', note: s.title + ' · ' + n.t.title }; }
   const re = START[h.name], pick = (re && items.find((s) => re.test(s.title))) || items.filter((s) => !s.mag).sort(byYear)[0] || items.slice().sort(byYear)[0];
-  return pick ? { s: pick, t: pick.tomes[0], k: 'Par où commencer', note: pick.title + ' · ' + pick.tomes[0].title } : null;
+  if (!pick) return null;
+  // le premier numéro de la série régulière, pas un hors-série
+  const t = pick.tomes.find((x) => !/hors[- ]?s[ée]rie|\bH\.?S\b|sp[ée]cial|extra/i.test(x.title + ' ' + (x.part || ''))) || pick.tomes[0];
+  return { s: pick, t, k: 'Par où commencer', note: pick.title + ' · ' + t.title };
 }
 function heroDetailHTML(h) {
   const cx = buildComics(), items = h.items.slice().sort(byYear), n = items.reduce((a, s) => a + s.tomes.length, 0);
