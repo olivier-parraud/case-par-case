@@ -62,6 +62,8 @@ const START = { 'Spider-Man': /^Ultimate Spider-Man$/, 'X-Men': /^Astonishing X-
 const PUBS = ['Marvel', 'DC', 'Autres'], PUB_LABEL = { Marvel: 'Marvel', DC: 'DC Comics', Autres: 'Autres éditeurs', 'Marvel × DC': 'Marvel × DC' };
 const DC_RE = /\b(batman|superman|wonder woman|justice league|jla|green lantern|aquaman|the flash|flash point|flashpoint|joker|harley quinn|teen titans|nightwing|catwoman|shazam|watchmen|sandman|swamp thing|suicide squad|green arrow|supergirl|robin|darkseid|killing joke|dark knight|new 52|rebirth)\b/i;
 const CROSS_RE = /\b(dc\s*vs\.?\s*marvel|marvel\s*vs\.?\s*dc|jla\s*\/?\s*avengers|avengers\s*\/\s*jla|amalgam|marvel\s*\/\s*dc|dc\s*\/\s*marvel)\b/i;
+// Image, Dark Horse, Dynamite… : ni Marvel ni DC
+const OTHER_RE = /\b(invincible|spawn|hellboy|walking dead|savage dragon|witchblade|the boys|saga|kick-ass|sin city|usagi|tmnt|tortues ninja|chew|east of west|paper girls|black hammer|radiant black|monstress)\b/i;
 const DC_HEROES = new Set(['Batman', 'Superman', 'The Flash', 'Wonder Woman', 'Justice League', 'Green Lantern', 'Aquaman']);
 function pubOf(s) {
   if (CROSS_RE.test(s.title)) return 'Marvel × DC';
@@ -69,7 +71,8 @@ function pubOf(s) {
   if (segs.some((x) => /^dc( comics)?$/.test(x))) return 'DC';
   if (segs.some((x) => /^marvel\b/.test(x))) return 'Marvel';
   if (DC_RE.test(s.title)) return 'DC';
-  const h = heroOf(s.title); if (h && !/^Autres/.test(h)) return DC_HEROES.has(h) ? 'DC' : 'Marvel';
+  if (OTHER_RE.test(s.title)) return 'Autres';
+  const h = heroOf(s.title); if (h && !/^Autres/.test(h)) return DC_HEROES.has(h) ? 'DC' : OTHER_RE.test(h) ? 'Autres' : 'Marvel';
   return 'Autres';
 }
 const mainPub = (list) => { const c = {}; for (const s of list) { const p = pubOf(s); c[p] = (c[p] || 0) + 1; } return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || 'Autres'; };
