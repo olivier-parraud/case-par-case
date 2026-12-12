@@ -954,6 +954,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.14.3', 'Comics : Marvel et DC séparés. Les personnages sont rangés par éditeur (Marvel, DC Comics, autres éditeurs), chaque fiche indique sa maison, et les crossovers Marvel × DC sont signalés dans la chronologie. Les noms s’affichent en entier sous les couvertures, et les boutons sont moins serrés.'],
   ['2.14.2', 'Comics : les noms des événements s’affichent en entier dans la chronologie, le bouton « Commencer » ne déborde plus de la fiche, et les étiquettes des fichiers téléchargés (« [Comics Fr] », « [Digital-1920] ») disparaissent des titres.'],
   ['2.14', 'Nouveau rangement des comics, sur iPhone, iPad et ordinateur. Personnages : une tuile par héros, puis sa fiche avec « Par où commencer », ses séries décennie par décennie et ses événements. Événements : une frise de 1993 à 2020 ; chaque événement est une seule fiche qui réunit ses épisodes, ses albums et ses magazines du kiosque, avec son ordre de lecture en étapes, les numéros manquants à leur place, « Avant de lire » et « Ensuite » pour enchaîner les événements. Collections : les sagas et les revues du kiosque.'],
   ['2.13.1', 'Couvertures des CBZ trouvées deux à quatre fois plus vite (deux requêtes au lieu de quatre), trois à la fois, en commençant par celles à l’écran.'],

@@ -1016,3 +1016,24 @@ section.shelf { gap: 10px; }
 .slink { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; color: var(--link); font-size: 14px; text-align: left; }
 .slink svg { width: 13px; height: 13px; flex: none; }
 .nw { white-space: nowrap; }
+
+/* Éditeurs : une couleur par maison, sans reprendre leurs logos */
+.pubsec + .pubsec { border-top: .5px solid var(--line2); padding-top: 22px; }
+.pubh { display: inline-flex; align-items: center; gap: 10px; }
+.pm { flex: none; width: 6px; height: 22px; border-radius: 3px; background: var(--muted2); }
+.pm.p-mv { background: #e8323c; } .pm.p-dc { background: #1f78ff; } .pm.p-x { background: linear-gradient(180deg, #e8323c 50%, #1f78ff 50%); } .pm.p-ot { background: #9aa0aa; }
+.pub { align-self: flex-start; display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; letter-spacing: .02em; padding: 2px 7px; border-radius: 6px; white-space: nowrap; color: #fff; background: #5b5f68; }
+.pub.p-mv { background: #c4242d; } .pub.p-dc { background: #1763d6; } .pub.p-x { background: linear-gradient(90deg, #c4242d 50%, #1763d6 50%); }
+.sechead .pub { align-self: center; }
+.fev .pub { margin-top: -2px; }
+.hsep { flex: none; align-self: stretch; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding: 0 2px 8px 8px; font-size: 12px; font-weight: 700; color: var(--muted); writing-mode: vertical-rl; transform: rotate(180deg); }
+.hsep .pm { width: 4px; height: 4px; border-radius: 2px; }
+.hsep:not(:first-child) { margin-left: 10px; border-right: .5px solid var(--line2); padding-right: 10px; }
+
+/* Noms en entier sous les couvertures ; boutons moins serrés */
+.tile .t { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; line-height: 1.25; }
+.card .t { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
+.seg.ctabs { margin-top: 14px; margin-bottom: 4px; }
+.snav .sitem.sub { min-height: 38px; }
+.snav .sitem[data-part="comics"] + .sitem.sub { margin-top: 6px; }
+.snav .sitem.sub + .sitem:not(.sub) { margin-top: 8px; }

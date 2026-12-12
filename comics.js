@@ -57,6 +57,26 @@ const EVENT_CHAINS = [
 const ALIASES = [[/^Ultimate Spider-Man$/, /^Ultimate Spider-Man \(magazine\)$/], [/^Venom \(Cates\)$/, /^Fresh Start - Venom$/]];
 const START = { 'Spider-Man': /^Ultimate Spider-Man$/, 'X-Men': /^Astonishing X-Men$/, 'Venom': /^Venom \(Cates\)$/, 'Avengers': /^All-New, All-Different Avengers$/, 'Deadpool': /^Deadpool \(2015\)$/ };
 
+/* ---------- Éditeurs : Marvel, DC et les autres ---------- */
+// L'éditeur vient du dossier du Drive (Comics › DC › Batman, Marvel › Kiosque…), sinon du héros ou du titre
+const PUBS = ['Marvel', 'DC', 'Autres'], PUB_LABEL = { Marvel: 'Marvel', DC: 'DC Comics', Autres: 'Autres éditeurs', 'Marvel × DC': 'Marvel × DC' };
+const DC_RE = /\b(batman|superman|wonder woman|justice league|jla|green lantern|aquaman|the flash|flash point|flashpoint|joker|harley quinn|teen titans|nightwing|catwoman|shazam|watchmen|sandman|swamp thing|suicide squad|green arrow|supergirl|robin|darkseid|killing joke|dark knight|new 52|rebirth)\b/i;
+const CROSS_RE = /\b(dc\s*vs\.?\s*marvel|marvel\s*vs\.?\s*dc|jla\s*\/?\s*avengers|avengers\s*\/\s*jla|amalgam|marvel\s*\/\s*dc|dc\s*\/\s*marvel)\b/i;
+const DC_HEROES = new Set(['Batman', 'Superman', 'The Flash', 'Wonder Woman', 'Justice League', 'Green Lantern', 'Aquaman']);
+function pubOf(s) {
+  if (CROSS_RE.test(s.title)) return 'Marvel × DC';
+  const segs = String(s.path || '').split('›').map((x) => x.trim().toLowerCase());
+  if (segs.some((x) => /^dc( comics)?$/.test(x))) return 'DC';
+  if (segs.some((x) => /^marvel\b/.test(x))) return 'Marvel';
+  if (DC_RE.test(s.title)) return 'DC';
+  const h = heroOf(s.title); if (h && !/^Autres/.test(h)) return DC_HEROES.has(h) ? 'DC' : 'Marvel';
+  return 'Autres';
+}
+const mainPub = (list) => { const c = {}; for (const s of list) { const p = pubOf(s); c[p] = (c[p] || 0) + 1; } return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || 'Autres'; };
+const pubCls = (p) => (p === 'DC' ? 'dc' : p === 'Marvel' ? 'mv' : p === 'Marvel × DC' ? 'x' : 'ot');
+const pubHead = (p) => '<h2 class="pubh"><i class="pm p-' + pubCls(p) + '"></i>' + esc(PUB_LABEL[p] || p) + '</h2>';
+const pubTag = (p) => '<span class="pub p-' + pubCls(p) + '">' + esc(PUB_LABEL[p] || p) + '</span>';
+
 let CXC = null;
 function buildComics() {
   const series = partSeries('comics');
@@ -69,8 +89,15 @@ function buildComics() {
     const sa = series.find((s) => a.test(s.title)), sb = series.find((s) => b.test(s.title));
     if (sa && sb) { alt.set(sa.id, sb.id); alt.set(sb.id, sa.id); hidden.add(sb.id); }
   }
-  const heroes = cat('perso').map((sh) => ({ name: sh.k, items: sh.items.filter((s) => !hidden.has(s.id)) })).filter((h) => h.items.length)
-    .sort((a, b) => (/^Autres/.test(a.name) - /^Autres/.test(b.name)) || b.items.length - a.items.length || natural(a.name, b.name));
+  const heroes = [];
+  for (const sh of cat('perso')) {
+    const items = sh.items.filter((s) => !hidden.has(s.id)); if (!items.length) continue;
+    if (!/^Autres/.test(sh.k)) { heroes.push({ name: sh.k, items, pub: mainPub(items) }); continue; }
+    // « Autres héros » : un groupe par éditeur
+    const by = new Map(); for (const x of items) { const p = pubOf(x) === 'DC' ? 'DC' : pubOf(x) === 'Autres' ? 'Autres' : 'Marvel'; if (!by.has(p)) by.set(p, []); by.get(p).push(x); }
+    for (const [p, list] of by) heroes.push({ name: by.size > 1 && p !== 'Marvel' ? sh.k + ' (' + PUB_LABEL[p] + ')' : sh.k, items: list, pub: p, other: true });
+  }
+  heroes.sort((a, b) => (!!a.other - !!b.other) || b.items.length - a.items.length || natural(a.name, b.name));
   // événements : toutes les séries d'un même événement deviennent ses versions
   const evs = new Map();
   for (const s of series) {
@@ -90,6 +117,7 @@ function buildComics() {
     ev.labels = labs.map((l, i) => (labs.indexOf(l) !== labs.lastIndexOf(l) ? l + ' · ' + ev.versions[i].title : l));
     ev.n = ev.versions.reduce((a, s) => a + s.tomes.length, 0);
     ev.heroes = eventHeroes(ev);
+    ev.pub = CROSS_RE.test(ev.name) || ev.versions.some((x) => pubOf(x) === 'Marvel × DC') ? 'Marvel × DC' : mainPub(ev.versions);
   }
   events.sort((a, b) => (a.year || 9999) - (b.year || 9999) || natural(a.name, b.name));
   CXC = { key, heroes, events, evByKey: new Map(events.map((e) => [e.key, e])), alt, hidden, sagas: cat('saga'), kiosk: cat('kiosk') };
@@ -198,7 +226,7 @@ function eventDetailHTML(ev, mode) {
   const [c1, c2] = hue(ev.name);
   let h = '<div class="evhero' + (wideMode ? ' card' : '') + '" style="--c1:' + c1 + ';--c2:' + c2 + '">' +
     (wideMode ? '' : '<div class="evcov">' + covHTML(coverTome(s), ev.name) + '</div>') +
-    '<div class="evtx"><span class="k">Événement' + (ev.year ? ' · ' + ev.year : '') + '</span><h1>' + esc(ev.name) + '</h1>' +
+    '<div class="evtx"><span class="k">Événement' + (ev.pub !== 'Marvel' ? ' · ' + esc(PUB_LABEL[ev.pub] || ev.pub) : '') + (ev.year ? ' · ' + ev.year : '') + '</span><h1>' + esc(ev.name) + '</h1>' +
     (info.by ? '<span class="by">' + esc(info.by) + '</span>' : '') +
     '<div class="stats"><span><b>' + ev.n + '</b>numéros</span><span><b>' + ev.versions.length + '</b>' + (ev.versions.length > 1 ? 'versions' : 'version') + '</span><span><b>' + st.done + '</b>lus</span></div>' +
     '<button class="btn white press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + I.play.replace('<svg', '<svg width="16" height="16"') + '<span class="bt">' + esc(n.label + ' · ' + n.t.title) + '</span></button>';
@@ -243,7 +271,7 @@ function heroDetailHTML(h) {
   const cx = buildComics(), items = h.items.slice().sort(byYear), n = items.reduce((a, s) => a + s.tomes.length, 0);
   const ys = items.map(seriesYear).filter(Boolean), span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? ' à ' + Math.max(...ys) : '') : '';
   const start = heroStart(h);
-  let out = '<div class="hhero" style="background:' + heroGrad(h.name, 160) + '"><div class="htx"><span class="k">Personnage</span><h1>' + esc(h.name) + '</h1>' +
+  let out = '<div class="hhero" style="background:' + heroGrad(h.name, 160) + '"><div class="htx"><span class="k">Personnage · ' + esc(PUB_LABEL[h.pub] || h.pub) + '</span><h1>' + esc(h.name) + '</h1>' +
     '<span class="by">' + esc([plural(items.length, 'série'), plural(n, 'numéro'), span].filter(Boolean).join(' · ')) + '</span></div>' +
     (start ? '<button class="hstart press" data-open="' + start.t.id + '">' + covHTML(start.t, start.s.title, '', { cls: 'sm' }) + '<span class="tx"><span class="k">' + start.k + '</span><span class="t">' + esc(start.note) + '</span></span>' + I.chev + '</button>' : '') + '</div>';
   const grp = (s) => (s.mag ? 'magazines' : s.event || eventOf(s.title) ? 'evenements' : 'series');
@@ -283,7 +311,7 @@ function renderHeroView(r) {
   const v = $('#v-hero'), cx = buildComics(), h = cx.heroes.find((x) => x.name === r.h);
   if (!h) { go({ v: 'home' }, true); return; }
   v.innerHTML = navbar({ back: r.from || 'Comics', title: h.name }) + '<div class="page hpage">' +
-    (wide() ? '<div class="hstrip">' + cx.heroes.map((x) => heroTile(x, x === h)).join('') + '</div>' : '') + heroDetailHTML(h) + '</div>';
+    (wide() ? '<div class="hstrip">' + PUBS.map((p) => { const hs = cx.heroes.filter((x) => (x.pub === 'Marvel × DC' ? 'Marvel' : x.pub) === p); return hs.length ? '<span class="hsep"><i class="pm p-' + pubCls(p) + '"></i>' + esc(PUB_LABEL[p]) + '</span>' + hs.map((x) => heroTile(x, x === h)).join('') : ''; }).join('') + '</div>' : '') + heroDetailHTML(h) + '</div>';
   hydrateCovers(v);
   const sel = $('.hstrip .htile.sel', v); if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
@@ -295,7 +323,11 @@ function comicsHomeHTML() {
   const cx = buildComics(), tab = CTABS.some((x) => x[0] === CCAT) ? CCAT : 'perso';
   let h = '<div class="seg ctabs" role="group" aria-label="Ranger les comics par"><span class="thumb"></span>' + CTABS.map(([k, l]) => '<button data-ccat="' + k + '" aria-pressed="' + (k === tab) + '">' + l + '</button>').join('') + '</div>';
   if (tab === 'perso') {
-    h += '<section class="block rise"><div class="sechead"><h2>Tes héros</h2><span class="note">' + plural(cx.heroes.length, 'personnage') + '</span></div><div class="htiles">' + cx.heroes.map((x) => heroTile(x)).join('') + '</div></section>';
+    for (const p of PUBS) {
+      const hs = cx.heroes.filter((x) => (x.pub === 'Marvel × DC' ? 'Marvel' : x.pub) === p); if (!hs.length) continue;
+      const n = hs.reduce((a, x) => a + x.items.length, 0);
+      h += '<section class="block rise pubsec"><div class="sechead">' + pubHead(p) + '<span class="note">' + plural(hs.length, 'personnage') + ' · ' + plural(n, 'série') + '</span></div><div class="htiles">' + hs.map((x) => heroTile(x)).join('') + '</div></section>';
+    }
   } else if (tab === 'event') {
     const evs = cx.events;
     if (wide()) {
@@ -304,7 +336,7 @@ function comicsHomeHTML() {
         '<div class="frise"><div class="frail"></div>' + evs.map((e, i) => {
           const st = evStats(e), showY = !i || evs[i - 1].year !== e.year;
           return '<button class="fev press' + (e === cur ? ' sel' : '') + '" data-evsel="' + e.key + '"><span class="y">' + (showY ? e.year || '' : '') + '</span><span class="dot ' + st.state + '"></span>' +
-            covHTML(coverTome(e.versions[0]), e.name) + '<span class="t">' + keepWords(e.name) + '</span><span class="s ' + st.state + '">' + (st.state === 'lu' ? 'Lu' : st.state === 'cours' ? 'En cours' : plural(e.n, 'numéro')) + '</span></button>';
+            covHTML(coverTome(e.versions[0]), e.name) + '<span class="t">' + keepWords(e.name) + '</span>' + (e.pub !== 'Marvel' ? pubTag(e.pub) : '') + '<span class="s ' + st.state + '">' + (st.state === 'lu' ? 'Lu' : st.state === 'cours' ? 'En cours' : plural(e.n, 'numéro')) + '</span></button>';
         }).join('') + '</div></section>';
       if (cur) h += '<section class="block rise" id="evDetail">' + eventDetailHTML(cur, 'wide') + '</section>';
     } else {
@@ -313,17 +345,17 @@ function comicsHomeHTML() {
         evs.map((e, i) => {
           const st = evStats(e), showY = !i || evs[i - 1].year !== e.year;
           return '<button class="tlrow press" data-event="' + e.key + '"><span class="y">' + (showY ? e.year || '' : '') + '</span><span class="dot ' + st.state + (showY ? '' : ' small') + '"></span>' +
-            covHTML(coverTome(e.versions[0]), e.name, '', { cls: 'sm' }) + '<span class="tx"><span class="t">' + keepWords(e.name) + '</span><span class="s">' + esc(plural(e.n, 'numéro') + (e.versions.length > 1 ? ' · ' + e.versions.length + ' versions' : ' · ' + lowFirst(e.labels[0]))) + '</span></span>' +
+            covHTML(coverTome(e.versions[0]), e.name, '', { cls: 'sm' }) + '<span class="tx"><span class="t">' + keepWords(e.name) + '</span>' + (e.pub !== 'Marvel' ? pubTag(e.pub) : '') + '<span class="s">' + esc(plural(e.n, 'numéro') + (e.versions.length > 1 ? ' · ' + e.versions.length + ' versions' : ' · ' + lowFirst(e.labels[0]))) + '</span></span>' +
             (st.state ? '<span class="st ' + st.state + '">' + (st.state === 'lu' ? 'Lu' : 'En cours') + '</span>' : '<span></span>') + '</button>';
         }).join('') + '</div></section>';
     }
   } else {
-    h += '<section class="block rise"><div class="sechead"><h2>Sagas</h2><span class="note">' + plural(cx.sagas.length, 'saga') + '</span></div><p class="small cxnote">Les grandes périodes Marvel, d’un bout à l’autre.</p><div class="sagas">' +
+    h += '<section class="block rise"><div class="sechead"><h2>Sagas</h2>' + pubTag(mainPub(cx.sagas.flatMap((x) => x.items))) + '</div><p class="small cxnote">Les grandes périodes, d’un bout à l’autre · ' + plural(cx.sagas.length, 'saga') + '.</p><div class="sagas">' +
       cx.sagas.map((sh, i) => {
         const ys = sh.items.map(seriesYear).filter(Boolean);
         return '<button class="saga press" data-shelf="' + esc(sh.k) + '" data-cat="saga" style="background:' + heroGrad(sh.k, 150) + '"><span class="y">' + (ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') : '') + '</span><span class="nm">' + esc(sh.k) + '</span><span class="c">' + plural(sh.items.length, 'série') + '</span></button>';
       }).join('') + '</div></section>';
-    h += '<section class="block rise"><div class="sechead"><h2>Kiosque</h2></div><p class="small cxnote">Les revues qui mélangent plusieurs héros, décennie par décennie.</p><div class="kdec">' +
+    h += '<section class="block rise"><div class="sechead"><h2>Kiosque</h2>' + pubTag(mainPub(cx.kiosk.flatMap((x) => x.items))) + '</div><p class="small cxnote">Les revues qui mélangent plusieurs héros, décennie par décennie.</p><div class="kdec">' +
       cx.kiosk.map((sh) => '<button class="krow press" data-shelf="' + esc(sh.k) + '" data-cat="kiosk"><span class="stack">' + sh.items.slice(0, 3).map((s) => covHTML(coverTome(s), s.title, '', { cls: 'sm' })).join('') + '</span>' +
         '<span class="tx"><span class="t">' + esc(sh.k) + '</span><span class="s">' + esc(sh.items.slice(0, 5).map((s) => s.title).join(', ')) + '</span></span>' + I.chev + '</button>').join('') + '</div></section>';
   }
