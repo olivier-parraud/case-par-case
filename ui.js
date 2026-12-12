@@ -151,8 +151,8 @@ function refreshWishButtons(key) {
 /* ---------- Navigation et transitions ---------- */
 let VIEW = 'home', depth = 0;
 const route = () => history.state || { v: 'home' };
-const LEVEL = { home: 0, discover: 0, list: 0, shelf: 0.5, settings: 1, series: 1, search: 1, fiche: 2, listen: 2, read: 3 };
-const VIEWS = ['home', 'shelf', 'series', 'discover', 'search', 'fiche', 'list', 'settings', 'listen'];
+const LEVEL = { home: 0, discover: 0, list: 0, shelf: 0.5, hero: 0.7, event: 0.8, settings: 1, series: 1, search: 1, fiche: 2, listen: 2, read: 3 };
+const VIEWS = ['home', 'shelf', 'hero', 'event', 'series', 'discover', 'search', 'fiche', 'list', 'settings', 'listen'];
 function showView(v) {
   VIEW = v;
   for (const n of VIEWS) $('#v-' + n).hidden = n !== v;
@@ -187,6 +187,8 @@ function apply(r) {
   if (r.v === 'read') { openTome(r.t, r.at || 'resume'); return; }
   if (r.v === 'series') { showView('series'); renderSeries(r.s); }
   else if (r.v === 'shelf') { showView('shelf'); renderShelf(r); }
+  else if (r.v === 'hero') { showView('hero'); renderHeroView(r); }
+  else if (r.v === 'event') { showView('event'); renderEventView(r); }
   else if (r.v === 'discover') { showView('discover'); renderDiscover(); }
   else if (r.v === 'search') { showView('search'); renderSearch(r); }
   else if (r.v === 'fiche') { showView('fiche'); renderFicheView(r.k); }
@@ -212,7 +214,7 @@ function tab(name) {
   const target = { lib: { v: 'home' }, discover: { v: 'discover' }, list: { v: 'list' }, settings: { v: 'settings' } }[name];
   if (!target) return;
   const cur = route();
-  const sameTab = (name === 'lib' && (cur.v === 'home' || cur.v === 'series' || cur.v === 'shelf')) || (name === 'discover' && /discover|search|fiche/.test(cur.v)) || cur.v === target.v;
+  const sameTab = (name === 'lib' && /^(home|series|shelf|hero|event)$/.test(cur.v)) || (name === 'discover' && /discover|search|fiche/.test(cur.v)) || cur.v === target.v;
   if (sameTab && cur.v === target.v) { const v = $('#v-' + target.v); if (v) v.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); return; }
   if (sameTab && depth > 0 && LEVEL[cur.v] > 0) { history.back(); return; }
   go(target, depth === 0 && LEVEL[cur.v] === 0);
@@ -250,7 +252,7 @@ function renderTabs() {
 }
 const rail = () => document.getElementById('app').classList.contains('railed');
 function renderSide() {
-  const t = curTab(), home = VIEW === 'home' || VIEW === 'series' || VIEW === 'shelf' || (VIEW === 'read' && route().v !== 'discover');
+  const t = curTab(), home = /^(home|series|shelf|hero|event)$/.test(VIEW) || (VIEW === 'read' && route().v !== 'discover');
   const cnt = (p) => { const n = partSeries(p).length; return n ? plural(n, p === 'livre' ? 'livre' : 'série') : ''; };
   const cur = (k) => {
     if (PARTS.includes(k)) return t === 'lib' && home && (VIEW === 'series' ? seriesType(route().s) === k : PART === k);
@@ -290,12 +292,9 @@ function renderSide() {
       '<button class="rbtn" data-tab="settings"' + ac('settings') + ' aria-label="Réglages" title="Réglages">' + I.gear + '</button>' +
     '</div>';
 }
-// Sous la ligne « Comics » : Personnages, Événements, Sagas, Kiosque
-function sideCats() {
-  const series = partSeries('comics'); if (!useCats0(series)) return '';
-  const cx = comicsIndex(series), on = VIEW === 'home' && PART === 'comics', cur = (cx.cats.find((c) => c.k === CCAT) || cx.cats[0] || {}).k;
-  return cx.cats.map((c) => '<button class="sitem sub" data-ccat="' + c.k + '"' + (on && cur === c.k ? ' aria-current="page"' : '') + '>' + c.label + '<span class="n">' + new Set(c.shelves.flatMap((x) => x.items)).size + '</span></button>').join('');
-}
+// Redessine la vue comics ouverte sans perdre la position de lecture
+function keepScroll(fn) { const v = $('#v-' + VIEW), y = v ? v.scrollTop : 0; fn(); if (v) v.scrollTop = y; }
+function rerenderComics() { if (VIEW === 'event') renderEventView(route()); else if (VIEW === 'hero') renderHeroView(route()); else if (VIEW === 'home') renderHome(); }
 function toggleRail() {
   const app = document.getElementById('app'), on = !app.classList.contains('railed');
   app.classList.toggle('railed', on); ls.set('cpc:rail', on);
@@ -371,7 +370,7 @@ function seriesYear(s) {
 const yearsLabel = (s) => (s.y0 ? (s.y1 && s.y1 !== s.y0 ? s.y0 + '–' + s.y1 : '' + s.y0) : '' + (seriesYear(s) || ''));
 const byYear = (a, b) => (seriesYear(a) || 9999) - (seriesYear(b) || 9999) || natural(a.title, b.title);
 const CATS = [['perso', 'Personnages'], ['event', 'Événements'], ['saga', 'Sagas'], ['kiosk', 'Kiosque']];
-let CCAT = ls.get('cpc:ccat', 'perso');
+let CCAT = ({ saga: 'coll', kiosk: 'coll' })[ls.get('cpc:ccat', 'perso')] || ls.get('cpc:ccat', 'perso');
 const decade = (y) => (y ? 'Années ' + Math.floor(y / 10) * 10 : 'Sans date');
 function comicsIndex(series) {
   const perso = new Map(), events = new Map(), sagas = new Map(), kiosk = new Map(), EVY = new Map();
@@ -399,8 +398,7 @@ function comicsIndex(series) {
   ].filter((c) => c.shelves.length);
   return { cats };
 }
-const useCats0 = (series) => series.length > 12;
-const useCats = (series) => PART === 'comics' && useCats0(series);
+const useCats = (series) => PART === 'comics' && series.length > 12;
 function seriesTile(s, yl) {
   const st = seriesStats(s), y = (yl && yl(s)) || yearsLabel(s);
   return '<button class="tile w110" data-series="' + s.id + '">' + covHTML(coverTome(s), s.title, st.pinned ? '⤓ ' + st.pinned : '', st.started ? { prog: Math.max(4, Math.round(100 * st.done / st.n)) } : null) +
@@ -481,10 +479,7 @@ function renderHome() {
         nexts.slice(0, 14).map(({ t, s }) => '<button class="tile w110" data-open="' + t.id + '">' + covHTML(t, t.title) + '<span class="t">' + esc(t.title) + '</span><span class="s">' + esc(s.title) + '</span></button>').join('') + '</div></section>';
       if (useCats(series)) {
         // Comics : par personnage, par événement, par saga ou au kiosque, chaque rayon dans l'ordre de parution
-        const cx = comicsIndex(series), cat = cx.cats.find((c) => c.k === CCAT) || cx.cats[0];
-        h += nextHTML;
-        h += '<div class="chips cats" role="group" aria-label="Ranger par">' + cx.cats.map((c) => '<button class="chip press" data-ccat="' + c.k + '" aria-pressed="' + (c === cat) + '">' + c.label + '</button>').join('') + '</div>';
-        for (const sh of cat.shelves) h += shelfRow(cat.k, sh);
+        h += nextHTML + comicsHomeHTML();
       } else {
         // Beaucoup de séries rangées par rayons dans le Drive : une section par rayon (Événements, Spider-Man, Venom…)
         const shelves = new Map(); for (const x of series) { const k = shelfOf(x); if (!shelves.has(k)) shelves.set(k, []); shelves.get(k).push(x); }
@@ -500,7 +495,7 @@ function renderHome() {
       wl.slice(0, 12).map((w) => { keep(w); return '<button class="tile w110" data-item="' + esc(w.key) + '">' + catCov(w) + '<span class="t">' + esc(w.title) + '</span><span class="s">' + esc(w.who || typeLabel(w.type)) + '</span></button>'; }).join('') + '</div></section>';
   }
   h += '</div>';
-  v.innerHTML = h; hydrateCovers(v); paintSegs(v);
+  v.innerHTML = h; hydrateCovers(v); paintSegs(v); comicsAfter(v);
   const hero = $('#heroCard'); if (hero) applyTint(hero, hero.dataset.open);
   matchAll();
 }
@@ -550,11 +545,19 @@ function seriesActions(s) {
   else dlBtn = '<button class="round" style="color:var(--ok)" aria-label="Toute la série est sur cet appareil" title="Toute la série est sur cet appareil">' + I.ok + '</button>';
   if (s.audio) {
     const sub2 = n.p && !n.done && s.tomes.length > 1 ? ' · ' + n.t.title.replace('Chapitre ', 'Ch. ') : '';
-    return '<button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + I.head.replace('<svg', '<svg width="20" height="20"') + n.label + sub2 + '</button>' + dlBtn;
+    return '<button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + I.head.replace('<svg', '<svg width="20" height="20"') + '<span class="bt">' + esc(n.label + sub2) + '</span></button>' + dlBtn;
   }
   const sub = n.p && !n.done ? ' · ' + n.t.title.replace('Tome ', 'T') + ' p. ' + (n.p.p + 1) : n.label === 'Commencer' || n.label === 'Tome suivant' ? ' · ' + n.t.title : '';
-  return '<button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + I.play.replace('<svg', '<svg width="18" height="18"') + n.label + sub + '</button>' + dlBtn +
+  return '<button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + I.play.replace('<svg', '<svg width="18" height="18"') + '<span class="bt">' + esc(n.label + sub) + '</span></button>' + dlBtn +
     (seriesType(s.id) === 'livre' ? '' : '<button class="dirbtn press" data-act="dir" aria-label="Sens de lecture : ' + (rtl ? 'manga, de droite à gauche' : 'BD, de gauche à droite') + '">' + (rtl ? '← Manga' : 'BD →') + '</button>');
+}
+// Sur la page d'une série : son événement et son autre version, s'il y en a
+function seriesLinks(s) {
+  if (seriesType(s.id) !== 'comics' || partSeries('comics').length <= 12) return '';
+  const cx = buildComics(), ev = eventOfSeries(s), alt = cx.alt.get(s.id), out = [];
+  if (ev) out.push('<button class="slink press" data-event="' + ev.key + '">' + (ev.versions.length > 1 ? 'Toutes les versions de ' + esc(ev.name) + ' (' + ev.versions.length + ')' : 'Fiche de l’événement ' + esc(ev.name)) + I.chev + '</button>');
+  if (alt) { const a = seriesOf(alt); if (a) out.push('<button class="slink press" data-series="' + a.id + '">L’autre version : ' + esc(a.title) + I.chev + '</button>'); }
+  return out.length ? '<div class="slinks">' + out.join('') + '</div>' : '';
 }
 function renderSeries(sid) {
   const s = seriesOf(sid);
@@ -567,7 +570,7 @@ function renderSeries(sid) {
     '<div style="display:flex;flex-direction:column"><span class="k">' + esc(meta.split(' · ')[0]) + '</span><h1>' + esc(s.title) + '</h1>' +
     '<span class="s">' + esc([!s.mag && m && m.who, meta.split(' · ').slice(1).join(' · ')].filter(Boolean).join(' · ')) + '</span></div></div>' +
     '<div class="sactions rise" id="shActions">' + seriesActions(s) + '</div>' +
-    (s.audio ? '' : '<button class="link small" data-act="type" style="align-self:flex-start;color:var(--link);font-size:14px;min-height:32px">Ranger dans… (' + PART_LABEL[type] + ')</button>');
+    (s.audio ? '' : '<button class="link small" data-act="type" style="align-self:flex-start;color:var(--link);font-size:14px;min-height:32px">Ranger dans… (' + PART_LABEL[type] + ')</button>') + seriesLinks(s);
   const chips = s.tomes.length < 2 ? '' : '<div class="chips" role="group" aria-label="Filtrer">' + [['all', 'Tous (' + st.n + ')'], ['unread', s.audio ? 'À écouter' : 'À lire'], ['local', 'Téléchargés' + (st.pinned ? ' (' + st.pinned + ')' : '')]]
     .map(([k, l]) => '<button class="chip press" data-filter="' + k + '" aria-pressed="' + (FILTER === k) + '">' + l + '</button>').join('') + '</div>';
   // Événement : un intertitre par partie (Prérequis, Prélude, Main Event…) ; numéros absents du Drive à leur place
@@ -951,6 +954,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.14', 'Nouveau rangement des comics, sur iPhone, iPad et ordinateur. Personnages : une tuile par héros, puis sa fiche avec « Par où commencer », ses séries décennie par décennie et ses événements. Événements : une frise de 1993 à 2020 ; chaque événement est une seule fiche qui réunit ses épisodes, ses albums et ses magazines du kiosque, avec son ordre de lecture en étapes, les numéros manquants à leur place, « Avant de lire » et « Ensuite » pour enchaîner les événements. Collections : les sagas et les revues du kiosque.'],
   ['2.13.1', 'Couvertures des CBZ trouvées deux à quatre fois plus vite (deux requêtes au lieu de quatre), trois à la fois, en commençant par celles à l’écran.'],
   ['2.13', 'Comics rangés pour les lire dans l’ordre : par Personnages (Spider-Man, X-Men, Avengers…), par Événements (Civil War, Secret Wars… de 2005 à aujourd’hui), par Sagas (Ultimate, All-New, Marvel Legacy, Fresh Start…) et au Kiosque (Strange, Nova, Titans… décennie par décennie). Chaque magazine du kiosque réunit ses séries (Série 1, Série 2…), ses hors-séries et ses « Extra » ; chaque événement, son prélude et ses tie-ins. « Tout voir » ouvre un rayon entier, du plus ancien au plus récent.'],
   ['2.12.6', 'Les CBR que l’ancien lecteur refusait (« filtres » RAR) s’ouvrent maintenant, grâce au décompresseur officiel UnRAR.'],
@@ -1071,15 +1075,32 @@ document.addEventListener('click', async (e) => {
   if (d.kind) { SR.kind = d.kind; paintSearch(); runSearch(); return; }
   if (d.idea) { const q = $('#q'); q.value = SR.q = d.idea; $('[data-act="clearq"]').hidden = false; runSearch(); return; }
   if (d.filter) { FILTER = d.filter; renderSeries(route().s); return; }
-  if (d.series) { closeSheet(); go({ v: 'series', s: d.series, ...(VIEW === 'shelf' ? { from: route().k } : {}) }); return; }
+  if (d.series) { closeSheet(); const r0 = route(); go({ v: 'series', s: d.series, ...(VIEW === 'shelf' ? { from: r0.k } : VIEW === 'hero' ? { from: r0.h } : VIEW === 'event' ? { from: (buildComics().evByKey.get(r0.e) || {}).name } : {}) }); return; }
+  if (d.hero) { closeSheet(); const r0 = route(); if (VIEW === 'hero') { go({ v: 'hero', h: d.hero, from: r0.from }, true); return; } go({ v: 'hero', h: d.hero, ...(VIEW === 'event' ? { from: (buildComics().evByKey.get(r0.e) || {}).name } : {}) }); return; }
+  if (d.event) { closeSheet(); const r0 = route(); go({ v: 'event', e: d.event, ...(VIEW === 'hero' ? { from: r0.h } : VIEW === 'event' ? { from: (buildComics().evByKey.get(r0.e) || {}).name } : {}) }); return; }
+  if (d.evsel) {
+    EVSEL = d.evsel; ls.set('cpc:evsel', EVSEL);
+    const fl = ($('#v-home .frise') || {}).scrollLeft || 0;
+    keepScroll(() => { renderHome(); const fr = $('#v-home .frise'); if (fr) fr.scrollLeft = fl; });
+    return;
+  }
+  if (d.evver) { EVVER[d.ev] = d.evver; ls.set('cpc:evver', EVVER); keepScroll(rerenderComics); return; }
+  if (d.phase) {
+    // replier / déplier une partie de l'ordre de lecture (sur grand écran : afficher tous ses numéros)
+    const k = d.ek, i = +d.phase, root = $('#v-' + VIEW);
+    if (!EVOPEN[k]) EVOPEN[k] = new Set(wide() ? [] : $$('.phead[aria-expanded="true"]', root).filter((x) => x.dataset.ek === k).map((x) => +x.dataset.phase));
+    if (b.classList.contains('more') || !EVOPEN[k].has(i)) EVOPEN[k].add(i); else EVOPEN[k].delete(i);
+    keepScroll(rerenderComics); return;
+  }
+  if (d.hfilter) { HFILTER = d.hfilter; keepScroll(rerenderComics); return; }
   if (d.shelf) { go({ v: 'shelf', c: d.cat, k: d.shelf }); return; }
   if (d.ccat) {
     CCAT = d.ccat; ls.set('cpc:ccat', CCAT); closeSheet(true);
     if (VIEW === 'home' && PART === 'comics') {
       // on reste à la hauteur des boutons de rangement, la liste change en dessous
-      const v = $('#v-home'), y = v.scrollTop, sl = ($('.chips.cats', v) || {}).scrollLeft || 0;
+      const v = $('#v-home'), y = v.scrollTop;
       transition('fade', () => {
-        renderHome(); const c = $('.chips.cats', v); if (!c) return; c.scrollLeft = sl;
+        renderHome(); const c = $('.ctabs', v); if (!c) return;
         v.scrollTop = Math.min(y, c.getBoundingClientRect().top - v.getBoundingClientRect().top + v.scrollTop - 64);
       });
       renderSide(); return;
