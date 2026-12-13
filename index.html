@@ -16,13 +16,14 @@
 <script>
   // Thème appliqué avant l'affichage, pour éviter un flash clair ou sombre
   (function () { try {
-    var p = JSON.parse(localStorage.getItem('cpc:set') || '{}'), t = p.theme || 'dark';
-    if (t === 'auto') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    var p = JSON.parse(localStorage.getItem('cpc:set') || '{}'), t = 'dark';
     document.documentElement.dataset.theme = t; document.documentElement.dataset.paper = p.paper || 'black';
     if (localStorage.getItem('cpc:rail') === 'true') document.documentElement.classList.add('rail-start');
   } catch (e) {} })();
 </script>
-<link rel="stylesheet" href="styles.css?v=54">
+<link rel="preload" href="fonts/bebas-neue.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=55">
+<link rel="stylesheet" href="sugoy.css?v=55">
 </head>
 <body>
 
@@ -30,6 +31,10 @@
   <aside id="side" aria-label="Navigation"></aside>
   <main id="main">
     <section id="v-home" class="view" hidden></section>
+    <section id="v-lib" class="view" hidden></section>
+    <section id="v-persos" class="view" hidden></section>
+    <section id="v-chrono" class="view" hidden></section>
+    <section id="v-arc" class="view" hidden></section>
     <section id="v-shelf" class="view" hidden></section>
     <section id="v-hero" class="view" hidden></section>
     <section id="v-event" class="view" hidden></section>
@@ -105,17 +110,18 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="vendor/pdf.min.js?v=54"></script>
-<script src="vendor/jszip.min.js?v=54"></script>
-<script src="core.js?v=54"></script>
-<script src="panels.js?v=54"></script>
-<script src="book.js?v=54"></script>
-<script src="reader.js?v=54"></script>
-<script src="catalog.js?v=54"></script>
-<script src="audio.js?v=54"></script>
-<script src="prep.js?v=54"></script>
-<script src="listen.js?v=54"></script>
-<script src="comics.js?v=54"></script>
-<script src="ui.js?v=54"></script>
+<script src="vendor/pdf.min.js?v=55"></script>
+<script src="vendor/jszip.min.js?v=55"></script>
+<script src="core.js?v=55"></script>
+<script src="panels.js?v=55"></script>
+<script src="book.js?v=55"></script>
+<script src="reader.js?v=55"></script>
+<script src="catalog.js?v=55"></script>
+<script src="audio.js?v=55"></script>
+<script src="prep.js?v=55"></script>
+<script src="listen.js?v=55"></script>
+<script src="comics.js?v=55"></script>
+<script src="views.js?v=55"></script>
+<script src="ui.js?v=55"></script>
 </body>
 </html>

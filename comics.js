@@ -204,52 +204,69 @@ function phasesOf(s) {
 const EVOPEN = {};
 function phaseHTML(ev, s, p, i, wideMode) {
   const k = ev.key + ':' + s.id, open = wideMode || (EVOPEN[k] ? EVOPEN[k].has(i) : p.cur || (!p.done && i === firstOpen(ev, s)));
-  const meta = [plural(p.n, 'numéro'), p.done ? p.done + ' lu' + (p.done > 1 ? 's' : '') : '', p.missing ? p.missing + ' manquant' + (p.missing > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
+  const meta = [plural(p.n, 'numéro'), p.done ? p.done + ' lu' + (p.done > 1 ? 's' : '') : '', p.missing ? '<em>' + p.missing + ' manquant' + (p.missing > 1 ? 's' : '') + '</em>' : ''].filter(Boolean).join(' · ');
   let rows = '', sub = null;
   if (open) {
     const list = wideMode && !(EVOPEN[k] && EVOPEN[k].has(i)) ? p.rows.slice(0, 8) : p.rows;
     for (const r of list) {
-      if (r.sub !== sub) { sub = r.sub; if (sub) rows += '<div class="tpart sub">' + esc(sub) + '</div>'; }
-      rows += r.t ? tomeRowHTML(r.t) : '<div class="tome note"><span class="nt">' + esc(r.note.title) + '</span><span class="s">Pas dans ton Drive</span></div>';
+      if (r.sub !== sub) { sub = r.sub; if (sub) rows += '<div class="gsub">' + esc(sub) + '</div>'; }
+      rows += r.t ? tomeRowHTML(r.t) : missRow(r.note.title);
     }
-    if (list.length < p.rows.length) rows += '<button class="link more press" data-phase="' + i + '" data-ek="' + k + '">Voir les ' + p.rows.length + ' numéros</button>';
+    if (list.length < p.rows.length) rows += '<button class="gmore press" data-phase="' + i + '" data-ek="' + k + '">Voir les ' + p.rows.length + ' numéros</button>';
   }
-  return '<div class="phase' + (open ? ' open' : '') + (p.cur ? ' cur' : '') + '">' +
-    '<button class="phead press" data-phase="' + i + '" data-ek="' + k + '" aria-expanded="' + open + '"><span class="pnum">' + (i + 1) + '</span>' +
-    '<span class="tx"><span class="t">' + esc(p.title + (p.slice ? ' · ' + p.slice : '')) + '</span><span class="s">' + esc(meta) + '</span></span>' + (wideMode ? '' : '<span class="chev">' + I.chev + '</span>') + '</button>' +
-    (open ? '<div class="tomes">' + rows + '</div>' : '') + '</div>';
+  const head = '<button class="grow press phead' + (p.cur ? ' cur' : '') + '" data-phase="' + i + '" data-ek="' + k + '" aria-expanded="' + open + '"' + (wideMode ? ' disabled' : '') + '><span class="pnum">' + (i + 1) + '</span>' +
+    '<span class="gl"><span class="gt"><b class="strong">' + esc(p.title + (p.slice ? ' · ' + p.slice : '')) + '</b><small>' + meta + '</small></span>' + (wideMode ? '' : CHEV) + '</span></button>';
+  return '<section class="gsec"><div class="glist tomes phase' + (open ? ' open' : '') + '">' + head + rows + '</div></section>';
 }
+const missRow = (title) => '<div class="tome note"><span class="th none"></span><span class="tx"><span class="t">' + esc(title) + '</span><span class="s">Pas dans ton Drive</span></span></div>';
 function firstOpen(ev, s) { const ps = phasesOf(s); const i = ps.findIndex((p) => p.cur); return i >= 0 ? i : Math.max(0, ps.findIndex((p) => p.done < p.n - p.missing)); }
 
 /* ---------- Fiche d'un événement ---------- */
 const EVVER = ls.get('cpc:evver', {});
 function evVersion(ev) { const id = EVVER[ev.key]; return ev.versions.find((s) => s.id === id) || ev.versions.find((s) => seriesStats(s).started) || ev.versions[0]; }
+let EVF = 'tout';
 function eventDetailHTML(ev, mode) {
-  const s = evVersion(ev), vi = ev.versions.indexOf(s), st = evStats(ev), info = EVENT_INFO[ev.name] || {}, n = nextTome(s), wideMode = mode === 'wide';
-  const [c1, c2] = hue(ev.name);
-  let h = '<div class="evhero' + (wideMode ? ' card' : '') + '" style="--c1:' + c1 + ';--c2:' + c2 + '">' +
-    (wideMode ? '' : '<div class="evcov">' + covHTML(coverTome(s), ev.name) + '</div>') +
-    '<div class="evtx"><span class="k">Événement' + (ev.pub !== 'Marvel' ? ' · ' + esc(PUB_LABEL[ev.pub] || ev.pub) : '') + (ev.year ? ' · ' + ev.year : '') + '</span><h1>' + esc(ev.name) + '</h1>' +
+  const s = evVersion(ev), vi = ev.versions.indexOf(s), info = EVENT_INFO[ev.name] || {}, n = nextTome(s), wideMode = mode === 'wide';
+  const st = seriesStats(s), miss = missingOf(s), have = s.tomes.length;
+  const kick = ['Événement', ev.pub !== 'Marvel' ? PUB_LABEL[ev.pub] || ev.pub : '', ev.year].filter(Boolean).join(' · ');
+  const stat = (b, l, on) => '<div><b' + (on ? ' class="on"' : '') + '>' + b + '</b><span>' + l + '</span></div>';
+  let head = '<div class="shero rise"><div class="scov">' + covHTML(coverTome(s), ev.name) + '</div><div class="stx"><span class="kick">' + esc(kick) + '</span><h1>' + keepWords(ev.name) + '</h1>' +
     (info.by ? '<span class="by">' + esc(info.by) + '</span>' : '') +
-    '<div class="stats"><span><b>' + ev.n + '</b>numéros</span><span><b>' + ev.versions.length + '</b>' + (ev.versions.length > 1 ? 'versions' : 'version') + '</span><span><b>' + st.done + '</b>lus</span></div>' +
-    '<button class="btn white press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + I.play.replace('<svg', '<svg width="16" height="16"') + '<span class="bt">' + esc(n.label + ' · ' + n.t.title) + '</span></button>';
+    '<div class="stats3">' + stat(have + miss.length, 'numéros') + stat(have, 'dans ton Drive') + (miss.length ? stat(miss.length, 'manquant' + (miss.length > 1 ? 's' : ''), true) : stat(st.done, 'lu' + (st.done > 1 ? 's' : ''))) + '</div>' +
+    '<div class="acts"><button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + PLAY + '<span class="bt">' + esc(n.label + ' · ' + n.t.title) + '</span></button></div>';
   if (ev.versions.length > 1) {
-    h += '<div class="seg evseg" role="group" aria-label="Version"><span class="thumb"></span>' + ev.versions.map((x, i) => '<button data-evver="' + x.id + '" data-ev="' + ev.key + '" aria-pressed="' + (i === vi) + '">' + esc(ev.labels[i].replace(' · ' + x.title, '')) + ' · ' + x.tomes.length + '</button>').join('') + '</div>';
+    head += '<div class="seg evseg" role="group" aria-label="Version"><span class="thumb"></span>' + ev.versions.map((x, i) => '<button data-evver="' + x.id + '" data-ev="' + ev.key + '" aria-pressed="' + (i === vi) + '">' + esc(ev.labels[i].replace(' · ' + x.title, '')) + '</button>').join('') + '</div>' +
+      '<span class="by small">' + esc(ev.labels[vi]) + '</span>';
   }
-  if (wideMode && ev.heroes.length) h += '<div class="hchips">' + ev.heroes.map((x) => '<button class="hchip press" data-hero="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>';
-  h += '</div></div>';
-  const ps = phasesOf(s), links = eventLinks(ev);
-  const linksHTML = (links.before.length ? '<div class="evlinks"><h3>Avant de lire</h3>' + links.before.map((x) => linkCard(x, x.ev ? 'Événement précédent' : 'À lire avant')).join('') + '</div>' : '') +
-    (links.after.length ? '<div class="evlinks"><h3>Ensuite</h3>' + links.after.map((x) => linkCard(x, x.loose ? 'Événement suivant dans le temps' : 'La suite')).join('') + '</div>' : '');
-  const order = '<div class="evorder"><div class="sechead"><h2>Ordre de lecture</h2><span class="note">' + esc(ev.labels[vi]) + '</span></div>' +
-    '<div class="phases' + (wideMode ? ' grid' : '') + '">' + ps.map((p, i) => phaseHTML(ev, s, p, i, wideMode)).join('') + '</div></div>';
-  if (wideMode) return '<div class="evwide"><div class="evgrid">' + h + '<div class="evmain">' + order + (linksHTML ? '<div class="evside">' + linksHTML + '</div>' : '') + '</div></div></div>';
-  return h + order + linksHTML + (ev.heroes.length ? '<div class="evlinks"><h3>Les héros de l’événement</h3><div class="hchips">' + ev.heroes.map((x) => '<button class="hchip press" data-hero="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div></div>' : '');
+  head += '</div></div>';
+  const f = miss.length ? EVF : 'tout';
+  let body = miss.length ? '<div class="seg" role="group" aria-label="Afficher"><span class="thumb"></span><button data-evf="tout" aria-pressed="' + (f === 'tout') + '">Ordre de lecture</button><button data-evf="miss" aria-pressed="' + (f === 'miss') + '">Manquants · ' + miss.length + '</button></div>' : '<h2 class="sect">Ordre de lecture</h2>';
+  if (f === 'miss') {
+    const parts = new Map(); for (const m of miss) { const k2 = (m.part || '').split(' · ')[0] || 'L’événement'; const t = PHASE_NAMES[k2.trim().toLowerCase()] || k2; if (!parts.has(t)) parts.set(t, []); parts.get(t).push(m); }
+    for (const [t, ms] of parts) body += '<section class="gsec"><h2 class="ghead">' + esc(t) + ' · ' + ms.length + '</h2><div class="glist tomes">' + ms.map((m) => missRow(m.title)).join('') + '</div></section>';
+    body += '<p class="gfoot" style="margin:0">Ajoute ces numéros dans ton Drive, dans le dossier de l’événement : ils prendront leur place dans l’ordre de lecture.</p>';
+  } else body += phasesOf(s).map((p, i) => phaseHTML(ev, s, p, i, wideMode)).join('');
+  const links = eventLinks(ev);
+  if (links.before.length) body += '<section class="gsec"><h2 class="ghead">Avant de lire</h2><div class="glist">' + links.before.map((x) => linkRow(x, x.ev ? 'Événement précédent' : 'À lire avant')).join('') + '</div></section>';
+  if (links.after.length) body += '<section class="gsec"><h2 class="ghead">Ensuite</h2><div class="glist">' + links.after.map((x) => linkRow(x, x.loose ? 'Suivant dans le temps' : 'La suite')).join('') + '</div></section>';
+  if (ev.heroes.length) {
+    const cx = buildComics();
+    body += '<section class="gsec"><h2 class="ghead">Les héros de l’événement</h2><div class="prow">' + ev.heroes.map((x) => { const h = cx.heroes.find((y) => y.name === x); return '<button class="pitem press" data-hero="' + esc(x) + '">' + (h ? avatarHTML(h) : '<span class="av" style="background:' + heroGrad(x, 150) + '"></span>') + '<span class="t">' + esc(x) + '</span></button>'; }).join('') + '</div></section>';
+  }
+  return '<div class="split2"><div class="stick">' + head + '</div><div class="scol">' + body + '</div></div>';
+}
+function linkRow(x, kind) {
+  if (x.ev) {
+    const st = evStats(x.ev), s = x.ev.versions[0];
+    return growHTML({ lead: '<span class="th">' + covHTML(coverTome(s), x.ev.name, '') + '</span>', title: esc(x.ev.name), sub: esc([kind, x.ev.year, st.full ? 'lu' : st.started ? 'en cours' : plural(x.ev.n, 'numéro')].filter(Boolean).join(' · ')), attrs: 'data-event="' + x.ev.key + '"' });
+  }
+  const st = seriesStats(x.s);
+  return growHTML({ lead: '<span class="th">' + covHTML(coverTome(x.s), x.s.title, '') + '</span>', title: esc(x.s.title), sub: esc([kind, yearsLabel(x.s), st.done === st.n && st.n ? 'lu' : plural(st.n, unitOf(x.s))].filter(Boolean).join(' · ')), attrs: 'data-series="' + x.s.id + '"' });
 }
 function renderEventView(r) {
   const v = $('#v-event'), ev = buildComics().evByKey.get(r.e);
   if (!ev) { go({ v: 'home' }, true); return; }
-  v.innerHTML = navbar({ back: r.from || 'Comics', title: ev.name }) + '<div class="page evpage">' + eventDetailHTML(ev, wide() ? 'wide' : '') + '</div>';
+  v.innerHTML = navbar({ back: r.from || 'Bibliothèque', title: ev.name }) + '<div class="page">' + eventDetailHTML(ev, wide() ? 'wide' : '') + '</div>';
   hydrateCovers(v); paintSegs(v);
 }
 // Après l'affichage : la frise couvre toute sa largeur et montre l'événement choisi
@@ -274,30 +291,26 @@ function heroDetailHTML(h) {
   const cx = buildComics(), items = h.items.slice().sort(byYear), n = items.reduce((a, s) => a + s.tomes.length, 0);
   const ys = items.map(seriesYear).filter(Boolean), span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? ' à ' + Math.max(...ys) : '') : '';
   const start = heroStart(h);
-  let out = '<div class="hhero" style="background:' + heroGrad(h.name, 160) + '"><div class="htx"><span class="k">Personnage · ' + esc(PUB_LABEL[h.pub] || h.pub) + '</span><h1>' + esc(h.name) + '</h1>' +
-    '<span class="by">' + esc([plural(items.length, 'série'), plural(n, 'numéro'), span].filter(Boolean).join(' · ')) + '</span></div>' +
-    (start ? '<button class="hstart press" data-open="' + start.t.id + '">' + covHTML(start.t, start.s.title, '', { cls: 'sm' }) + '<span class="tx"><span class="k">' + start.k + '</span><span class="t">' + esc(start.note) + '</span></span>' + I.chev + '</button>' : '') + '</div>';
+  const head = '<div class="shero rise"><div class="scov circ">' + avatarHTML(h) + '</div><div class="stx"><span class="kick">Personnage · ' + esc(PUB_LABEL[h.pub] || h.pub) + '</span><h1>' + keepWords(h.name) + '</h1>' +
+    '<span class="by">' + esc([plural(items.length, 'série'), plural(n, 'numéro'), span].filter(Boolean).join(' · ')) + '</span>' +
+    (start ? '<div class="acts"><button class="btn primary press" data-open="' + start.t.id + '">' + PLAY + '<span class="bt">' + (start.k === 'Reprendre' ? 'Reprendre' : 'Commencer') + ' · ' + esc(start.note) + '</span></button>' +
+      (start.k === 'Reprendre' ? '' : '<span class="by small">Par où commencer : ' + esc(start.s.title) + '</span>') + '</div>' : '') + '</div></div>';
   const grp = (s) => (s.mag ? 'magazines' : s.event || eventOf(s.title) ? 'evenements' : 'series');
   const counts = { series: 0, magazines: 0, evenements: 0 }; for (const s of items) counts[grp(s)]++;
-  out += '<div class="chips" role="group" aria-label="Filtrer">' + [['tout', 'Tout'], ['series', 'Séries'], ['magazines', 'Magazines'], ['evenements', 'Événements']].filter(([k]) => k === 'tout' || counts[k])
-    .map(([k, l]) => '<button class="chip press" data-hfilter="' + k + '" aria-pressed="' + (HFILTER === k) + '">' + l + (k === 'tout' ? '' : ' (' + counts[k] + ')') + '</button>').join('') + '</div>';
+  const tabs = [['tout', 'Tout'], ['series', 'Séries'], ['magazines', 'Magazines'], ['evenements', 'Événements']].filter(([k]) => k === 'tout' || counts[k]);
+  if (!tabs.some((x) => x[0] === HFILTER)) HFILTER = 'tout';
+  let body = tabs.length > 2 ? '<div class="seg" role="group" aria-label="Afficher"><span class="thumb"></span>' + tabs.map(([k, l]) => '<button data-hfilter="' + k + '" aria-pressed="' + (HFILTER === k) + '">' + l + '</button>').join('') + '</div>' : '';
   const shown = items.filter((s) => HFILTER === 'tout' || grp(s) === HFILTER), eras = new Map();
   for (const s of shown) { const k = decade(seriesYear(s)); if (!eras.has(k)) eras.set(k, []); eras.get(k).push(s); }
-  let list = '';
-  for (const [k, ss] of eras) {
-    list += '<section class="era"><div class="sechead"><h2>' + esc(k) + '</h2><span class="note">' + plural(ss.length, 'série') + '</span></div>' +
-      (wide() ? '<div class="grid">' + ss.map((s) => heroCard(s, cx)).join('') + '</div>' : '<div class="hrows">' + ss.map((s) => heroRow(s, cx)).join('') + '</div>') + '</section>';
-  }
+  for (const [k, ss] of eras) body += '<section class="gsec rise"><h2 class="ghead">' + esc(k) + '</h2><div class="glist">' + ss.map((s) => heroRow(s, cx)).join('') + '</div></section>';
   const evs = cx.events.filter((e) => e.heroes.includes(h.name) || e.versions.some((s) => h.items.includes(s)));
-  const evHTML = evs.length ? '<div class="evlinks"><h3>Ses événements</h3>' + evs.map((e) => linkCard({ ev: e }, 'Événement')).join('') + '</div>' : '';
-  return out + (wide() ? '<div class="hmain"><div class="hlist">' + list + '</div>' + (evHTML ? '<div class="evside">' + evHTML + '</div>' : '') + '</div>' : list + evHTML);
+  if (evs.length && HFILTER !== 'evenements') body += '<section class="gsec"><h2 class="ghead">Ses événements</h2><div class="glist">' + evs.map((e) => linkRow({ ev: e }, '')).join('') + '</div></section>';
+  return '<div class="split2"><div class="stick">' + head + '</div><div class="scol">' + body + '</div></div>';
 }
 function heroRow(s, cx) {
-  const st = seriesStats(s), k = kindOfSeries(s), pct = st.n ? Math.round(100 * st.done / st.n) : 0, two = cx.alt.has(s.id);
-  return '<button class="hrow press" data-series="' + s.id + '">' + covHTML(coverTome(s), s.title, '', { cls: 'sm' }) +
-    '<span class="tx"><span class="t">' + esc(s.title) + '</span><span class="s">' + esc([yearsLabel(s), plural(st.n, unitOf(s))].filter(Boolean).join(' · ')) + '</span>' +
-    '<span class="tags"><span class="kind ' + KIND_CLS[k] + '">' + k + '</span>' + (two ? '<span class="two">2 versions réunies</span>' : '') + '</span></span>' +
-    '<span class="pring" style="--p:' + (st.started ? Math.max(pct, 4) : 0) + '">' + (st.n && st.done === st.n ? I.ok : st.started ? pct + '%' : '') + '</span></button>';
+  const st = seriesStats(s), k = kindOfSeries(s), two = cx.alt.has(s.id), done = st.n && st.done === st.n;
+  return growHTML({ lead: '<span class="th">' + covHTML(coverTome(s), s.title, '') + '</span>', title: esc(s.title), sub: esc([yearsLabel(s), plural(st.n, unitOf(s)), k, two ? '2 versions' : ''].filter(Boolean).join(' · ')),
+    value: done ? '✓' : st.started ? st.done + ' / ' + st.n : '', valueOn: done || st.started, attrs: 'data-series="' + s.id + '"' });
 }
 function heroCard(s, cx) {
   const st = seriesStats(s), k = kindOfSeries(s), two = cx.alt.has(s.id);
@@ -322,10 +335,8 @@ function heroTile(h, sel) {
 function renderHeroView(r) {
   const v = $('#v-hero'), cx = buildComics(), h = cx.heroes.find((x) => x.name === r.h);
   if (!h) { go({ v: 'home' }, true); return; }
-  v.innerHTML = navbar({ back: r.from || 'Comics', title: h.name }) + '<div class="page hpage">' +
-    (wide() ? '<div class="hstrip">' + PUBS.map((p) => { const hs = cx.heroes.filter((x) => (x.pub === 'Marvel × DC' ? 'Marvel' : x.pub) === p); return hs.length ? '<span class="hsep"><i class="pm p-' + pubCls(p) + '"></i>' + esc(PUB_LABEL[p]) + '</span>' + hs.map((x) => heroTile(x, x === h)).join('') : ''; }).join('') + '</div>' : '') + heroDetailHTML(h) + '</div>';
-  hydrateCovers(v);
-  const sel = $('.hstrip .htile.sel', v); if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'center' });
+  v.innerHTML = navbar({ back: r.from || 'Bibliothèque', title: h.name }) + '<div class="page">' + heroDetailHTML(h) + '</div>';
+  hydrateCovers(v); paintSegs(v);
 }
 
 /* ---------- Accueil des comics ---------- */

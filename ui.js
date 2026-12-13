@@ -151,8 +151,8 @@ function refreshWishButtons(key) {
 /* ---------- Navigation et transitions ---------- */
 let VIEW = 'home', depth = 0;
 const route = () => history.state || { v: 'home' };
-const LEVEL = { home: 0, discover: 0, list: 0, shelf: 0.5, hero: 0.7, event: 0.8, settings: 1, series: 1, search: 1, fiche: 2, listen: 2, read: 3 };
-const VIEWS = ['home', 'shelf', 'hero', 'event', 'series', 'discover', 'search', 'fiche', 'list', 'settings', 'listen'];
+const LEVEL = { home: 0, lib: 0, chrono: 0, search: 0, discover: 1, list: 1, persos: 1, shelf: 1.5, hero: 1.6, event: 1.7, arc: 1.7, settings: 1, series: 2, fiche: 2, listen: 3, read: 4 };
+const VIEWS = ['home', 'lib', 'persos', 'chrono', 'arc', 'shelf', 'hero', 'event', 'series', 'discover', 'search', 'fiche', 'list', 'settings', 'listen'];
 function showView(v) {
   VIEW = v;
   for (const n of VIEWS) $('#v-' + n).hidden = n !== v;
@@ -186,6 +186,10 @@ function apply(r) {
   if (r.v !== 'read' && VIEW === 'read') { closeReader(); setTimeout(pumpCovers, 500); }
   if (r.v === 'read') { openTome(r.t, r.at || 'resume'); return; }
   if (r.v === 'series') { showView('series'); renderSeries(r.s); }
+  else if (r.v === 'lib') { showView('lib'); renderLib(r); }
+  else if (r.v === 'persos') { showView('persos'); renderPersos(r); }
+  else if (r.v === 'chrono') { showView('chrono'); renderChrono(); }
+  else if (r.v === 'arc') { showView('arc'); renderAbsent(r); }
   else if (r.v === 'shelf') { showView('shelf'); renderShelf(r); }
   else if (r.v === 'hero') { showView('hero'); renderHeroView(r); }
   else if (r.v === 'event') { showView('event'); renderEventView(r); }
@@ -209,20 +213,24 @@ function leave() {
   const r = route();
   go(r.v === 'read' && S.tome ? { v: 'series', s: S.tome.s } : r.v === 'fiche' ? { v: 'discover' } : { v: 'home' }, true);
 }
+const VNAME = { home: 'Accueil', lib: 'Bibliothèque', chrono: 'Chronologie', search: 'Rechercher', discover: 'Découvrir', list: 'Ma liste', persos: 'Personnages', settings: 'Réglages', series: 'Retour', fiche: 'Retour', arc: 'Retour', hero: 'Retour', event: 'Retour', shelf: 'Retour' };
 function tab(name) {
   closeSheet(true);
-  const target = { lib: { v: 'home' }, discover: { v: 'discover' }, list: { v: 'list' }, settings: { v: 'settings' } }[name];
+  const target = { home: { v: 'home' }, lib: { v: 'lib' }, chrono: { v: 'chrono' }, search: { v: 'search' }, discover: { v: 'discover' }, list: { v: 'list' }, settings: { v: 'settings' } }[name];
   if (!target) return;
-  const cur = route();
-  const sameTab = (name === 'lib' && /^(home|series|shelf|hero|event)$/.test(cur.v)) || (name === 'discover' && /discover|search|fiche/.test(cur.v)) || cur.v === target.v;
-  if (sameTab && cur.v === target.v) { const v = $('#v-' + target.v); if (v) v.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); return; }
-  if (sameTab && depth > 0 && LEVEL[cur.v] > 0) { history.back(); return; }
-  go(target, depth === 0 && LEVEL[cur.v] === 0);
+  const cur = route(), ct = curTab();
+  // toucher l'onglet où l'on est déjà : remonter en haut, ou revenir à sa racine
+  if (ct === name || cur.v === target.v) {
+    if (cur.v === target.v) { const v = $('#v-' + target.v); if (v) v.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); return; }
+    if (depth > 0 && (LEVEL[cur.v] || 0) > (LEVEL[target.v] || 0)) { history.back(); return; }
+  }
+  if ((LEVEL[target.v] || 0) > (LEVEL[cur.v] || 0)) target.from = VNAME[cur.v] || 'Retour';
+  go(target, depth === 0 && (LEVEL[cur.v] || 0) === 0 && (LEVEL[target.v] || 0) === 0);
 }
 function setPart(p) {
-  if (p === PART) return;
   PART = p; ls.set('cpc:part', p);
-  if (VIEW === 'home') transition('fade', () => renderHome()); else if (VIEW === 'discover') renderDiscover();
+  LPART = p; ls.set('cpc:lpart', p);
+  if (VIEW === 'lib') transition('fade', () => renderLib({ p })); else go({ v: 'lib', p });
   renderSide();
 }
 
@@ -233,22 +241,25 @@ for (const n of VIEWS) {
 }
 function navbar(opts) {
   const o = opts || {};
-  return '<div class="navbar">' + (o.back ? '<button class="back press" data-act="back">' + I.back + esc(o.back) + '</button>' : '') +
+  return '<div class="navbar">' + (o.back ? '<button class="back press" data-act="back" aria-label="Retour : ' + esc(o.back) + '">' + I.back + '<span class="bl">' + esc(o.back) + '</span></button>' : '') +
     '<span class="ttl">' + esc(o.title || '') + '</span><span class="sp"></span>' + (o.right || '') + '</div>';
 }
 
 /* ---------- Barre d'onglets et barre latérale ---------- */
 function curTab() {
-  const v = VIEW === 'read' ? route().v : VIEW;
-  if (/discover|search|fiche/.test(v)) return 'discover';
-  if (v === 'list') return 'list';
+  const v = VIEW === 'read' || VIEW === 'listen' ? (history.state && history.state.from) || 'lib' : VIEW;
+  if (v === 'home') return 'home';
+  if (v === 'chrono' || v === 'arc') return 'chrono';
+  if (/^(search|discover|fiche)$/.test(v)) return 'search';
   if (v === 'settings') return 'settings';
+  if (v === 'list') return 'list';
   return 'lib';
 }
 function renderTabs() {
-  const t = curTab(), n = wishList().length, phoneTab = t === 'settings' ? 'lib' : t;
-  const b = (k, label, icon, extra) => '<button data-tab="' + k + '"' + (phoneTab === k ? ' aria-current="page"' : '') + '>' + icon + label + (extra || '') + '</button>';
-  $('#tabs').innerHTML = b('lib', 'Bibliothèque', I.lib) + b('discover', 'Découvrir', I.spark) + b('list', 'Ma liste', I.mark);
+  const t = curTab(), on = (k) => (t === k || (k === 'lib' && t === 'list') ? ' aria-current="page"' : '');
+  const b = (k, label, icon) => '<button class="press" data-tab="' + k + '"' + on(k) + '>' + icon + '<span>' + label + '</span></button>';
+  $('#tabs').innerHTML = '<div class="tpill">' + b('home', 'Accueil', IC.home) + b('lib', 'Bibliothèque', IC.books) + b('chrono', 'Chronologie', IC.chrono) + '</div>' +
+    '<button class="tsearch press" data-tab="search" aria-label="Rechercher"' + on('search') + '>' + I.search + '</button>';
 }
 const rail = () => document.getElementById('app').classList.contains('railed');
 // L'icône de SuGoy : trois cases en biais (la même que celle de l'écran d'accueil)
@@ -256,44 +267,45 @@ const LOGO = '<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><defs><
   '<rect width="100" height="100" rx="22.37" fill="url(#lg)"/><g stroke-width="3" stroke-linejoin="round"><polygon points="19,19 52,19 46,81 19,81" fill="#bf5af2" stroke="#bf5af2"/>' +
   '<polygon points="58,19 81,19 81,44 55,50" fill="#f4ede2" stroke="#f4ede2"/><polygon points="54,57 81,51 81,81 51,81" fill="#f4ede2" stroke="#f4ede2"/></g></svg>';
 function renderSide() {
-  const t = curTab(), home = /^(home|series|shelf|hero|event)$/.test(VIEW) || (VIEW === 'read' && route().v !== 'discover');
-  const cnt = (p) => { const n = partSeries(p).length; return n ? plural(n, p === 'livre' ? 'livre' : 'série') : ''; };
-  const cur = (k) => {
-    if (PARTS.includes(k)) return t === 'lib' && home && (VIEW === 'series' ? seriesType(route().s) === k : PART === k);
-    return t === k;
-  };
-  const ac = (k) => (cur(k) ? ' aria-current="page"' : '');
-  const n = wishList().length;
+  const t = curTab(), r = route();
+  const partOn = (k) => t === 'lib' && ((VIEW === 'lib' && !r.f && (r.p || LPART) === k) || (VIEW === 'series' && seriesType(r.s) === k));
+  const ac = (on) => (on ? ' aria-current="page"' : '');
+  const cnt = (p) => { const n = partSeries(p).length; return n ? String(n) : ''; };
+  const n = wishList().length, cx = LIB && partSeries('comics').length ? buildComics() : null;
+  const item = (attrs, icon, label, num, on) => '<button class="sitem press" ' + attrs + ac(on) + '>' + icon + '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + label + '</span>' + (num ? '<span class="n">' + num + '</span>' : '') + '</button>';
   $('#side').innerHTML =
     '<div class="sbox">' +
       '<div class="brand">' + LOGO + '<b>SuGoy</b>' +
         '<button class="collapse dim" data-act="rail" aria-label="Masquer la barre latérale">' + I.side + '</button></div>' +
-      '<button class="searchbox" data-act="search">' + I.search + 'Rechercher une série</button>' +
+      '<button class="searchbox" data-act="search">' + I.search + 'Rechercher</button>' +
       '<nav class="snav">' +
+        item('data-tab="home"', IC.home, 'Accueil', '', t === 'home') +
+        item('data-tab="chrono"', IC.chrono, 'Chronologie', '', t === 'chrono') +
         '<span class="hd">Bibliothèque</span>' +
-        '<button class="sitem" data-part="manga"' + ac('manga') + '><span class="dot" style="background:#ff7a3d"></span>Mangas<span class="n">' + cnt('manga') + '</span></button>' +
-        '<button class="sitem" data-part="comics"' + ac('comics') + '><span class="dot" style="background:#4f8cff"></span>Comics<span class="n">' + cnt('comics') + '</span></button>' +
-        sideCats() +
-        '<button class="sitem" data-part="livre"' + ac('livre') + '><span class="dot" style="background:#34c759"></span>Livres<span class="n">' + cnt('livre') + '</span></button>' +
+        item('data-part="tout"', IC.books, 'Tout', LIB ? String(allSeries().length) : '', partOn('tout')) +
+        item('data-part="manga"', IC.book, 'Mangas', cnt('manga'), partOn('manga')) +
+        item('data-part="comics"', IC.book, 'Comics', cnt('comics'), partOn('comics')) +
+        item('data-part="livre"', IC.book, 'Livres', cnt('livre'), partOn('livre')) +
+        '<span class="hd">Collections</span>' +
+        item('data-tab="list"', IC.mark, 'Ma liste', n || '', t === 'list') +
+        item('data-go="lib" data-f="dl"', IC.dl, 'Téléchargés', '', VIEW === 'lib' && r.f === 'dl') +
+        (cx ? item('data-persos="perso"', IC.person, 'Personnages', String(cx.heroes.length), VIEW === 'persos' && r.c === 'perso' || VIEW === 'hero') : '') +
         '<span class="hd">Découvrir</span>' +
-        '<button class="sitem" data-tab="discover"' + ac('discover') + '>' + I.spark + 'Tendances</button>' +
-        '<button class="sitem" data-tab="list"' + ac('list') + '>' + I.mark + 'Ma liste<span class="n">' + (n || '') + '</span></button>' +
+        item('data-tab="discover"', IC.spark, 'Tendances', '', t === 'search' && VIEW === 'discover') +
       '</nav>' +
-      '<div class="sfoot"><button class="sitem" data-tab="settings"' + ac('settings') + '>' + I.gear.replace('<svg', '<svg style="color:var(--muted)"') + 'Réglages</button>' +
+      '<div class="sfoot">' + item('data-tab="settings"', I.gear, 'Réglages', '', t === 'settings') +
         '<span class="who">' + esc(tokenOk() ? 'Google Drive · ' + (AUTH.email || 'connecté') : 'Non connecté à Google Drive') + '</span></div>' +
     '</div>' +
     '<div class="rail">' +
       '<button class="rbtn" data-act="rail" aria-label="Afficher la barre latérale">' + I.side + '</button>' +
       LOGO.replace('class="logo"', 'class="logo" style="margin:4px 0"') + '<span class="sep"></span>' +
-      '<button class="rbtn" data-part="manga"' + ac('manga') + ' aria-label="Mangas" title="Mangas"><span class="letter" style="background:#ff7a3d">M</span></button>' +
-      '<button class="rbtn" data-part="comics"' + ac('comics') + ' aria-label="Comics" title="Comics"><span class="letter" style="background:#4f8cff">C</span></button>' +
-      '<button class="rbtn" data-part="livre"' + ac('livre') + ' aria-label="Livres" title="Livres"><span class="letter" style="background:#34c759">L</span></button>' +
-      '<span class="sep"></span>' +
-      '<button class="rbtn" data-tab="discover"' + ac('discover') + ' aria-label="Tendances" title="Tendances">' + I.spark + '</button>' +
+      '<button class="rbtn" data-tab="home"' + ac(t === 'home') + ' aria-label="Accueil" title="Accueil">' + IC.home + '</button>' +
+      '<button class="rbtn" data-tab="lib"' + ac(t === 'lib') + ' aria-label="Bibliothèque" title="Bibliothèque">' + IC.books + '</button>' +
+      '<button class="rbtn" data-tab="chrono"' + ac(t === 'chrono') + ' aria-label="Chronologie" title="Chronologie">' + IC.chrono + '</button>' +
       '<button class="rbtn" data-act="search" aria-label="Rechercher" title="Rechercher">' + I.search + '</button>' +
-      '<button class="rbtn" data-tab="list"' + ac('list') + ' aria-label="Ma liste" title="Ma liste">' + I.mark + '</button>' +
+      '<button class="rbtn" data-tab="list"' + ac(t === 'list') + ' aria-label="Ma liste" title="Ma liste">' + IC.mark + '</button>' +
       '<span class="spacer"></span>' +
-      '<button class="rbtn" data-tab="settings"' + ac('settings') + ' aria-label="Réglages" title="Réglages">' + I.gear + '</button>' +
+      '<button class="rbtn" data-tab="settings"' + ac(t === 'settings') + ' aria-label="Réglages" title="Réglages">' + I.gear + '</button>' +
     '</div>';
 }
 // Redessine la vue comics ouverte sans perdre la position de lecture
@@ -440,69 +452,7 @@ function seriesCard(s) {
   return '<button class="card" data-series="' + s.id + '">' + covHTML(coverTome(s), s.title, s.audio ? '🎧' : st.pinned ? '⤓ ' + st.pinned : '') +
     '<span class="t">' + esc(s.title) + '</span><span class="s">' + meta + '</span></button>';
 }
-function renderHome() {
-  const v = $('#v-home'), series = partSeries(PART);
-  const total = series.reduce((n, s) => n + s.tomes.length, 0);
-  let h = navbar({ title: wide() ? PART_LABEL[PART] : 'Bibliothèque', right: '<button class="round filled press phone-only" data-tab="settings" aria-label="Réglages">' + I.gear + '</button>' }) + '<div class="page">';
-  h += '<div style="display:flex;flex-direction:column;gap:6px"><h1>' + (wide() ? PART_LABEL[PART] : 'Bibliothèque') + '</h1>' +
-    (wide() && LIB ? '<span class="small" style="font-size:15px;color:var(--muted)">' + (series.length ? (PART === 'livre' ? plural(series.length, 'livre') : plural(series.length, 'série') + ' · ' + plural(total, PART === 'comics' ? 'numéro' : 'tome')) : PART === 'livre' ? 'Aucun livre pour l’instant' : 'Aucune série pour l’instant') +
-      (refreshing ? ' · <span style="display:inline-flex;gap:6px;align-items:center">mise à jour <span class="spin" style="width:12px;height:12px"></span></span>' : '') + '</span>' : '') + '</div>';
-  h += installBanner() + statusBanner();
-  if (!LIB && tokenOk()) { h += '<div class="empty rise">' + (refreshing ? '<span style="display:flex;gap:10px;align-items:center"><span class="spin"></span>Chargement de ta bibliothèque…</span>' : 'Ta bibliothèque n’a pas pu être chargée. Vérifie ta connexion puis réessaie.<button class="btn sm press" data-act="refresh">Réessayer</button>') + '</div>'; }
-  else if (!LIB) h += welcomeHTML();
-  else {
-    h += '<div class="seg phone-only" role="group" aria-label="Partie"><span class="thumb"></span>' +
-      PARTS.map((p) => '<button data-part="' + p + '" aria-pressed="' + (PART === p) + '">' + PART_LABEL[p] + '</button>').join('') + '</div>';
-    const lr = lastRead(PART);
-    if (lr) {
-      const { t, p, s } = lr, pct = p ? Math.round(100 * (p.p + 1) / p.n) : 0;
-      h += '<button class="hero press rise" data-open="' + t.id + '" id="heroCard"><span class="glow"></span>' + covHTML(t, t.title) +
-        '<span style="display:flex;flex-direction:column"><span class="k">' + lr.label + '</span><span class="t">' + esc(s.title + ' · ' + t.title) + '</span>' +
-        '<span class="s">' + esc([t.sub, p ? (isAudio(t) ? 'Il reste ' + fmtTime(p.n - p.p) : 'Page ' + (p.p + 1) + ' sur ' + p.n) : ''].filter(Boolean).join(' · ')) + '</span>' +
-        (p ? '<span class="bar"><i style="width:' + pct + '%"></i></span>' : '') + '</span><span class="go" aria-hidden="true">' + I.play + '</span></button>';
-    }
-    if (!series.length) {
-      h += PART === 'livre'
-        ? '<div class="empty rise"><h2>Pas encore de livres ici</h2>' +
-          '<span>Range un PDF de texte dans Google Drive › <b>' + esc(ROOT.name) + '</b>, dans un dossier à son nom : il s’ouvrira en <b>mode Texte</b>, en grand. ' +
-          'Les livres audio (.mp4, .m4b, .mp3) vont au même endroit, un dossier par livre, ou dans le dossier des livres audio choisi dans les Réglages.</span></div>'
-        : '<div class="empty rise"><h2>Pas encore de ' + (PART === 'manga' ? 'mangas' : 'comics') + ' ici</h2>' +
-          '<span>Range tes tomes dans Google Drive › <b>' + esc(ROOT.name) + '</b>, avec un dossier par série (par exemple <b>Ma série › Tome 01.pdf</b>). Ils apparaîtront ici tout seuls.</span>' +
-          '<button class="btn tint sm press" data-tab="discover">Découvrir des ' + (PART === 'manga' ? 'mangas' : 'comics') + '</button></div>';
-    } else {
-      // À lire ensuite : les numéros qui suivent ceux commencés, série par série (la plus récemment lue d'abord)
-      const nexts = [];
-      const lt = new Map(series.map((s) => [s.id, lastTouched(s)]));
-      for (const s of series.filter((x) => lt.get(x.id)).sort((a, b) => lt.get(b.id) - lt.get(a.id))) {
-        if (s.audio || s.tomes.length < 2) continue;
-        const n = nextTome(s); if (n.done) continue;
-        const i = s.tomes.indexOf(n.t);
-        for (const t of s.tomes.slice(i, i + 4)) if (!lr || t.id !== lr.t.id) nexts.push({ t, s });
-      }
-      const nextHTML = !nexts.length ? '' : '<section class="block rise"><div class="sechead"><h2>À lire ensuite</h2></div><div class="row">' +
-        nexts.slice(0, 14).map(({ t, s }) => '<button class="tile w110" data-open="' + t.id + '">' + covHTML(t, t.title) + '<span class="t">' + esc(t.title) + '</span><span class="s">' + esc(s.title) + '</span></button>').join('') + '</div></section>';
-      if (useCats(series)) {
-        // Comics : par personnage, par événement, par saga ou au kiosque, chaque rayon dans l'ordre de parution
-        h += nextHTML + comicsHomeHTML();
-      } else {
-        // Beaucoup de séries rangées par rayons dans le Drive : une section par rayon (Événements, Spider-Man, Venom…)
-        const shelves = new Map(); for (const x of series) { const k = shelfOf(x); if (!shelves.has(k)) shelves.set(k, []); shelves.get(k).push(x); }
-        if (series.length > 10 && shelves.size > 2) {
-          const keys = [...shelves.keys()].sort((a, b) => (a === 'Événements' ? -1 : b === 'Événements' ? 1 : !a ? 1 : !b ? -1 : natural(a, b)));
-          for (const k of keys) h += '<section class="block rise"><div class="sechead"><h2>' + esc(k || (PART === 'livre' ? 'Autres livres' : 'Autres séries')) + '</h2></div><div class="grid">' + shelves.get(k).map(seriesCard).join('') + '</div></section>';
-        } else h += '<section class="block rise"><div class="sechead"><h2>' + (PART === 'livre' ? 'Mes livres' : 'Mes séries') + '</h2></div><div class="grid">' + series.map(seriesCard).join('') + '</div></section>';
-        h += nextHTML;
-      }
-    }
-    const wl = wishList().filter((w) => w.type === PART && !ownedSid(w));
-    if (wl.length) h += '<section class="block rise"><div class="sechead"><h2>Ma liste</h2><button class="link" data-tab="list">Tout voir</button></div><div class="row">' +
-      wl.slice(0, 12).map((w) => { keep(w); return '<button class="tile w110" data-item="' + esc(w.key) + '">' + catCov(w) + '<span class="t">' + esc(w.title) + '</span><span class="s">' + esc(w.who || typeLabel(w.type)) + '</span></button>'; }).join('') + '</div></section>';
-  }
-  h += '</div>';
-  v.innerHTML = h; hydrateCovers(v); paintSegs(v); comicsAfter(v);
-  const hero = $('#heroCard'); if (hero) applyTint(hero, hero.dataset.open);
-  matchAll();
-}
+function renderHome() { renderAccueil(); }
 // Classe chaque série en Mangas ou Comics grâce aux catalogues (une seule fois par série)
 let matchRun = false;
 async function matchAll() {
@@ -544,59 +494,61 @@ function seriesActions(s) {
   if (dlAll === s.id) {
     const ids = s.tomes.map((t) => t.id), got = ids.filter((id) => LOCAL.has(id) && LOCAL.get(id).pinned).length, cur = [...DL.values()][0];
     const p = (got + (cur ? cur.pct : 0)) / ids.length;
-    dlBtn = '<button class="round press" data-act="stopall" aria-label="Arrêter les téléchargements" title="Arrêter"><span class="ring">' + I.ring(p) + '</span></button>';
-  } else if (missing) dlBtn = '<button class="round press" data-dlall="' + s.id + '" aria-label="Tout télécharger (' + missing + ' tomes)" title="Tout télécharger">' + I.downAll + '</button>';
-  else dlBtn = '<button class="round" style="color:var(--ok)" aria-label="Toute la série est sur cet appareil" title="Toute la série est sur cet appareil">' + I.ok + '</button>';
+    dlBtn = '<button class="btn tint press" data-act="stopall"><span class="ring">' + I.ring(p) + '</span>Arrêter · ' + Math.round(p * 100) + ' %</button>';
+  } else if (missing) dlBtn = '<button class="btn tint press" data-dlall="' + s.id + '" aria-label="Télécharger ' + (st.pinned ? 'le reste de la série' : 'toute la série') + '">' + IC.dl + '<span class="bt">Télécharger</span></button>';
+  else dlBtn = '<button class="btn tint" style="color:var(--ok)">' + I.ok + '<span class="bt">Téléchargé</span></button>';
+  let main;
   if (s.audio) {
     const sub2 = n.p && !n.done && s.tomes.length > 1 ? ' · ' + n.t.title.replace('Chapitre ', 'Ch. ') : '';
-    return '<button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + I.head.replace('<svg', '<svg width="20" height="20"') + '<span class="bt">' + esc(n.label + sub2) + '</span></button>' + dlBtn;
+    main = '<button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + I.head.replace('<svg', '<svg width="20" height="20"') + '<span class="bt">' + esc(n.label + sub2) + '</span></button>';
+  } else {
+    const sub = n.p && !n.done ? ' · ' + n.t.title.replace('Tome ', 'T') + ' p. ' + (n.p.p + 1) : n.label === 'Commencer' || n.label === 'Tome suivant' ? ' · ' + n.t.title : '';
+    main = '<button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + PLAY + '<span class="bt">' + esc(n.label + sub) + '</span></button>';
   }
-  const sub = n.p && !n.done ? ' · ' + n.t.title.replace('Tome ', 'T') + ' p. ' + (n.p.p + 1) : n.label === 'Commencer' || n.label === 'Tome suivant' ? ' · ' + n.t.title : '';
-  return '<button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + I.play.replace('<svg', '<svg width="18" height="18"') + '<span class="bt">' + esc(n.label + sub) + '</span></button>' + dlBtn +
-    (seriesType(s.id) === 'livre' ? '' : '<button class="dirbtn press" data-act="dir" aria-label="Sens de lecture : ' + (rtl ? 'manga, de droite à gauche' : 'BD, de gauche à droite') + '">' + (rtl ? '← Manga' : 'BD →') + '</button>');
+  const second = s.audio || seriesType(s.id) === 'livre' ? '<button class="btn tint press" data-act="type">Ranger dans…</button>'
+    : '<button class="btn tint press" data-act="dir" aria-label="Sens de lecture : ' + (rtl ? 'manga, de droite à gauche' : 'BD, de gauche à droite') + '">' + (rtl ? '← Sens manga' : 'Sens BD →') + '</button>';
+  return main + '<div class="btnrow">' + dlBtn + second + '</div>';
 }
 // Sur la page d'une série : son événement et son autre version, s'il y en a
 function seriesLinks(s) {
   if (seriesType(s.id) !== 'comics' || partSeries('comics').length <= 12) return '';
   const cx = buildComics(), ev = eventOfSeries(s), alt = cx.alt.get(s.id), out = [];
-  if (ev) out.push('<button class="slink press" data-event="' + ev.key + '">' + (ev.versions.length > 1 ? 'Toutes les versions de ' + esc(ev.name) + ' (' + ev.versions.length + ')' : 'Fiche de l’événement ' + esc(ev.name)) + I.chev + '</button>');
-  if (alt) { const a = seriesOf(alt); if (a) out.push('<button class="slink press" data-series="' + a.id + '">L’autre version : ' + esc(a.title) + I.chev + '</button>'); }
-  return out.length ? '<div class="slinks">' + out.join('') + '</div>' : '';
+  if (ev) out.push(growHTML({ lead: IC.chrono.replace('<svg', '<svg class="ic"'), title: 'Fiche de l’événement', sub: esc(ev.name + (ev.versions.length > 1 ? ' · ' + ev.versions.length + ' versions' : '')), attrs: 'data-event="' + ev.key + '"' }));
+  if (alt) { const a = seriesOf(alt); if (a) out.push(growHTML({ lead: IC.saga.replace('<svg', '<svg class="ic"'), title: 'L’autre version', sub: esc(a.title), attrs: 'data-series="' + a.id + '"' })); }
+  return out.length ? '<div class="glist" style="width:100%">' + out.join('') + '</div>' : '';
 }
 function renderSeries(sid) {
   const s = seriesOf(sid);
   if (!s) { go({ v: 'home' }, true); return; }
   const st = seriesStats(s), type = seriesType(sid), m = MATCH[sid];
-  const meta = s.audio ? seriesMeta(s, st) : [s.event ? 'Événement' : s.mag ? 'Magazine' : m && m.kind && type === 'manga' ? m.kind : typeLabel(type), type === 'comics' ? yearsLabel(s) : '', plural(st.n, unitOf(s)), st.done ? st.done + ' lu' + (st.done > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
+  const kind = s.audio ? 'Livre audio' : s.event ? 'Événement' : s.mag ? 'Magazine' : m && m.kind && type === 'manga' ? m.kind : typeLabel(type);
+  const by = [!s.mag && m && m.who, type === 'comics' ? yearsLabel(s) : '', s.audio ? '' : plural(st.n, unitOf(s)), st.done ? st.done + ' lu' + (st.done > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
   const tomes = s.tomes.filter((t) => FILTER === 'all' || (FILTER === 'unread' ? !isDone(t, POS[t.id]) : LOCAL.has(t.id) && LOCAL.get(t.id).pinned));
   const v = $('#v-series');
-  const head = '<div class="shead rise" id="shead"><span class="glow"></span>' + covHTML(coverTome(s), s.title) +
-    '<div style="display:flex;flex-direction:column"><span class="k">' + esc(meta.split(' · ')[0]) + '</span><h1>' + esc(s.title) + '</h1>' +
-    '<span class="s">' + esc([!s.mag && m && m.who, meta.split(' · ').slice(1).join(' · ')].filter(Boolean).join(' · ')) + '</span></div></div>' +
-    '<div class="sactions rise" id="shActions">' + seriesActions(s) + '</div>' +
-    (s.audio ? '' : '<button class="link small" data-act="type" style="align-self:flex-start;color:var(--link);font-size:14px;min-height:32px">Ranger dans… (' + PART_LABEL[type] + ')</button>') + seriesLinks(s);
-  const chips = s.tomes.length < 2 ? '' : '<div class="chips" role="group" aria-label="Filtrer">' + [['all', 'Tous (' + st.n + ')'], ['unread', s.audio ? 'À écouter' : 'À lire'], ['local', 'Téléchargés' + (st.pinned ? ' (' + st.pinned + ')' : '')]]
-    .map(([k, l]) => '<button class="chip press" data-filter="' + k + '" aria-pressed="' + (FILTER === k) + '">' + l + '</button>').join('') + '</div>';
-  // Événement : un intertitre par partie (Prérequis, Prélude, Main Event…) ; numéros absents du Drive à leur place
-  const rows = () => {
-    if (FILTER !== 'all' || (!s.event && !s.parts && !s.notes)) return tomes.map(tomeRowHTML).join('');
-    const notesAfter = (id) => (s.notes || []).filter((x) => x.after === id).map((x) => '<div class="tome note"><span class="nt">' + esc(x.title) + '</span><span class="s">Pas dans ton Drive</span></div>').join('');
-    let out = '', part = null, main = null;
-    const head = (p) => {
-      if (!(s.event || s.parts) || p === part) return '';
-      part = p; const [m, ...rest] = (p || '').split(' · '); let h = '';
-      if (m !== main) { main = m; if (m) h += '<div class="tpart">' + esc(m) + '</div>'; }
-      if (rest.length) h += '<div class="tpart sub">' + esc(rest.join(' · ')) + '</div>';
-      return h;
-    };
+  const head = '<div class="shero rise" id="shead"><div class="scov">' + covHTML(coverTome(s), s.title) + '</div>' +
+    '<div class="stx"><span class="kick">' + esc(kind) + '</span><h1>' + esc(s.title) + '</h1>' + (by ? '<span class="by">' + esc(by) + '</span>' : '') +
+    '<div class="acts" id="shActions">' + seriesActions(s) + '</div>' + seriesLinks(s) +
+    (s.audio || type === 'livre' ? '' : '<button class="link small press" data-act="type" style="color:var(--link);font-size:15px;min-height:36px">Ranger dans… (' + PART_LABEL[type] + ')</button>') + '</div></div>';
+  const seg = s.tomes.length < 2 ? '' : '<div class="seg" role="group" aria-label="Afficher"><span class="thumb"></span>' + [['all', 'Tous · ' + st.n], ['unread', s.audio ? 'À écouter' : 'À lire'], ['local', 'Téléchargés' + (st.pinned ? ' · ' + st.pinned : '')]]
+    .map(([k, l]) => '<button data-filter="' + k + '" aria-pressed="' + (FILTER === k) + '">' + l + '</button>').join('') + '</div>';
+  // Un groupe par partie (Prérequis, Prélude, L'événement…) ; numéros absents du Drive à leur place
+  const groups = []; let cur = null;
+  const open = (title, sub) => { cur = { title, sub, rows: '' }; groups.push(cur); };
+  const add = (html) => { if (!cur) open('', ''); cur.rows += html; };
+  const noteRow = (x) => '<div class="tome note"><span class="th none"></span><span class="tx"><span class="t">' + esc(x.title) + '</span><span class="s">Pas dans ton Drive</span></span></div>';
+  if (FILTER !== 'all' || (!s.event && !s.parts && !s.notes)) tomes.forEach((t) => add(tomeRowHTML(t)));
+  else {
+    let part = null;
+    const head2 = (p) => { if (!(s.event || s.parts) || p === part) return; part = p; const [mm, ...rest] = (p || '').split(' · '); open(mm || '', rest.join(' · ')); };
+    const notesAfter = (id) => (s.notes || []).filter((x) => x.after === id).forEach((x) => add(noteRow(x)));
     const firstNotes = (s.notes || []).filter((x) => x.after === null);
-    if (firstNotes.length) out += head(firstNotes[0].part) + notesAfter(null);
-    for (const t of tomes) out += head(t.part || '') + tomeRowHTML(t) + notesAfter(t.id);
-    return out;
-  };
-  const list = '<div class="tomes" id="tomeList">' + (tomes.length ? rows() : '<div class="empty center">' + (FILTER === 'local' ? 'Rien de téléchargé dans cette série.' : s.audio ? 'Tout est écouté. Bravo !' : 'Tu as tout lu. Bravo !') + '</div>') + '</div>';
-  v.innerHTML = navbar({ back: route().from || 'Bibliothèque', title: s.title }) + '<div class="page"><div class="split2"><div class="stick">' + head + '</div><div style="display:flex;flex-direction:column;gap:14px">' + chips + list + '</div></div></div>';
-  hydrateCovers(v); applyTint($('#shead'), coverTome(s).id);
+    if (firstNotes.length) { head2(firstNotes[0].part); notesAfter(null); }
+    for (const t of tomes) { head2(t.part || ''); add(tomeRowHTML(t)); notesAfter(t.id); }
+  }
+  const list = !tomes.length ? '<div class="empty center">' + (FILTER === 'local' ? 'Rien de téléchargé dans cette série.' : s.audio ? 'Tout est écouté. Bravo !' : 'Tu as tout lu. Bravo !') + '</div>'
+    : groups.map((g) => '<section class="gsec">' + (g.title || g.sub ? '<h2 class="ghead">' + esc([g.title, g.sub].filter(Boolean).join(' · ')) + '</h2>' : '') + '<div class="glist tomes">' + g.rows + '</div></section>').join('');
+  v.innerHTML = navbar({ back: route().from || 'Bibliothèque', title: s.title }) + '<div class="page"><div class="split2"><div class="stick">' + head + '</div><div id="tomeList" style="display:flex;flex-direction:column;gap:18px">' + seg + list + '</div></div></div>';
+  hydrateCovers(v); paintSegs(v);
 }
 function paintTome(id) {
   if (VIEW !== 'series') return;
@@ -682,7 +634,7 @@ function renderDiscover() {
   const v = $('#v-discover'), p = DPART, d = DISC[p];
   loadDiscover(p);
   const keepScroll = v.scrollTop;
-  let h = navbar({ title: 'Découvrir' }) + '<div class="page">';
+  let h = navbar({ back: wide() ? '' : route().from || 'Retour', title: 'Découvrir' }) + '<div class="page">';
   h += '<h1>Découvrir</h1><button class="searchbox phone-only" data-act="search">' + I.search + 'Titre, auteur ou personnage</button>';
   h += '<div class="titlerow" style="margin-top:-6px"><span class="small wide-only" style="font-size:15px;color:var(--muted)">Ce qui se lit en ce moment, et des idées à partir de ta bibliothèque.</span>' +
     '<div class="seg" role="group" aria-label="Partie" style="width:' + (wide() ? '240px' : '100%') + '"><span class="thumb"></span>' +
@@ -723,15 +675,17 @@ const IDEAS = ['One Piece', 'Akira', 'Saga', 'Watchmen', 'Frieren', 'Batman'];
 function renderSearch(r) {
   const v = $('#v-search');
   if (!$('#q', v)) {
-    v.innerHTML = navbar({ back: 'Découvrir', title: 'Rechercher' }).replace('class="back press"', 'class="back press phone-only"') + '<div class="page">' +
-      '<h1>Rechercher</h1><div class="searchrow"><label class="searchbox">' + I.search + '<span class="sr">Titre, auteur ou personnage</span>' +
+    v.innerHTML = navbar({ title: 'Rechercher' }) + '<div class="page">' +
+      titlebar('Rechercher', settingsBtn()) + '<div class="searchrow"><label class="searchbox">' + I.search + '<span class="sr">Titre, auteur ou personnage</span>' +
       '<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Titre, auteur ou personnage">' +
       '<button class="clr" data-act="clearq" aria-label="Effacer" hidden>' + I.x + '</button></label>' +
-      '<button class="cancel phone-only" data-act="back">Annuler</button></div>' +
+      '<button class="cancel" data-act="cancelq" hidden>Annuler</button></div>' +
       '<div class="seg" id="kindSeg" role="group" aria-label="Type"><span class="thumb"></span>' + [['all', 'Tout'], ['manga', 'Mangas'], ['comics', 'Comics']]
         .map(([k, l]) => '<button data-kind="' + k + '" aria-pressed="' + (SR.kind === k) + '">' + l + '</button>').join('') + '</div>' +
       '<div class="split2" id="sres"></div></div>';
     const q = $('#q', v);
+    q.addEventListener('focus', () => { $('[data-act="cancelq"]', v).hidden = false; });
+    q.addEventListener('blur', () => { if (!q.value) $('[data-act="cancelq"]', v).hidden = true; });
     q.addEventListener('input', () => { SR.q = q.value; $('[data-act="clearq"]', v).hidden = !q.value; clearTimeout(searchT); searchT = setTimeout(runSearch, 380); });
     q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(searchT); runSearch(); q.blur(); } });
   }
@@ -778,8 +732,11 @@ function paintSearch() {
   let left = '';
   if (!SR.q.trim()) {
     const rec = ls.get('cpc:recent', []);
-    left = '<div style="display:flex;flex-direction:column;gap:10px"><span class="small" style="font-weight:600;text-transform:uppercase;letter-spacing:.04em">' + (rec.length ? 'Recherches récentes' : 'Idées') + '</span>' +
-      '<div style="display:flex;flex-wrap:wrap;gap:8px">' + (rec.length ? rec : IDEAS).map((x) => '<button class="chip press" data-idea="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div></div>';
+    const wl = wishList().length;
+    left = gsec('Découvrir', growHTML({ lead: IC.spark.replace('<svg', '<svg class="ic"'), title: 'Tendances', sub: 'Ce qui se lit en ce moment', attrs: 'data-tab="discover"' }) +
+      growHTML({ lead: IC.mark.replace('<svg', '<svg class="ic"'), title: 'Ma liste', value: wl ? String(wl) : '', attrs: 'data-tab="list"' })) +
+      '<section class="gsec"><h2 class="ghead">' + (rec.length ? 'Recherches récentes' : 'Idées') + '</h2>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;padding:0 4px">' + (rec.length ? rec : IDEAS).map((x) => '<button class="chip press" data-idea="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div></section>';
   } else if (SR.loading && !SR.res) left = '<div class="list">' + Array.from({ length: 5 }, () => '<div class="item"><div style="display:grid;grid-template-columns:48px 1fr;gap:12px;align-items:center"><div class="skel" style="aspect-ratio:2/3;border-radius:6px"></div><div style="display:flex;flex-direction:column;gap:6px"><div class="skel" style="height:14px;width:60%;border-radius:6px"></div><div class="skel" style="height:11px;width:80%;border-radius:6px"></div></div></div></div>').join('') + '</div>';
   else if (!navigator.onLine) left = '<div class="empty center">Il faut du réseau pour chercher dans les catalogues.</div>';
   else if (SR.res && !SR.res.length) left = '<div class="empty center">Aucun résultat pour « ' + esc(SR.q.trim()) + ' ».</div>';
@@ -837,7 +794,7 @@ let LKIND = 'all';
 function renderList() {
   const v = $('#v-list');
   const items = wishList().filter((w) => !ownedSid(w) && (LKIND === 'all' || w.type === LKIND)).map(keep);
-  let h = navbar({ title: 'Ma liste' }) + '<div class="page"><div class="titlerow"><div style="display:flex;flex-direction:column;gap:6px"><h1>Ma liste</h1>' +
+  let h = navbar({ back: wide() ? '' : route().from || 'Retour', title: 'Ma liste' }) + '<div class="page"><div class="titlerow"><div style="display:flex;flex-direction:column;gap:6px"><h1>Ma liste</h1>' +
     '<span class="small" style="font-size:15px;color:var(--muted)">Les séries que tu veux lire et qui ne sont pas encore dans ton Drive.</span></div>' +
     '<div class="seg wide-only" role="group" aria-label="Type" style="width:300px;flex:none"><span class="thumb"></span>' + [['all', 'Tout'], ['manga', 'Mangas'], ['comics', 'Comics']].map(([k, l]) => '<button data-lkind="' + k + '" aria-pressed="' + (LKIND === k) + '">' + l + '</button>').join('') + '</div></div>' +
     '<div class="seg phone-only" role="group" aria-label="Type"><span class="thumb"></span>' + [['all', 'Tout'], ['manga', 'Mangas'], ['comics', 'Comics']].map(([k, l]) => '<button data-lkind="' + k + '" aria-pressed="' + (LKIND === k) + '">' + l + '</button>').join('') + '</div>';
@@ -917,14 +874,14 @@ function renderSettings() {
     (hasConn ? sw('wifi', 'Télécharger en Wi-Fi seulement') : '') +
     '<button class="it act" data-act="clearcache">Vider le cache</button><button class="it act red" data-act="delall">Supprimer tous les téléchargements</button></div>' +
     '<span class="foot">Le cache garde les derniers tomes ouverts pour les rouvrir vite. Les tomes téléchargés se lisent sans réseau. Tes fichiers dans Google Drive ne sont jamais touchés.</span></div>';
-  const look = '<div class="group"><h2>Apparence</h2><div class="cell">' + segRow('theme', 'Thème', [['dark', 'Sombre'], ['light', 'Clair'], ['auto', 'Auto']]) +
+  const look = '<div class="group"><h2>Apparence</h2><div class="cell">' +
     segRow('paper', 'Fond de lecture', [['black', 'Noir'], ['grey', 'Gris'], ['paper', 'Papier']]) + '</div></div>';
   const about = '<div class="group"><h2>À propos</h2><div class="cell"><div class="it"><span class="lb"><span>Version</span></span><span class="v">' + VERSION + '</span></div>' +
     '<div class="it"><span class="lb"><span>Catalogues</span></span><span class="v">AniList · Wikipédia · Google Books</span></div>' +
     '<button class="it act" data-act="news"><span class="lb"><span>Quoi de neuf</span></span>' + I.chev + '</button>' +
     '<a class="it act" href="https://drive.google.com/drive/folders/' + esc(ROOT.id) + '" target="_blank" rel="noopener"><span class="lb"><span>Ouvrir le dossier dans Google Drive</span></span>' + I.chev + '</a>' +
     (IOS && !STANDALONE ? '<div class="it"><span class="lb"><span>Installer l’appli</span><small>Partager › Sur l’écran d’accueil</small></span></div>' : '') + '</div></div>';
-  v.innerHTML = navbar({ back: wide() ? '' : 'Bibliothèque', title: 'Réglages' }) + '<div class="page"><div style="display:flex;flex-direction:column;gap:6px"><h1>Réglages</h1>' +
+  v.innerHTML = navbar({ back: wide() ? '' : route().from || 'Retour', title: 'Réglages' }) + '<div class="page"><div style="display:flex;flex-direction:column;gap:6px"><h1>Réglages</h1>' +
     '<span class="small wide-only" style="font-size:15px;color:var(--muted)">Ton compte, ta façon de lire et la place prise sur cet appareil.</span></div>' +
     '<div class="settings"><div class="col">' + compte + stock + livres + audio + '</div><div class="col">' + lecture + qual + look + about + '</div></div></div>';
   if (!wide()) { const n = $('.navbar', v); if (n && !n.querySelector('.back')) n.insertAdjacentHTML('afterbegin', '<button class="back press" data-act="back">' + I.back + 'Bibliothèque</button>'); }
@@ -952,12 +909,13 @@ async function paintUsage() {
   $('#uleg').innerHTML = parts.map((p) => '<div><i style="background:' + p.c + '"></i><span>' + p.l + '</span><em>' + (p.b ? fmtSize(p.b) : '—') + '</em></div>').join('');
 }
 function applyTheme() {
-  let t = SET.theme; if (t === 'auto') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  const t = 'dark'; // SuGoy est toujours en sombre
   const root = document.documentElement; root.dataset.theme = t; root.dataset.paper = SET.paper;
-  const m = $('meta[name="theme-color"]'); if (m) m.content = t === 'light' ? '#f2f2f7' : '#0b0b0d';
+  const m = $('meta[name="theme-color"]'); if (m) m.content = '#000000';
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['3.0', 'Nouveau look, plus simple : fond noir, violet, grands titres en Bebas Neue et barres en verre. Trois onglets (Accueil, Bibliothèque, Chronologie) et la recherche à côté. La Chronologie suit l’univers Marvel ou un héros depuis le début, avec ce que tu as, ce que tu as lu et ce qui manque à ton Drive. Pages des séries, des héros et des événements revues : ordre de lecture en listes, filtre « Manquants » et liens Avant / Ensuite.'],
   ['2.16', 'SuGoy passe au violet : boutons, liens, barres de progression et icône prennent le violet d’Apple, sur fond noir.'],
   ['2.15.3', 'Comics : la partie « Par personnage » montre chaque héros avec une image, prise sur une couverture de ton Drive (sa série de départ, sinon sa plus longue série).'],
   ['2.15', 'Case par Case s’appelle désormais SuGoy (« génial ! » en japonais). Tout le reste ne change pas : ta bibliothèque, tes lectures en cours et tes tomes téléchargés.'],
@@ -1054,8 +1012,12 @@ function confirmBox(title, text, okLabel) {
 /* ---------- Rendu général ---------- */
 function render() {
   renderTabs(); renderSide();
+  const r = route();
   if (VIEW === 'home') renderHome();
-  else if (VIEW === 'series') renderSeries(route().s);
+  else if (VIEW === 'lib') renderLib(r);
+  else if (VIEW === 'chrono') renderChrono();
+  else if (VIEW === 'persos') renderPersos(r);
+  else if (VIEW === 'series') renderSeries(r.s);
   else if (VIEW === 'list') renderList();
   else if (VIEW === 'settings') renderSettings();
   else if (VIEW === 'discover') renderDiscover();
@@ -1073,20 +1035,32 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('button, a, [data-act]'); if (!b) return;
   const d = b.dataset;
   if (d.tab) { tab(d.tab); return; }
-  if (d.part) {
-    if (VIEW === 'home') { setPart(d.part); return; }
-    PART = d.part; ls.set('cpc:part', PART); closeSheet(true);
-    if (VIEW === 'series' && depth > 0) history.back(); else go({ v: 'home' }, depth === 0 && (LEVEL[VIEW] || 0) === 0);
+  if (d.part) { closeSheet(true); if (d.part !== 'tout') { PART = d.part; ls.set('cpc:part', PART); } LPART = d.part; ls.set('cpc:lpart', LPART);
+    if (VIEW === 'lib' && !route().f) { transition('fade', () => renderLib({ p: d.part })); history.replaceState({ v: 'lib', p: d.part }, ''); renderSide(); } else go({ v: 'lib', p: d.part }, depth === 0 && (LEVEL[VIEW] || 0) === 0);
     return;
   }
+  if (d.lpart) { LPART = d.lpart; ls.set('cpc:lpart', LPART); if (d.lpart !== 'tout') { PART = d.lpart; ls.set('cpc:part', PART); }
+    const v = $('#v-lib'), y = v.scrollTop; history.replaceState({ ...route(), p: d.lpart }, ''); renderLib({ ...route(), p: d.lpart }); v.scrollTop = Math.min(y, v.scrollHeight); renderSide(); return; }
+  if (d.go === 'lib') { go({ v: 'lib', f: d.f || '', p: LPART }); return; }
+  if (d.persos) { go({ v: 'persos', c: d.persos }); return; }
+  if (d.absent) { go({ v: 'arc', n: d.absent }); return; }
+  if (d.absentwish) {
+    const m = MARVEL_EVENTS.find((x) => x[0] === d.absentwish); if (!m) return;
+    const key = 'miss:' + nrmKey(m[0]), on = !wishOn(key);
+    setWish({ key, title: m[0], type: 'comics', kind: 'Événement', who: m[3] || '', year: m[1], cover: '', c1: '', c2: '' }, on);
+    b.className = 'btn ' + (on ? 'tint' : 'primary') + ' press'; b.textContent = on ? '✓ Dans Ma liste' : 'Ajouter à Ma liste';
+    if (on) toast('Ajouté à ta liste'); renderSide(); return;
+  }
+  if (d.act === 'chfil') { openFilMenu(b); return; }
+  if (d.act === 'chold') { CHOLD = true; renderChrono(); return; }
   if (d.dpart) { DPART = d.dpart; renderDiscover(); return; }
   if (d.lkind) { LKIND = d.lkind; renderList(); return; }
   if (d.kind) { SR.kind = d.kind; paintSearch(); runSearch(); return; }
   if (d.idea) { const q = $('#q'); q.value = SR.q = d.idea; $('[data-act="clearq"]').hidden = false; runSearch(); return; }
   if (d.filter) { FILTER = d.filter; renderSeries(route().s); return; }
-  if (d.series) { closeSheet(); const r0 = route(); go({ v: 'series', s: d.series, ...(VIEW === 'shelf' ? { from: r0.k } : VIEW === 'hero' ? { from: r0.h } : VIEW === 'event' ? { from: (buildComics().evByKey.get(r0.e) || {}).name } : {}) }); return; }
-  if (d.hero) { closeSheet(); const r0 = route(); if (VIEW === 'hero') { go({ v: 'hero', h: d.hero, from: r0.from }, true); return; } go({ v: 'hero', h: d.hero, ...(VIEW === 'event' ? { from: (buildComics().evByKey.get(r0.e) || {}).name } : {}) }); return; }
-  if (d.event) { closeSheet(); const r0 = route(); go({ v: 'event', e: d.event, ...(VIEW === 'hero' ? { from: r0.h } : VIEW === 'event' ? { from: (buildComics().evByKey.get(r0.e) || {}).name } : {}) }); return; }
+  if (d.series) { closeSheet(); const r0 = route(); go({ v: 'series', s: d.series, ...(VIEW === 'shelf' ? { from: r0.k } : VIEW === 'hero' ? { from: r0.h } : VIEW === 'event' ? { from: (buildComics().evByKey.get(r0.e) || {}).name } : { from: VNAME[VIEW] }) }); return; }
+  if (d.hero) { closeSheet(); const r0 = route(); if (VIEW === 'hero') { go({ v: 'hero', h: d.hero, from: r0.from }, true); return; } go({ v: 'hero', h: d.hero, ...(VIEW === 'event' ? { from: (buildComics().evByKey.get(r0.e) || {}).name } : { from: VNAME[VIEW] }) }); return; }
+  if (d.event) { closeSheet(); const r0 = route(); go({ v: 'event', e: d.event, ...(VIEW === 'hero' ? { from: r0.h } : VIEW === 'event' ? { from: (buildComics().evByKey.get(r0.e) || {}).name } : { from: VNAME[VIEW] }) }); return; }
   if (d.evsel) {
     EVSEL = d.evsel; ls.set('cpc:evsel', EVSEL);
     const fl = ($('#v-home .frise') || {}).scrollLeft || 0;
@@ -1098,9 +1072,10 @@ document.addEventListener('click', async (e) => {
     // replier / déplier une partie de l'ordre de lecture (sur grand écran : afficher tous ses numéros)
     const k = d.ek, i = +d.phase, root = $('#v-' + VIEW);
     if (!EVOPEN[k]) EVOPEN[k] = new Set(wide() ? [] : $$('.phead[aria-expanded="true"]', root).filter((x) => x.dataset.ek === k).map((x) => +x.dataset.phase));
-    if (b.classList.contains('more') || !EVOPEN[k].has(i)) EVOPEN[k].add(i); else EVOPEN[k].delete(i);
+    if (b.classList.contains('gmore') || !EVOPEN[k].has(i)) EVOPEN[k].add(i); else EVOPEN[k].delete(i);
     keepScroll(rerenderComics); return;
   }
+  if (d.evf) { EVF = d.evf; keepScroll(rerenderComics); return; }
   if (d.hfilter) { HFILTER = d.hfilter; keepScroll(rerenderComics); return; }
   if (d.shelf) { go({ v: 'shelf', c: d.cat, k: d.shelf }); return; }
   if (d.ccat) {
@@ -1169,6 +1144,7 @@ document.addEventListener('click', async (e) => {
     case 'hintx': ls.set('cpc:hintDone', true); renderHome(); break;
     case 'rail': toggleRail(); break;
     case 'search': closeSheet(true); go({ v: 'search' }); break;
+    case 'cancelq': { const q = $('#q'); q.value = SR.q = ''; $('[data-act="clearq"]').hidden = true; SR.res = null; b.hidden = true; q.blur(); paintSearch(); break; }
     case 'clearq': { const q = $('#q'); q.value = SR.q = ''; b.hidden = true; SR.res = null; paintSearch(); q.focus(); break; }
     case 'closesheet': closeSheet(); break;
     case 'capshare': shareCapture(); break;
