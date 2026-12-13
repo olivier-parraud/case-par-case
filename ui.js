@@ -743,7 +743,7 @@ function paintSearch() {
   else if (SR.res) left = '<div class="list rise">' + SR.res.map(resultRow).join('') + '</div><span class="small">Fiches et couvertures : AniList pour les mangas, Wikipédia et Google Books pour les comics. Une série ajoutée va dans « Ma liste » ; elle passe dans ta bibliothèque dès que ses tomes sont dans ton Drive.</span>';
   if (wide()) {
     const it = SR.sel && ITEMS.get(SR.sel);
-    box.innerHTML = '<div class="stick" style="gap:12px">' + left + '</div><div id="sdetail">' + (it && SR.res ? ficheHTML(it) : '<div class="empty center" style="padding-top:120px">' + (SR.q.trim() ? '' : 'Cherche un manga ou un comics : sa fiche s’affichera ici.') + '</div>') + '</div>';
+    box.innerHTML = '<div class="stick" style="gap:12px">' + left + '</div><div id="sdetail">' + (it && SR.res ? ficheHTML(it) : (SR.q.trim() && innerWidth >= 1180 ? '<div class="empty center" style="padding-top:120px">Choisis un résultat : sa fiche s’affichera ici.</div>' : '')) + '</div>';
     if (it && SR.res) fillSummary(it, $('#sdetail'));
   } else box.innerHTML = '<div style="display:flex;flex-direction:column;gap:12px">' + left + '</div>';
   if (SR.res && SR.q.trim()) { const rec = ls.get('cpc:recent', []).filter((x) => norm(x) !== norm(SR.q.trim())); rec.unshift(SR.q.trim()); ls.set('cpc:recent', rec.slice(0, 6)); }

@@ -80,7 +80,7 @@ h2, .sechead h2 { font: 400 28px/1 var(--title); letter-spacing: .018em; }
 /* ---------- Segmenté façon iOS ---------- */
 .seg { background: var(--fill); border-radius: 9px; }
 .seg .thumb { background: var(--fill-on); border-radius: 7px; }
-.seg button { min-height: 32px; font-size: 13px; font-weight: 600; color: var(--text); }
+.seg button { min-height: 32px; font-size: 13px; font-weight: 600; color: var(--text); min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seg button[aria-pressed="false"] { font-weight: 500; }
 
 /* ---------- Listes groupées (comme les Réglages de l'iPhone) ---------- */
@@ -264,7 +264,7 @@ body.reading #main::after { display: none; }
 .here .btn .bt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chsplit { display: flex; flex-direction: column; gap: 22px; }
 .chside, .chlist { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
-@media (min-width: 1000px) {
+@media (min-width: 1180px) {
   .chsplit { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 32px; align-items: start; }
   .chsplit > .chside { position: sticky; top: calc(var(--st) + 64px); }
 }
@@ -310,7 +310,7 @@ body.reading #main::after { display: none; }
 .shero .kick { font-size: 13px; letter-spacing: .06em; }
 .shero .link.small { align-self: center; }
 @media (min-width: 700px) { .shero .link.small { align-self: flex-start; } }
-@media (min-width: 1000px) {
+@media (min-width: 1180px) {
   .split2 { grid-template-columns: 340px minmax(0, 1fr); gap: 44px; }
   .split2 .shero { flex-direction: column; align-items: flex-start; gap: 20px; }
   .split2 .shero .scov { width: 220px; }
@@ -341,7 +341,7 @@ body.reading #main::after { display: none; }
   .shero .acts .by.small { text-align: left; }
   .shero .scov.circ .av { width: 160px; height: 160px; }
 }
-@media (min-width: 1000px) {
+@media (min-width: 1180px) {
   .split2 .shero .scov.circ { width: auto; }
   .split2 .shero .scov.circ .av { width: 180px; height: 180px; }
 }
@@ -367,8 +367,14 @@ body.reading #main::after { display: none; }
 }
 .shero .acts .btnrow .btn { min-width: 0; padding: 0 12px; gap: 6px; font-size: 16px; }
 .shero .acts .btnrow .btn .bt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (min-width: 700px) and (max-width: 999px) {
+@media (min-width: 700px) and (max-width: 1179px) {
   .shero .scov { width: 150px; }
   .shero { gap: 24px; }
   .shero .acts .btnrow .btn { font-size: 15px; padding: 0 10px; }
+}
+
+/* entre 1000 et 1180 px (iPad paysage avec la barre latérale) : une seule colonne, l'en-tête à côté de la couverture */
+@media (min-width: 1000px) and (max-width: 1179px) {
+  .split2 { grid-template-columns: minmax(0, 1fr); }
+  .split2 > .stick { position: static; }
 }
