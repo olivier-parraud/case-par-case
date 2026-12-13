@@ -253,7 +253,7 @@ function renderTabs() {
 const rail = () => document.getElementById('app').classList.contains('railed');
 // L'icône de SuGoy : trois cases en biais (la même que celle de l'écran d'accueil)
 const LOGO = '<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#2a2a30"/><stop offset="1" stop-color="#0e0e10"/></linearGradient></defs>' +
-  '<rect width="100" height="100" rx="22.37" fill="url(#lg)"/><g stroke-width="3" stroke-linejoin="round"><polygon points="19,19 52,19 46,81 19,81" fill="#ff7a3d" stroke="#ff7a3d"/>' +
+  '<rect width="100" height="100" rx="22.37" fill="url(#lg)"/><g stroke-width="3" stroke-linejoin="round"><polygon points="19,19 52,19 46,81 19,81" fill="#bf5af2" stroke="#bf5af2"/>' +
   '<polygon points="58,19 81,19 81,44 55,50" fill="#f4ede2" stroke="#f4ede2"/><polygon points="54,57 81,51 81,81 51,81" fill="#f4ede2" stroke="#f4ede2"/></g></svg>';
 function renderSide() {
   const t = curTab(), home = /^(home|series|shelf|hero|event)$/.test(VIEW) || (VIEW === 'read' && route().v !== 'discover');
@@ -798,7 +798,7 @@ function ficheHTML(it) {
   const st = { RELEASING: 'En cours', FINISHED: 'Terminée', HIATUS: 'En pause', NOT_YET_RELEASED: 'À paraître', CANCELLED: 'Arrêtée' }[it.status] || '';
   const facts = [['Type', it.kind || typeLabel(it.type)], it.year ? ['Depuis', it.year] : null, it.volumes ? ['Tomes', it.volumes] : null, st ? ['Parution', st] : null,
     it.genres && it.genres.length ? ['Genres', it.genres.join(', ')] : null].filter(Boolean);
-  return '<div class="fiche rise" style="' + (it.color ? '--g:' + it.color + '88' : '--g:' + (it.c1 || '#ff6a2b') + '66') + '"><span class="glow"></span>' +
+  return '<div class="fiche rise" style="' + (it.color ? '--g:' + it.color + '88' : '--g:' + (it.c1 || '#bf5af2') + '66') + '"><span class="glow"></span>' +
     '<div class="top">' + catCov(it) + '<div style="display:flex;flex-direction:column"><span class="k">' + esc(it.kind || typeLabel(it.type)) + '</span><h1>' + esc(it.title) + '</h1>' +
       '<span class="who">' + esc(it.who || '') + '</span>' + (it.year ? '<span class="meta">Depuis ' + it.year + '</span>' : '') + '</div></div>' +
     '<div class="acts">' + (sid ? '<button class="btn ok press" data-series="' + sid + '">Ouvrir dans ta bibliothèque</button>'
@@ -958,6 +958,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.16', 'SuGoy passe au violet : boutons, liens, barres de progression et icône prennent le violet d’Apple, sur fond noir.'],
   ['2.15.3', 'Comics : la partie « Par personnage » montre chaque héros avec une image, prise sur une couverture de ton Drive (sa série de départ, sinon sa plus longue série).'],
   ['2.15', 'Case par Case s’appelle désormais SuGoy (« génial ! » en japonais). Tout le reste ne change pas : ta bibliothèque, tes lectures en cours et tes tomes téléchargés.'],
   ['2.14.3', 'Comics : Marvel et DC séparés. Les personnages sont rangés par éditeur (Marvel, DC Comics, autres éditeurs), chaque fiche indique sa maison, et les crossovers Marvel × DC sont signalés dans la chronologie. Les noms s’affichent en entier sous les couvertures, et les boutons sont moins serrés.'],
