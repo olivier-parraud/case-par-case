@@ -1,4 +1,4 @@
-/* Sugoy — les comics par Personnage, par Événement et en Collections.
+/* SuGoy — les comics par Personnage, par Événement et en Collections.
    Une fiche par héros, une fiche par événement qui réunit toutes ses versions (épisodes, albums, magazines du kiosque),
    et le fil des événements : ce qu'il faut lire avant, ce qui vient ensuite. */
 

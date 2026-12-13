@@ -1,4 +1,4 @@
-/* Sugoy — reader.js : le lecteur (case par case ou page entière), plein écran, gestes. */
+/* SuGoy — reader.js : le lecteur (case par case ou page entière), plein écran, gestes. */
 'use strict';
 
 const stage = $('#stage'), flip = $('#flip'), layer = $('#layer'), hole = $('#hole'), readerEl = $('#reader');

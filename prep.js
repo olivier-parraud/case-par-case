@@ -1,4 +1,4 @@
-/* Sugoy — prep.js : préparation soignée du texte des livres audio, sur le Mac.
+/* SuGoy — prep.js : préparation soignée du texte des livres audio, sur le Mac.
    - morceaux de ~25 s coupés dans un silence (jamais au milieu d'un mot) ;
    - le modèle est guidé par une invite : les noms propres du livre + les phrases qui précèdent ;
    - chaque morceau est contrôlé (texte complet ? pas de boucle ?) et refait autrement s'il le faut ;

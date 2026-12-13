@@ -1,4 +1,4 @@
-/* Sugoy — panels.js : détection des cases d'une planche.
+/* SuGoy — panels.js : détection des cases d'une planche.
    1. On repère le papier (couleur des bords) et l'encre, en effaçant le grain des scans.
    2. Le fond est « inondé » depuis les bords : ce qu'il n'atteint pas, ce sont les cases.
    3. Chaque bloc est redécoupé le long des gouttières (cases collées, bulles qui débordent).

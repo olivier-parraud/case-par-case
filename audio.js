@@ -1,4 +1,4 @@
-/* Sugoy — audio.js : livres audio.
+/* SuGoy — audio.js : livres audio.
    Lecture (dans le Drive ou téléchargé), chapitres, vitesse, minuterie, reprise synchronisée,
    et retranscription phrase par phrase : sous-titres fournis (.srt, .vtt, .lrc) ou reconnaissance vocale
    Whisper qui tourne sur l'appareil (rien n'est envoyé ailleurs). */
@@ -125,7 +125,7 @@ function mediaSession() {
   if (!('mediaSession' in navigator) || !A.tome) return;
   const art = coverFor(A.tome);
   try {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: A.series ? A.series.title : A.tome.title, artist: fullTitle(A.tome), album: 'Sugoy', artwork: art ? [{ src: art, sizes: '512x512' }] : [] });
+    navigator.mediaSession.metadata = new MediaMetadata({ title: A.series ? A.series.title : A.tome.title, artist: fullTitle(A.tome), album: 'SuGoy', artwork: art ? [{ src: art, sizes: '512x512' }] : [] });
   } catch (e) {}
   const h = { play, pause, seekbackward: () => seekBy(-SET.skipBack), seekforward: () => seekBy(SET.skipFwd), previoustrack: prevChapter, nexttrack: nextChapter, seekto: (d) => seekTo(d.seekTime) };
   for (const [k, f] of Object.entries(h)) try { navigator.mediaSession.setActionHandler(k, f); } catch (e) {}
