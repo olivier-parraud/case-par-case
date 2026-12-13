@@ -420,10 +420,7 @@ button.it:active, a.it:active { background: var(--fill); }
 .railed .rail { opacity: 1; pointer-events: auto; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 6px 0 8px; }
 .brand b { font: 700 19px/1 var(--display); letter-spacing: -.01em; white-space: nowrap; }
-.logo { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 6px; flex: none; }
-.logo i { background: #fff; border-radius: 1px; }
-.logo i:first-child { grid-column: 1 / span 2; }
-.logo i:last-child { background: #1a0a02; }
+.logo { width: 34px; height: 34px; flex: none; display: block; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .25)); }
 .collapse { margin-left: auto; width: 40px; height: 40px; border-radius: 10px; color: var(--link); display: grid; place-items: center; }
 .collapse svg { width: 22px; height: 22px; }
 .sbox .searchbox { min-height: 36px; font-size: 15px; background: var(--fill); }

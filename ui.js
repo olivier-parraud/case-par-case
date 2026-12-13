@@ -251,6 +251,10 @@ function renderTabs() {
   $('#tabs').innerHTML = b('lib', 'Bibliothèque', I.lib) + b('discover', 'Découvrir', I.spark) + b('list', 'Ma liste', I.mark);
 }
 const rail = () => document.getElementById('app').classList.contains('railed');
+// L'icône de SuGoy : trois cases en biais (la même que celle de l'écran d'accueil)
+const LOGO = '<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#2a2a30"/><stop offset="1" stop-color="#0e0e10"/></linearGradient></defs>' +
+  '<rect width="100" height="100" rx="22.37" fill="url(#lg)"/><g stroke-width="3" stroke-linejoin="round"><polygon points="19,19 52,19 46,81 19,81" fill="#ff7a3d" stroke="#ff7a3d"/>' +
+  '<polygon points="58,19 81,19 81,44 55,50" fill="#f4ede2" stroke="#f4ede2"/><polygon points="54,57 81,51 81,81 51,81" fill="#f4ede2" stroke="#f4ede2"/></g></svg>';
 function renderSide() {
   const t = curTab(), home = /^(home|series|shelf|hero|event)$/.test(VIEW) || (VIEW === 'read' && route().v !== 'discover');
   const cnt = (p) => { const n = partSeries(p).length; return n ? plural(n, p === 'livre' ? 'livre' : 'série') : ''; };
@@ -262,7 +266,7 @@ function renderSide() {
   const n = wishList().length;
   $('#side').innerHTML =
     '<div class="sbox">' +
-      '<div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><b>SuGoy</b>' +
+      '<div class="brand">' + LOGO + '<b>SuGoy</b>' +
         '<button class="collapse dim" data-act="rail" aria-label="Masquer la barre latérale">' + I.side + '</button></div>' +
       '<button class="searchbox" data-act="search">' + I.search + 'Rechercher une série</button>' +
       '<nav class="snav">' +
@@ -280,7 +284,7 @@ function renderSide() {
     '</div>' +
     '<div class="rail">' +
       '<button class="rbtn" data-act="rail" aria-label="Afficher la barre latérale">' + I.side + '</button>' +
-      '<span class="logo" aria-hidden="true" style="margin:4px 0"><i></i><i></i><i></i></span><span class="sep"></span>' +
+      LOGO.replace('class="logo"', 'class="logo" style="margin:4px 0"') + '<span class="sep"></span>' +
       '<button class="rbtn" data-part="manga"' + ac('manga') + ' aria-label="Mangas" title="Mangas"><span class="letter" style="background:#ff7a3d">M</span></button>' +
       '<button class="rbtn" data-part="comics"' + ac('comics') + ' aria-label="Comics" title="Comics"><span class="letter" style="background:#4f8cff">C</span></button>' +
       '<button class="rbtn" data-part="livre"' + ac('livre') + ' aria-label="Livres" title="Livres"><span class="letter" style="background:#34c759">L</span></button>' +
@@ -315,7 +319,7 @@ function installBanner() {
 }
 function welcomeHTML() {
   return '<div class="empty rise" style="padding:28px 24px;gap:14px;max-width:560px">' +
-    '<span class="logo" aria-hidden="true" style="width:56px;height:56px;border-radius:14px;padding:10px;gap:3px"><i></i><i></i><i></i></span>' +
+    LOGO.replace('class="logo"', 'class="logo" style="width:56px;height:56px"') +
     '<h2>Tes mangas et BD, une case à la fois</h2>' +
     '<span>SuGoy lit les tomes rangés dans ton Google Drive, dans le dossier <b>' + esc(ROOT.name) + '</b> : un sous-dossier par série.</span>' +
     '<span>Connecte-toi une fois sur cet appareil pour voir ta bibliothèque.</span>' +
