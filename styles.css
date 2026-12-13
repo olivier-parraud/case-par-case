@@ -1034,3 +1034,10 @@ section.shelf { gap: 10px; }
 .snav .sitem.sub { min-height: 38px; }
 .snav .sitem[data-part="comics"] + .sitem.sub { margin-top: 6px; }
 .snav .sitem.sub + .sitem:not(.sub) { margin-top: 8px; }
+
+/* Chaque héros avec une image : une couverture de son Drive, cadrée sur le haut, sous un voile pour lire le nom */
+.htile { position: relative; overflow: hidden; isolation: isolate; }
+.htile > .cov.hface { position: absolute; inset: 0; width: auto; height: auto; aspect-ratio: auto; border-radius: 0; box-shadow: none; background: transparent; z-index: -2; }
+.htile > .cov.hface .lab { display: none; }
+.htile > .cov.hface img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
+.htile::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(0, 0, 0, .45) 0%, rgba(0, 0, 0, 0) 32%, rgba(0, 0, 0, .1) 55%, rgba(0, 0, 0, .82) 100%); }

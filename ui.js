@@ -958,6 +958,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['2.15.3', 'Comics : la partie « Par personnage » montre chaque héros avec une image, prise sur une couverture de ton Drive (sa série de départ, sinon sa plus longue série).'],
   ['2.15', 'Case par Case s’appelle désormais SuGoy (« génial ! » en japonais). Tout le reste ne change pas : ta bibliothèque, tes lectures en cours et tes tomes téléchargés.'],
   ['2.14.3', 'Comics : Marvel et DC séparés. Les personnages sont rangés par éditeur (Marvel, DC Comics, autres éditeurs), chaque fiche indique sa maison, et les crossovers Marvel × DC sont signalés dans la chronologie. Les noms s’affichent en entier sous les couvertures, et les boutons sont moins serrés.'],
   ['2.14.2', 'Comics : les noms des événements s’affichent en entier dans la chronologie, le bouton « Commencer » ne déborde plus de la fiche, et les étiquettes des fichiers téléchargés (« [Comics Fr] », « [Digital-1920] ») disparaissent des titres.'],

@@ -305,9 +305,18 @@ function heroCard(s, cx) {
     '<span class="t">' + esc(s.title) + '</span><span class="s">' + esc([yearsLabel(s), plural(st.n, unitOf(s))].filter(Boolean).join(' · ')) + '</span>' +
     '<span class="tags"><span class="kind ' + KIND_CLS[k] + '">' + k + '</span>' + (two ? '<span class="two">2 versions</span>' : '') + '</span></button>';
 }
+// L'image d'un héros : une couverture de son Drive (sa série de départ, sinon sa plus longue série), cadrée sur le haut
+const NOT_HS = (t) => !/hors[- ]?s[ée]rie|\bH\.?S\b|sp[ée]cial|extra/i.test(t.title + ' ' + (t.part || ''));
+function heroFace(h) {
+  const re = START[h.name], own = h.items.filter((s) => !s.mag);
+  const s = (re && h.items.find((x) => re.test(x.title))) || own.slice().sort((a, b) => b.tomes.length - a.tomes.length)[0] || h.items[0];
+  return s ? s.tomes.find(NOT_HS) || s.tomes[0] : null;
+}
 function heroTile(h, sel) {
   let n = 0, done = 0; for (const s of h.items) { const st = seriesStats(s); n += st.n; done += st.done; }
-  return '<button class="htile press' + (sel ? ' sel' : '') + '" data-hero="' + esc(h.name) + '" style="background:' + heroGrad(h.name) + '"><span class="c">' + plural(h.items.length, 'série') + '</span>' +
+  const face = heroFace(h);
+  return '<button class="htile press' + (sel ? ' sel' : '') + '" data-hero="' + esc(h.name) + '" style="background:' + heroGrad(h.name) + '">' + (face ? covHTML(face, '', '', { cls: 'hface' }) : '') +
+    '<span class="c">' + plural(h.items.length, 'série') + '</span>' +
     '<span class="nm">' + esc(h.name) + '</span><span class="hb"><i style="width:' + (n ? Math.round(100 * done / n) : 0) + '%"></i></span></button>';
 }
 function renderHeroView(r) {
@@ -326,6 +335,7 @@ function comicsHomeHTML() {
   const cx = buildComics(), tab = CTABS.some((x) => x[0] === CCAT) ? CCAT : 'perso';
   let h = '<div class="seg ctabs" role="group" aria-label="Ranger les comics par"><span class="thumb"></span>' + CTABS.map(([k, l]) => '<button data-ccat="' + k + '" aria-pressed="' + (k === tab) + '">' + l + '</button>').join('') + '</div>';
   if (tab === 'perso') {
+    h += '<div class="sechead rise"><h2>Par personnage</h2><span class="note">' + plural(cx.heroes.length, 'personnage') + '</span></div>';
     for (const p of PUBS) {
       const hs = cx.heroes.filter((x) => (x.pub === 'Marvel × DC' ? 'Marvel' : x.pub) === p); if (!hs.length) continue;
       const n = hs.reduce((a, x) => a + x.items.length, 0);
