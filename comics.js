@@ -236,7 +236,7 @@ function eventDetailHTML(ev, mode) {
     '<div class="acts"><button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + PLAY + '<span class="bt">' + esc(n.label + ' · ' + n.t.title) + '</span></button></div>';
   if (ev.versions.length > 1) {
     head += '<div class="seg evseg" role="group" aria-label="Version"><span class="thumb"></span>' + ev.versions.map((x, i) => '<button data-evver="' + x.id + '" data-ev="' + ev.key + '" aria-pressed="' + (i === vi) + '">' + esc(ev.labels[i].replace(' · ' + x.title, '')) + '</button>').join('') + '</div>' +
-      '<span class="by small">' + esc(ev.labels[vi]) + '</span>';
+      (ev.labels[vi] !== ev.labels[vi].replace(' · ' + s.title, '') ? '<span class="by small">' + esc(ev.labels[vi]) + '</span>' : '');
   }
   head += '</div></div>';
   const f = miss.length ? EVF : 'tout';
