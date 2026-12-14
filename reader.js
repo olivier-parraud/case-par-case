@@ -249,6 +249,17 @@ async function openTome(id, at) {
       src = null; // repli : téléchargement complet ci-dessous
     }
   }
+  // gros CBZ (les intégrales font plusieurs centaines de Mo) : lecture page par page, sans attendre tout le fichier
+  if (!data && !src && t.kind === 'zip' && (t.size || 0) > 60e6 && navigator.onLine && tokenOk()) {
+    try {
+      src = await rangeZipSource(t, (err) => { if (err instanceof NeedAuth && S.tome === t) { toast('Session Google expirée, reconnexion…'); setTimeout(() => login(true, { v: 'read', t: id }), 800); } });
+      if (tok !== S.token) return;
+    } catch (e) {
+      if (tok !== S.token) return;
+      if (e instanceof NeedAuth) { login(false, { v: 'read', t: id }); return; }
+      src = null; // repli : téléchargement complet ci-dessous
+    }
+  }
   if (!data && !src) {
     if (!navigator.onLine) { setRLoad(null); toast('Ce tome n’est pas sur cet appareil. Télécharge-le quand tu as du réseau.', 3600); leave(); return; }
     if (!tokenOk()) { login(false, { v: 'read', t: id }); return; }

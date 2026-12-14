@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '3.1.0';
+const VERSION = '3.2.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -834,36 +834,78 @@ function coverPick(list, nameOf) {
 }
 // Couverture d'un CBZ sans le télécharger : on lit la table des matières du zip (à la fin du fichier),
 // puis seulement la première image (quelques centaines de Ko sur des dizaines de Mo).
-async function zipFirstImage(t) {
+// Le sommaire d'un CBZ, lu à la fin du fichier sans le télécharger : ses pages, dans l'ordre du lecteur
+async function zipIndex(t) {
   const size = await fileSize(t); if (!size) return null;
   const tailLen = Math.min(size, 66000), tail = await readRange(t, size - tailLen, size);
   const dv = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
   let e = -1; for (let i = tail.length - 22; i >= 0; i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
   if (e < 0) return null;
-  const cdSize = dv.getUint32(e + 12, true), cdOff = dv.getUint32(e + 16, true);
-  if (cdOff === 0xffffffff) return null; // zip64 : on laisse faire l'ouverture normale
+  let cdSize = dv.getUint32(e + 12, true), cdOff = dv.getUint32(e + 16, true);
+  const u64 = (v, o) => v.getUint32(o, true) + v.getUint32(o + 4, true) * 4294967296;
+  if (cdOff === 0xffffffff || cdSize === 0xffffffff) { // zip64 : le vrai sommaire est décrit juste avant
+    if (e < 20 || dv.getUint32(e - 20, true) !== 0x07064b50) return null;
+    const z = u64(dv, e - 12), zr = z >= size - tailLen ? tail.subarray(z - (size - tailLen), z - (size - tailLen) + 56) : await readRange(t, z, z + 56);
+    const zv = new DataView(zr.buffer, zr.byteOffset, zr.byteLength); if (zv.getUint32(0, true) !== 0x06064b50) return null;
+    cdSize = u64(zv, 40); cdOff = u64(zv, 48);
+  }
   // le sommaire de l'archive est presque toujours dans la fin déjà lue : une requête de moins
   const tailAt = size - tailLen;
   const cd = cdOff >= tailAt && cdOff + cdSize <= size ? tail.subarray(cdOff - tailAt, cdOff - tailAt + cdSize) : await readRange(t, cdOff, cdOff + cdSize);
   const cv = new DataView(cd.buffer, cd.byteOffset, cd.byteLength), dec = new TextDecoder();
   const ents = [];
   for (let o = 0; o + 46 <= cd.length && cv.getUint32(o, true) === 0x02014b50;) {
-    const method = cv.getUint16(o + 10, true), csize = cv.getUint32(o + 20, true), nlen = cv.getUint16(o + 28, true), xlen = cv.getUint16(o + 30, true), clen = cv.getUint16(o + 32, true), lho = cv.getUint32(o + 42, true);
+    const flags = cv.getUint16(o + 8, true), method = cv.getUint16(o + 10, true), nlen = cv.getUint16(o + 28, true), xlen = cv.getUint16(o + 30, true), clen = cv.getUint16(o + 32, true);
+    let csize = cv.getUint32(o + 20, true), usize = cv.getUint32(o + 24, true), lho = cv.getUint32(o + 42, true);
     const name = dec.decode(cd.subarray(o + 46, o + 46 + nlen));
-    if (IMG_RE.test(name) && !/__MACOSX|\/\./.test(name)) ents.push({ name, method, csize, lho });
+    if (csize === 0xffffffff || usize === 0xffffffff || lho === 0xffffffff) { // tailles et position en 64 bits, dans le champ « extra »
+      for (let x = o + 46 + nlen, xe = x + xlen; x + 4 <= xe;) {
+        const id = cv.getUint16(x, true), sz = cv.getUint16(x + 2, true);
+        if (id === 1) { let q = x + 4; if (usize === 0xffffffff) { usize = u64(cv, q); q += 8; } if (csize === 0xffffffff) { csize = u64(cv, q); q += 8; } if (lho === 0xffffffff) lho = u64(cv, q); break; }
+        x += 4 + sz;
+      }
+    }
+    // même tri et même filtre que l'ouverture complète (JSZip), pour que les numéros de page restent les mêmes
+    if (!name.endsWith('/') && IMG_RE.test(name) && !/(^|\/)(__MACOSX\/|\.)/.test(name)) ents.push({ name, method, csize, lho, crypt: !!(flags & 1) });
     o += 46 + nlen + xlen + clen;
   }
   ents.sort((a, b) => natural(a.name, b.name));
-  const f = coverPick(ents, (e) => e.name); if (!f || f.csize > 30e6) return null;
-  // en-tête local et image d'un seul coup (nom et « extra » tiennent presque toujours dans 1 Ko)
+  return { size, ents };
+}
+// Une page du CBZ : en-tête local et image d'un seul coup (nom et « extra » tiennent presque toujours dans 1 Ko)
+async function zipEntry(t, size, f) {
   let blk = await readRange(t, f.lho, Math.min(size, f.lho + 30 + 1024 + f.csize));
   const lv = new DataView(blk.buffer, blk.byteOffset, blk.byteLength), skip = 30 + lv.getUint16(26, true) + lv.getUint16(28, true);
   if (skip + f.csize > blk.length) blk = await readRange(t, f.lho, f.lho + skip + f.csize);
   const data = blk.subarray(skip, skip + f.csize);
-  const type = /\.png$/i.test(f.name) ? 'image/png' : /\.webp$/i.test(f.name) ? 'image/webp' : 'image/jpeg';
+  const type = /\.png$/i.test(f.name) ? 'image/png' : /\.webp$/i.test(f.name) ? 'image/webp' : /\.gif$/i.test(f.name) ? 'image/gif' : /\.avif$/i.test(f.name) ? 'image/avif' : 'image/jpeg';
   if (f.method === 0) return new Blob([data], { type });
   if (f.method === 8 && typeof DecompressionStream !== 'undefined') return new Blob([await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()], { type });
-  return null;
+  throw new Error('compression');
+}
+async function zipFirstImage(t) {
+  const idx = await zipIndex(t); if (!idx || !idx.ents.length) return null;
+  const f = coverPick(idx.ents, (e) => e.name); if (!f || f.csize > 30e6 || f.crypt) return null;
+  return zipEntry(t, idx.size, f).catch(() => null);
+}
+// Lire un gros CBZ sans l'attendre en entier : chaque page est demandée à Google Drive quand elle sert,
+// les suivantes partent en avance. Le tome n'est pas gardé sur l'appareil (le bouton Télécharger le fait).
+async function rangeZipSource(t, onFail) {
+  const idx = await zipIndex(t);
+  if (!idx || !idx.ents.length || idx.ents.some((f) => f.crypt || (f.method !== 0 && f.method !== 8)) || (idx.ents.some((f) => f.method === 8) && typeof DecompressionStream === 'undefined')) throw new Error('zip');
+  const cache = new Map(), order = [];
+  const get = (i) => {
+    if (i < 0 || i >= idx.ents.length) return null;
+    if (!cache.has(i)) {
+      const p = zipEntry(t, idx.size, idx.ents[i]); cache.set(i, p); order.push(i);
+      p.catch((e) => { cache.delete(i); if (onFail) onFail(e); });
+      while (order.length > 14) cache.delete(order.shift());
+    }
+    return cache.get(i);
+  };
+  const src = imageSource(idx.ents.length, (i) => { const p = get(i); get(i + 1); get(i + 2); return p; });
+  src.remote = true;
+  return src;
 }
 // Couverture d'un CBR (RAR 4) sans le télécharger : on saute d'en-tête en en-tête pour lister les pages,
 // on ne télécharge que la première, et on la décompresse en la plaçant seule dans une petite archive.
