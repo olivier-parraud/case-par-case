@@ -75,6 +75,7 @@ function show(anim) {
   readerEl.classList.toggle('page-mode', S.mode === 'page' || pg.list.length < 2);
   updateReaderUI();
   paintMini(false);
+  placeSides();
 }
 let sharpEl = $('#sharp'), sharpTimer = 0, sharpTok = 0;
 function hideSharp() { clearTimeout(sharpTimer); sharpTok++; sharpEl.classList.remove('on'); if (S.src && S.src.cancelRegion) S.src.cancelRegion(); }
@@ -120,6 +121,11 @@ function updateReaderUI() {
   readerEl.classList.toggle('can-text', !!(S.src && S.src.pdf));
   for (const seg of [$('#rMode'), $('#rModeTop')]) for (const b of $$('button', seg)) b.setAttribute('aria-pressed', b.dataset.mode === S.mode);
   for (const b of $$('#rDir button')) b.setAttribute('aria-pressed', (b.dataset.dir === 'rtl') === S.rtl);
+  const one = S.series && S.series.tomes.length === 1 && S.tome && S.tome.title === 'Livre complet';
+  $('#sKick').textContent = S.tome && !one ? fullTitle(S.tome) : '';
+  $('#sTitle').textContent = S.series ? S.series.title : S.tome ? fullTitle(S.tome) : '';
+  $('#sPage').textContent = 'Page ' + (cur + 1) + ' sur ' + n;
+  markStrip(true);
   paintSegs(readerEl);
 }
 function sibling(dir) {
@@ -177,42 +183,48 @@ function setRtl(v) {
 
 /* Commandes escamotables */
 let chromeT = 0;
-function showChrome(on) { readerEl.classList.toggle('bare', !on); clearTimeout(chromeT); if (on) requestAnimationFrame(() => paintSegs(readerEl)); }
+function showChrome(on) { readerEl.classList.toggle('bare', !on); clearTimeout(chromeT); if (on) requestAnimationFrame(() => { paintSegs(readerEl); markStrip(false); }); }
 function toggleChrome() { showChrome(readerEl.classList.contains('bare')); }
-function hideChromeSoon(ms) { clearTimeout(chromeT); chromeT = setTimeout(() => showChrome(false), ms || 2600); }
+function hideChromeSoon(ms) { clearTimeout(chromeT); if (S.immersive || readerEl.classList.contains('strip-open')) return; chromeT = setTimeout(() => showChrome(false), ms || 2600); }
 
-/* Plein écran : plus rien autour de la planche. Un geste au centre fait apparaître « Quitter le plein écran ». */
-const exitBtn = $('#exitfs');
-let exitT = 0;
+/* Plein écran : plus rien autour de la planche. Toucher la planche montre en bas la barre « pellicule »
+   (titre, toutes les pages sur une ligne, bouton pour sortir du plein écran) et la croix en haut à droite. */
 const canNativeFs = !!(document.documentElement.requestFullscreen) && !(IOS && innerWidth < 700);
 function enterFs() {
   S.immersive = true; readerEl.classList.add('immersive'); showChrome(false);
   if (canNativeFs && !document.fullscreenElement) { try { const p = document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
-  flashExit(2200);
-  hint('Touche le haut de l’écran pour faire apparaître le bouton de sortie.', 2600);
+  if (S.src && stripFor !== S.src) buildStrip();
+  hint('Touche la planche pour voir les pages. Les bords noirs tournent les pages.', 2800);
+  requestAnimationFrame(placeSides);
 }
 function exitFs() {
-  S.immersive = false; readerEl.classList.remove('immersive'); exitBtn.classList.remove('on');
+  S.immersive = false; readerEl.classList.remove('immersive');
   if (document.fullscreenElement) { try { document.exitFullscreen().catch(() => {}); } catch (e) {} }
   showChrome(true); hideChromeSoon(3200);
+  requestAnimationFrame(placeSides);
 }
-function flashExit(ms) { exitBtn.classList.add('on'); clearTimeout(exitT); exitT = setTimeout(() => exitBtn.classList.remove('on'), ms || 3000); }
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.immersive && VIEW === 'read') exitFs(); });
-exitBtn.onclick = (e) => { e.stopPropagation(); exitFs(); };
+$('#fsExit').addEventListener('click', (e) => { e.stopPropagation(); exitFs(); });
 
 let hintT = 0;
 function hint(msg, ms) { const h = $('#rhint'); h.textContent = msg; h.classList.add('on'); clearTimeout(hintT); hintT = setTimeout(() => h.classList.remove('on'), ms || 2800); }
 function gestureHint() {
-  if (!SET.hint || ls.get('cpc:hintSeen', 0) >= 3) return;
-  ls.set('cpc:hintSeen', ls.get('cpc:hintSeen', 0) + 1);
+  if (!SET.hint || ls.get('cpc:hintSeen2', 0) >= 3 || S.mode === 'text') return;
+  ls.set('cpc:hintSeen2', ls.get('cpc:hintSeen2', 0) + 1);
   const z = $('.tapzones');
-  setTimeout(() => { z.classList.add('on'); setTimeout(() => z.classList.remove('on'), 2200); }, 700);
+  setTimeout(() => {
+    const vw = stage.clientWidth, zz = sideZones(vw);
+    Object.assign($('.tz-l', z).style, { width: zz.l + 'px' }); Object.assign($('.tz-r', z).style, { width: (vw - zz.r) + 'px' });
+    Object.assign($('.tz-c', z).style, { left: zz.l + 'px', right: (vw - zz.r) + 'px' });
+    $('.tz-l', z).classList.toggle('narrow', zz.l < 110); $('.tz-r', z).classList.toggle('narrow', vw - zz.r < 110);
+    z.classList.add('on'); setTimeout(() => z.classList.remove('on'), 2600);
+  }, 700);
 }
 
 function closeReader() {
   S.token++;
   closeText();
-  thumbTok++; THUMBS.clear(); if (!thumbs.hidden) { thumbs.hidden = true; thumbs.classList.remove('open'); tgrid.innerHTML = ''; }
+  thumbTok++; THUMBS.clear(); stripFor = null; sscroll.innerHTML = ''; readerEl.classList.remove('strip-open');
   Z.k = 1; Z.x = 0; Z.y = 0; applyZ(false);
   hideSharp(); setRLoad(null);
   if (S.src && S.src.destroy) S.src.destroy();
@@ -221,7 +233,7 @@ function closeReader() {
   const blank = document.createElement('canvas'); blank.width = blank.height = 10;
   if (S.cvEl && S.cvEl.parentNode === layer) { const old = S.cvEl; layer.replaceChild(blank, old); if (old.id !== 'blank') { old.width = old.height = 1; } }
   S.cvEl = blank;
-  if (S.immersive) { S.immersive = false; readerEl.classList.remove('immersive'); exitBtn.classList.remove('on'); if (document.fullscreenElement) try { document.exitFullscreen().catch(() => {}); } catch (e) {} }
+  if (S.immersive) { S.immersive = false; readerEl.classList.remove('immersive'); if (document.fullscreenElement) try { document.exitFullscreen().catch(() => {}); } catch (e) {} }
 }
 async function openTome(id, at) {
   const t = TOMES.get(id);
@@ -318,6 +330,7 @@ function applyZ(anim) {
   pz.style.transition = anim ? 'transform .38s cubic-bezier(.32,.72,0,1)' : 'none';
   pz.style.transform = 'translate(' + Z.x + 'px,' + Z.y + 'px) scale(' + Z.k + ')';
   readerEl.classList.toggle('zoomed', zoomed());
+  placeSides();
 }
 function clampZ() {
   const vw = stage.clientWidth, vh = stage.clientHeight;
@@ -330,13 +343,51 @@ function zoomAt(k, px, py, anim) {
   Z.k = k; Z.x = px - cx * k; Z.y = py - cy * k; clampZ(); applyZ(anim);
 }
 readerEl.addEventListener('scroll', () => { if (readerEl.scrollTop || readerEl.scrollLeft) { readerEl.scrollTop = 0; readerEl.scrollLeft = 0; } });
+// Le rectangle de la planche (ou de la case en cours) à l'écran, zoom compris
+function contentRect() {
+  const pg = S.cur, v = S.view; if (!pg || !v) return null;
+  const full = { x: 0, y: 0, w: pg.cv.width, h: pg.cv.height };
+  const r = S.mode === 'page' || pg.list.length < 2 ? full : (pg.list[S.panel] || full);
+  return { x: Z.x + Z.k * (v.tx + r.x * v.s), y: Z.y + Z.k * (v.ty + r.y * v.s), w: r.w * v.s * Z.k, h: r.h * v.s * Z.k };
+}
+// Zones pour tourner les pages : les bords noirs à gauche et à droite de la planche.
+// Quand la planche touche les bords (téléphone en portrait), une bande fine de chaque côté ; zoomé à la main, seulement le noir.
+function sideZones(vw) {
+  const c = contentRect(), strip = zoomed() ? 0 : Math.round(Math.min(72, Math.max(44, vw * 0.13)));
+  let l = Math.max(strip, c ? c.x : 0), r = Math.min(vw - strip, c ? c.x + c.w : vw);
+  l = Math.min(l, vw * 0.4); r = Math.max(r, vw * 0.6);
+  return { l, r };
+}
+const sideL = $('.rside.l'), sideR = $('.rside.r');
+function placeSides() {
+  if (VIEW !== 'read' || !S.cur) return;
+  const vw = stage.clientWidth, z = sideZones(vw);
+  sideL.style.width = Math.max(0, z.l) + 'px'; sideR.style.left = z.r + 'px'; sideR.style.width = Math.max(0, vw - z.r) + 'px';
+  sideL.classList.toggle('room', z.l >= 110); sideR.classList.toggle('room', vw - z.r >= 110);
+}
+addEventListener('resize', () => requestAnimationFrame(placeSides));
+let sideT = 0;
+function hitSide(side) {
+  const el = side === 'r' ? sideR : sideL, other = side === 'r' ? sideL : sideR;
+  other.classList.remove('hit'); el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
+  clearTimeout(sideT); sideT = setTimeout(() => el.classList.remove('hit'), 420);
+}
 function tapAt(cx, cy) {
-  const rc = stage.getBoundingClientRect(), x = (cx - rc.left) / rc.width, y = (cy - rc.top) / rc.height;
-  // Bande du haut ou du bas : commandes (ou bouton de sortie en plein écran)
-  if (y < 0.14 || y > 0.86) { if (S.immersive) flashExit(); else { toggleChrome(); if (!readerEl.classList.contains('bare')) hideChromeSoon(4000); } return; }
-  resetZoom(true);
-  x >= 0.5 ? next() : prev();
-  if (!S.immersive) showChrome(false);
+  const rc = stage.getBoundingClientRect(), px = cx - rc.left, py = cy - rc.top;
+  if (S.mode === 'text' && TV.bk) { // texte remis en page : moitiés de l'écran, bandes du haut et du bas pour les commandes
+    const x = px / rc.width, y = py / rc.height;
+    if (y < 0.14 || y > 0.86) { toggleChrome(); if (!readerEl.classList.contains('bare')) hideChromeSoon(4000); return; }
+    x >= 0.5 ? next() : prev(); if (!S.immersive) showChrome(false); return;
+  }
+  const z = sideZones(rc.width);
+  if (px < z.l || px > z.r) { // un bord noir : à droite la page suivante, à gauche la précédente
+    const right = px > z.r;
+    resetZoom(true); right ? next() : prev(); hitSide(right ? 'r' : 'l');
+    if (!S.immersive && !readerEl.classList.contains('strip-open')) showChrome(false);
+    return;
+  }
+  // sur la planche : jamais de page tournée, on montre ou cache les commandes (et la pellicule en plein écran)
+  toggleChrome(); if (!readerEl.classList.contains('bare')) hideChromeSoon(4000);
 }
 const ptrs = new Map(); let gest = null;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -389,8 +440,8 @@ function endPointer(e) {
   const dx = e.clientX - g.sx, dy = e.clientY - g.sy, fast = Date.now() - g.t < 320;
   if (!zoomed()) {
     // Glisser vers le haut : toutes les pages
-    if (dy < -60 && Math.abs(dy) > Math.abs(dx) * 1.3) { openThumbs(); return; }
-    if ((Math.abs(dx) > 40 || (fast && Math.abs(dx) > 24)) && Math.abs(dx) > Math.abs(dy) * 1.2) { (S.rtl ? dx > 0 : dx < 0) ? next() : prev(); if (!S.immersive) showChrome(false); return; }
+    if (dy < -60 && Math.abs(dy) > Math.abs(dx) * 1.3) { if (S.immersive) { if (S.src && stripFor !== S.src) buildStrip(); showChrome(true); requestAnimationFrame(() => markStrip(false)); } else openThumbs(); return; }
+    if ((Math.abs(dx) > 40 || (fast && Math.abs(dx) > 24)) && Math.abs(dx) > Math.abs(dy) * 1.2) { (S.rtl ? dx > 0 : dx < 0) ? next() : prev(); if (!S.immersive && !stripOpen()) showChrome(false); return; }
   }
   if (Math.abs(dx) < 14 && Math.abs(dy) < 14) tapAt(e.clientX, e.clientY);
 }
@@ -410,31 +461,37 @@ stage.addEventListener('wheel', (e) => {
   wheelLock = now + 280; e.deltaY > 0 ? next() : prev();
 }, { passive: false });
 
-/* ---------- Toutes les pages (glisser vers le haut, ou bouton) ---------- */
-const thumbs = $('#thumbs'), tgrid = $('#tgrid');
-let thumbTok = 0, thumbQ = [], thumbBusy = false, thumbObs = null;
+/* ---------- La pellicule : toutes les pages sur une seule ligne (bouton, glisser vers le haut, ou barre du plein écran) ---------- */
+const sscroll = $('#sscroll');
+let thumbTok = 0, thumbQ = [], thumbBusy = false, thumbObs = null, stripFor = null;
 const THUMBS = new Map();
-function openThumbs() {
+function buildStrip() {
   if (!S.src) return;
   const n = S.src.numPages, tok = ++thumbTok;
-  $('#tcount').textContent = plural(n, 'page');
-  $('#tsub').textContent = 'Tu es page ' + (S.page + 1);
-  tgrid.innerHTML = Array.from({ length: n }, (_, i) => '<button class="th' + (i === S.page ? ' cur' : '') + '" data-pg="' + i + '" aria-label="Page ' + (i + 1) + '"><span class="im"></span><span class="nb">' + (i + 1) + '</span></button>').join('');
-  thumbs.hidden = false; showChrome(false);
-  requestAnimationFrame(() => requestAnimationFrame(() => thumbs.classList.add('open')));
-  // Centre la page en cours sans faire défiler le reste du lecteur
-  const cur = $('.th.cur', tgrid), tp = $('.tpanel', thumbs);
-  if (cur) setTimeout(() => { tp.scrollTop = Math.max(0, cur.offsetTop - tp.clientHeight / 2 + cur.offsetHeight / 2); }, 30);
+  stripFor = S.src;
+  sscroll.innerHTML = Array.from({ length: n }, (_, i) => '<button class="sth" data-pg="' + i + '" aria-label="Page ' + (i + 1) + '"><span class="im"></span><span class="nb">' + (i + 1) + '</span></button>').join('');
   if (thumbObs) thumbObs.disconnect();
   thumbQ = [];
   thumbObs = new IntersectionObserver((ents) => {
     for (const en of ents) if (en.isIntersecting) { const i = +en.target.dataset.pg; thumbObs.unobserve(en.target); if (!fillThumb(en.target, i)) { thumbQ.push([en.target, i]); pumpThumbs(tok); } }
-  }, { root: $('.tpanel', thumbs), rootMargin: '300px' });
-  for (const el of $$('.th', tgrid)) thumbObs.observe(el);
+  }, { root: sscroll, rootMargin: '0px 320px' });
+  for (const el of sscroll.children) thumbObs.observe(el);
+  markStrip(false);
+}
+// La page en cours : cerclée de violet, ramenée au milieu de la ligne
+function markStrip(smooth) {
+  if (!stripFor || stripFor !== S.src) return;
+  const el = sscroll.children[S.page], old = sscroll.querySelector('.sth.cur');
+  if (old && old !== el) { old.classList.remove('cur'); old.removeAttribute('aria-current'); }
+  if (!el) return;
+  el.classList.add('cur'); el.setAttribute('aria-current', 'page');
+  if (!sscroll.clientWidth) return;
+  const left = el.offsetLeft + el.offsetWidth / 2 - sscroll.clientWidth / 2;
+  if (smooth && SET.anim) sscroll.scrollTo({ left, behavior: 'smooth' }); else sscroll.scrollLeft = left;
 }
 function fillThumb(el, i) {
   const c = THUMBS.get(i); if (!c) return false;
-  const box = $('.im', el); if (!box.firstChild) box.appendChild(c.cloneNode ? cloneCanvas(c) : c);
+  const box = $('.im', el); if (!box.firstChild) box.appendChild(cloneCanvas(c));
   return true;
 }
 function cloneCanvas(c) { const n = document.createElement('canvas'); n.width = c.width; n.height = c.height; n.getContext('2d').drawImage(c, 0, 0); return n; }
@@ -458,29 +515,26 @@ async function pumpThumbs(tok) {
     }
   } finally { thumbBusy = false; }
 }
+const stripOpen = () => readerEl.classList.contains('strip-open');
+function openThumbs() {
+  if (!S.src) return;
+  if (stripFor !== S.src) buildStrip();
+  readerEl.classList.add('strip-open'); $('#thumbBtn').setAttribute('aria-pressed', 'true');
+  showChrome(true);
+  requestAnimationFrame(() => { markStrip(false); placeSides(); });
+}
 function closeThumbs() {
-  if (thumbs.hidden) return;
-  thumbTok++; thumbs.classList.remove('open');
-  setTimeout(() => { if (!thumbs.classList.contains('open')) { thumbs.hidden = true; tgrid.innerHTML = ''; } }, 420);
+  readerEl.classList.remove('strip-open'); $('#thumbBtn').setAttribute('aria-pressed', 'false');
+  requestAnimationFrame(placeSides); hideChromeSoon(3200);
 }
-tgrid.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-pg]'); if (!b) return; closeThumbs(); resetZoom(false);
-  if (S.mode === 'text' && TV.bk) textGoPdfPage(+b.dataset.pg); else goPage(+b.dataset.pg, 'first', +b.dataset.pg > S.page ? 1 : -1);
+sscroll.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pg]'); if (!b) return; resetZoom(false);
+  const i = +b.dataset.pg;
+  if (S.mode === 'text' && TV.bk) textGoPdfPage(i); else goPage(i, 'first', i > S.page ? 1 : i < S.page ? -1 : 0);
 });
-$('.tscrim', thumbs).addEventListener('click', closeThumbs);
-$('#tclose').addEventListener('click', closeThumbs);
-$('#thumbBtn').addEventListener('click', openThumbs);
-{ // Glisser vers le bas sur la poignée ou l'en-tête : fermer
-  const head = $('.thead-wrap', thumbs), panel = $('.tpanel', thumbs); let y0 = null, dy = 0;
-  // pas sur le bouton OK : capturer le doigt lui volerait son clic
-  head.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; y0 = e.clientY; dy = 0; panel.style.transition = 'none'; try { head.setPointerCapture(e.pointerId); } catch (err) {} });
-  head.addEventListener('pointermove', (e) => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); panel.style.transform = 'translateY(' + dy + 'px)'; });
-  const up = () => { if (y0 == null) return; y0 = null; panel.style.transition = ''; panel.style.transform = ''; if (dy > 80) closeThumbs(); };
-  head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
-  panel.addEventListener('touchstart', (e) => { if (panel.scrollTop <= 0) { y0 = e.touches[0].clientY; dy = 0; } }, { passive: true });
-  panel.addEventListener('touchmove', (e) => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (dy > 0 && panel.scrollTop <= 0) { panel.style.transition = 'none'; panel.style.transform = 'translateY(' + dy + 'px)'; } }, { passive: true });
-  panel.addEventListener('touchend', up);
-}
+// la molette verticale fait défiler la ligne de pages (souris sans défilement horizontal)
+sscroll.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); sscroll.scrollLeft += e.deltaY; } }, { passive: false });
+$('#thumbBtn').addEventListener('click', () => (stripOpen() ? closeThumbs() : openThumbs()));
 
 /* ---------- Capture de la case (ou de ce qui est à l'écran) ---------- */
 async function capture() {
@@ -529,15 +583,14 @@ async function shareCapture() {
 $('#capBtn').addEventListener('click', capture);
 document.addEventListener('keydown', (e) => {
   if (VIEW !== 'read' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.sheet')) return;
-  if (!thumbs.hidden && e.key !== 'Escape' && e.key.toLowerCase() !== 't') return;
   // Flèche droite et flèche bas : toujours la case suivante, dans l'ordre de lecture choisi (BD ou manga)
   const act = {
     ArrowRight: next, ArrowDown: next, ' ': next, PageDown: next, Enter: next,
     ArrowLeft: prev, ArrowUp: prev, PageUp: prev, Backspace: prev,
     Home: () => goPage(0, 'first', -1), End: () => S.src && goPage(S.src.numPages - 1, 'first', 1),
     p: () => setMode(S.mode === 'page' ? 'panel' : 'page'), m: () => setRtl(!S.rtl), f: () => (S.immersive ? exitFs() : enterFs()),
-    c: capture, t: () => (thumbs.hidden ? openThumbs() : closeThumbs()), '0': () => resetZoom(true),
-    Escape: () => (!thumbs.hidden ? closeThumbs() : zoomed() ? resetZoom(true) : S.immersive ? exitFs() : leave())
+    c: capture, t: () => (S.immersive ? toggleChrome() : stripOpen() ? closeThumbs() : openThumbs()), '0': () => resetZoom(true),
+    Escape: () => (zoomed() ? resetZoom(true) : S.immersive ? exitFs() : stripOpen() ? closeThumbs() : leave())
   }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (act) { e.preventDefault(); e.stopPropagation(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); act(); }
 }, true);
