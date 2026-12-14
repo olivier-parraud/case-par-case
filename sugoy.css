@@ -451,3 +451,34 @@ body.reading #main::after { display: none; }
 .tapzones .tz-c small { display: block; margin-top: 6px; font-size: 13px; font-weight: 500; opacity: .85; }
 .tapzones .narrow { writing-mode: vertical-rl; font-size: 13px; }
 .tapzones .tz-l.narrow { transform: rotate(180deg); }
+
+/* ================= Capture : recadrage avant d'enregistrer ================= */
+.capseg { margin-bottom: 14px; }
+.capbox { position: relative; width: 100%; overflow: hidden; border-radius: 12px; background: #000; touch-action: none; -webkit-user-select: none; user-select: none; }
+.capbox canvas { position: absolute; top: 0; display: block; }
+.capcrop { position: absolute; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .6); outline: 1.5px solid rgba(255, 255, 255, .95); cursor: move; }
+.capcrop .cg { position: absolute; inset: 0; opacity: 0; transition: opacity .2s; pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent calc(33.33% - .5px), rgba(255, 255, 255, .45) calc(33.33% - .5px), rgba(255, 255, 255, .45) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255, 255, 255, .45) calc(66.66% - .5px), rgba(255, 255, 255, .45) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
+    linear-gradient(180deg, transparent calc(33.33% - .5px), rgba(255, 255, 255, .45) calc(33.33% - .5px), rgba(255, 255, 255, .45) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255, 255, 255, .45) calc(66.66% - .5px), rgba(255, 255, 255, .45) calc(66.66% + .5px), transparent calc(66.66% + .5px)); }
+.capcrop.drag .cg { opacity: 1; }
+.capcrop .ch { position: absolute; width: 44px; height: 44px; }
+.capcrop .ch::before { content: ""; position: absolute; }
+.capcrop .nw { left: -22px; top: -22px; cursor: nwse-resize; }
+.capcrop .ne { right: -22px; top: -22px; cursor: nesw-resize; }
+.capcrop .se { right: -22px; bottom: -22px; cursor: nwse-resize; }
+.capcrop .sw { left: -22px; bottom: -22px; cursor: nesw-resize; }
+.capcrop .nw::before { left: 19px; top: 19px; width: 20px; height: 20px; border-left: 4px solid #fff; border-top: 4px solid #fff; }
+.capcrop .ne::before { right: 19px; top: 19px; width: 20px; height: 20px; border-right: 4px solid #fff; border-top: 4px solid #fff; }
+.capcrop .se::before { right: 19px; bottom: 19px; width: 20px; height: 20px; border-right: 4px solid #fff; border-bottom: 4px solid #fff; }
+.capcrop .sw::before { left: 19px; bottom: 19px; width: 20px; height: 20px; border-left: 4px solid #fff; border-bottom: 4px solid #fff; }
+.capcrop .n, .capcrop .s { left: 50%; margin-left: -22px; cursor: ns-resize; }
+.capcrop .n { top: -22px; } .capcrop .s { bottom: -22px; }
+.capcrop .e, .capcrop .w { top: 50%; margin-top: -22px; cursor: ew-resize; }
+.capcrop .w { left: -22px; } .capcrop .e { right: -22px; }
+.capcrop .n::before, .capcrop .s::before { left: 9px; width: 26px; height: 4px; border-radius: 2px; background: #fff; }
+.capcrop .n::before { top: 19px; } .capcrop .s::before { bottom: 19px; }
+.capcrop .e::before, .capcrop .w::before { top: 9px; width: 4px; height: 26px; border-radius: 2px; background: #fff; }
+.capcrop .w::before { left: 19px; } .capcrop .e::before { right: 19px; }
+.capdim { text-align: center; margin: 10px 0 0; font-variant-numeric: tabular-nums; }
+.capbtns { margin-top: 14px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }

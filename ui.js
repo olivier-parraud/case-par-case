@@ -915,6 +915,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['3.4', 'Capture recadrable : le bouton appareil photo montre maintenant toute la page avec un cadre. Tire ses coins ou ses bords pour élargir ou resserrer, fais-le glisser pour le déplacer, ou choisis Case, Écran ou Page entière, puis enregistre ou télécharge.'],
   ['3.3', 'Nouveau plein écran : la planche seule. Touche-la pour faire monter la barre du bas, avec le titre, toutes les pages sur une seule ligne et le bouton pour sortir du plein écran. Les pages se tournent en touchant les bords noirs (à droite la suivante, à gauche la précédente), jamais la planche : tu peux zoomer sans tourner la page par erreur. Le bouton plein écran est maintenant en bas à droite, et le bouton des pages ouvre la même ligne de pages.'],
   ['3.2', 'Les gros CBZ (comme les intégrales de plusieurs centaines de Mo) s’ouvrent tout de suite : les pages arrivent une à une depuis Google Drive au lieu d’attendre le fichier entier. Le bouton Télécharger reste là pour les lire hors ligne.'],
   ['3.1', 'Les couvertures des archives RAR récentes (RAR 5) s’affichent sans télécharger le tome, et SuGoy saute les pages de crédits des équipes de scan. Les tomes nommés comme « Monster - Intégrale Deluxe - 04T-01 » deviennent « Tome 1 », rangés dans l’ordre, et l’édition s’affiche sur la fiche de la série.'],
@@ -1150,7 +1151,6 @@ document.addEventListener('click', async (e) => {
     case 'cancelq': { const q = $('#q'); q.value = SR.q = ''; $('[data-act="clearq"]').hidden = true; SR.res = null; b.hidden = true; q.blur(); paintSearch(); break; }
     case 'clearq': { const q = $('#q'); q.value = SR.q = ''; b.hidden = true; SR.res = null; paintSearch(); q.focus(); break; }
     case 'closesheet': closeSheet(); break;
-    case 'capshare': shareCapture(); break;
     case 'refresh': if (!navigator.onLine) toast('Pas de réseau.'); else { await syncProgress(); refreshLibrary(true); } break;
     case 'retrydisc': DISC[DPART] = {}; renderDiscover(); break;
     case 'folder': openFolders(); break;

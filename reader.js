@@ -536,50 +536,145 @@ sscroll.addEventListener('click', (e) => {
 sscroll.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); sscroll.scrollLeft += e.deltaY; } }, { passive: false });
 $('#thumbBtn').addEventListener('click', () => (stripOpen() ? closeThumbs() : openThumbs()));
 
-/* ---------- Capture de la case (ou de ce qui est à l'écran) ---------- */
-async function capture() {
+/* ---------- Capture : on recadre avant d'enregistrer (la case, l'écran, la page entière, ou à la main) ---------- */
+let CAP = null, capURL = null, capFile = null, capT = 0, capJob = 0;
+function capture() {
   if (S.mode === 'text') { toast('En mode Texte, la capture n’est pas disponible.'); return; }
   const pg = S.cur; if (!pg || !S.src || !S.tome) return;
-  const full = { x: 0, y: 0, w: pg.cv.width, h: pg.cv.height };
-  let r = S.mode === 'page' || pg.list.length < 2 ? full : pg.list[S.panel];
-  if (zoomed() && S.view) {
-    // Seulement la partie zoomée visible à l'écran
+  const W = pg.cv.width, H = pg.cv.height, full = { x: 0, y: 0, w: W, h: H };
+  const panel = S.mode === 'panel' && pg.list.length > 1 ? pg.list[S.panel] : null;
+  // ce qui est visible à l'écran (zoom compris), ramené à la page
+  let screen = null;
+  if (S.view) {
     const vw = stage.clientWidth, vh = stage.clientHeight, V = S.view;
     const toC = (px, py) => [((px - Z.x) / Z.k - V.tx) / V.s, ((py - Z.y) / Z.k - V.ty) / V.s];
     const [ax, ay] = toC(0, 0), [bx, by] = toC(vw, vh);
-    const x0 = Math.max(0, ax), y0 = Math.max(0, ay), x1 = Math.min(full.w, bx), y1 = Math.min(full.h, by);
-    if (x1 - x0 > 20 && y1 - y0 > 20) r = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    const x0 = Math.max(0, ax), y0 = Math.max(0, ay), x1 = Math.min(W, bx), y1 = Math.min(H, by);
+    if (x1 - x0 > 20 && y1 - y0 > 20 && (x1 - x0 < W - 2 || y1 - y0 < H - 2)) screen = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
-  toast('Capture…', 900);
-  let out = null;
-  if (S.src.renderRegion) { try { out = await S.src.renderRegion(S.page, r, pg.cv._sc, Math.min(3, 2400 / r.w)); } catch (e) { out = null; } }
-  if (!out) {
-    out = document.createElement('canvas'); out.width = Math.round(r.w); out.height = Math.round(r.h);
-    out.getContext('2d').drawImage(pg.cv, r.x, r.y, r.w, r.h, 0, 0, out.width, out.height);
-  }
-  const blob = await new Promise((res) => out.toBlob(res, 'image/jpeg', 0.92));
-  out.width = out.height = 1;
-  if (!blob) { toast('Capture impossible.'); return; }
-  const name = (fullTitle(S.tome) + ' - p' + (S.page + 1) + (S.mode === 'panel' && pg.list.length > 1 ? ' case ' + (S.panel + 1) : '')).replace(/[\\/:*?"<>|]/g, '-') + '.jpg';
-  showCapture(blob, name);
+  const presets = [];
+  if (panel) presets.push(['case', 'Case', panel]);
+  if (screen && (!panel || Math.abs(screen.w - panel.w) > 8 || Math.abs(screen.h - panel.h) > 8)) presets.push(['ecran', 'Écran', screen]);
+  presets.push(['page', 'Page entière', full]);
+  const start = zoomed() && screen ? 'ecran' : panel ? 'case' : 'page';
+  CAP = { pg, page: S.page, tome: S.tome, src: S.src, W, H, presets, preset: start, panelNo: S.panel, r: { ...presets.find((x) => x[0] === start)[2] } };
+  openCapEditor();
 }
-let capURL = null, capFile = null;
-function showCapture(blob, name) {
-  if (capURL) URL.revokeObjectURL(capURL);
-  capURL = URL.createObjectURL(blob); capFile = new File([blob], name, { type: 'image/jpeg' });
-  const canShare = !!(navigator.canShare && navigator.canShare({ files: [capFile] }));
-  openSheet('<div class="phead"><b>Capture</b><button data-act="closesheet">OK</button></div>' +
-    '<img class="capimg" src="' + capURL + '" alt="Capture de la case">' +
-    '<div style="display:flex;gap:10px;margin-top:16px">' +
-    (canShare ? '<button class="btn primary press" style="flex:1" data-act="capshare">Enregistrer ou partager</button>' : '') +
-    '<a class="btn ' + (canShare ? '' : 'primary ') + 'press" style="flex:1" href="' + capURL + '" download="' + esc(name) + '">Télécharger</a></div>' +
-    (canShare ? '<p class="small" style="margin:12px 4px 0">« Enregistrer l’image » la range dans Photos.</p>' : ''));
+function openCapEditor() {
+  openSheet('<div class="phead"><b>Capture</b><button data-act="closesheet">Annuler</button></div>' +
+    '<div class="seg capseg" role="group" aria-label="Cadrage"><span class="thumb"></span>' + CAP.presets.map(([k, l]) => '<button data-cap="' + k + '" aria-pressed="' + (k === CAP.preset) + '">' + l + '</button>').join('') + '</div>' +
+    '<div class="capbox" id="capbox"><canvas id="capcv"></canvas>' +
+    '<div class="capcrop" id="capcrop"><span class="cg"></span>' + ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((h) => '<i class="ch ' + h + '" data-h="' + h + '"></i>').join('') + '</div></div>' +
+    '<p class="small capdim" id="capdim">Fais glisser le cadre ou ses coins pour recadrer.</p>' +
+    '<div class="btnrow capbtns"><button class="btn primary press" data-capdo="share" id="capShare">Enregistrer ou partager</button><button class="btn tint press" data-capdo="dl">Télécharger</button></div>');
+  requestAnimationFrame(() => {
+    const box = $('#capbox'), cv = $('#capcv'), panel = box.closest('.panel'); if (!box) return;
+    // la page entière, à la taille de la feuille
+    const maxW = box.clientWidth, maxH = Math.min(innerHeight * 0.58, 620), k = Math.min(maxW / CAP.W, maxH / CAP.H);
+    const dw = Math.round(CAP.W * k), dh = Math.round(CAP.H * k), dpr = window.devicePixelRatio || 1;
+    CAP.k = k; CAP.dw = dw; CAP.dh = dh;
+    box.style.height = dh + 'px'; cv.style.width = dw + 'px'; cv.style.height = dh + 'px'; cv.style.left = ((maxW - dw) / 2) + 'px';
+    CAP.ox = (maxW - dw) / 2;
+    cv.width = Math.round(dw * dpr); cv.height = Math.round(dh * dpr);
+    const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+    if (CAP.pg.cv.width > 1) g.drawImage(CAP.pg.cv, 0, 0, cv.width, cv.height);
+    capLayout(); capPrepare();
+    if (!navigator.canShare || !navigator.canShare({ files: [new File([new Blob(['x'])], 'a.jpg', { type: 'image/jpeg' })] })) { const b = $('#capShare'); if (b) b.remove(); const d = $('[data-capdo="dl"]'); if (d) d.className = 'btn primary press'; }
+    // le cadre se manipule au doigt : la feuille ne doit ni défiler ni se fermer
+    for (const ev of ['touchstart', 'touchmove', 'touchend']) box.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+    box.addEventListener('pointerdown', capDown);
+    if (panel) panel.scrollTop = 0;
+  });
 }
+function capLayout() {
+  const el = $('#capcrop'); if (!el || !CAP) return;
+  const r = CAP.r, k = CAP.k;
+  Object.assign(el.style, { left: (CAP.ox + r.x * k) + 'px', top: (r.y * k) + 'px', width: (r.w * k) + 'px', height: (r.h * k) + 'px' });
+}
+function capDown(e) {
+  if (!CAP || e.button > 0) return;
+  e.preventDefault();
+  const box = $('#capbox'), rc = box.getBoundingClientRect(), k = CAP.k;
+  const px = (e.clientX - rc.left - CAP.ox) / k, py = (e.clientY - rc.top) / k;
+  const h = e.target.closest('[data-h]'), r0 = { ...CAP.r };
+  const inside = px >= r0.x && px <= r0.x + r0.w && py >= r0.y && py <= r0.y + r0.h;
+  // un appui hors du cadre en trace un nouveau depuis ce point
+  const mode = h ? h.dataset.h : inside ? 'move' : 'draw';
+  const min = 28 / k, W = CAP.W, H = CAP.H;
+  try { box.setPointerCapture(e.pointerId); } catch (err) {}
+  const move = (ev) => {
+    const qx = Math.max(0, Math.min(W, (ev.clientX - rc.left - CAP.ox) / k)), qy = Math.max(0, Math.min(H, (ev.clientY - rc.top) / k));
+    let { x, y, w, h: hh } = r0;
+    if (mode === 'move') { x = Math.max(0, Math.min(W - w, r0.x + qx - px)); y = Math.max(0, Math.min(H - hh, r0.y + qy - py)); }
+    else if (mode === 'draw') { x = Math.min(px, qx); y = Math.min(py, qy); w = Math.max(min, Math.abs(qx - px)); hh = Math.max(min, Math.abs(qy - py)); x = Math.min(x, W - w); y = Math.min(y, H - hh); }
+    else {
+      let x0 = r0.x, y0 = r0.y, x1 = r0.x + r0.w, y1 = r0.y + r0.h;
+      if (mode.includes('w')) x0 = Math.min(qx, x1 - min); if (mode.includes('e')) x1 = Math.max(qx, x0 + min);
+      if (mode.includes('n')) y0 = Math.min(qy, y1 - min); if (mode.includes('s')) y1 = Math.max(qy, y0 + min);
+      x = x0; y = y0; w = x1 - x0; hh = y1 - y0;
+    }
+    CAP.r = { x, y, w, h: hh }; capLayout();
+  };
+  const up = () => {
+    box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up);
+    $('#capcrop').classList.remove('drag');
+    CAP.preset = null; for (const b of $$('[data-cap]')) b.setAttribute('aria-pressed', 'false'); paintSeg($('.capseg'));
+    capPrepare();
+  };
+  $('#capcrop').classList.add('drag');
+  box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+}
+// L'image est préparée dès que le cadre bouge : le partage part tout de suite au toucher (Safari l'exige)
+function capPrepare() {
+  clearTimeout(capT); capFile = null;
+  const job = ++capJob;
+  const dim = $('#capdim');
+  capT = setTimeout(async () => {
+    if (!CAP) return;
+    const r = { ...CAP.r }, pg = CAP.pg, kk = Math.min(3, 2400 / r.w);
+    let out = null;
+    if (CAP.src.renderRegion) { try { out = await CAP.src.renderRegion(CAP.page, r, pg.cv._sc, kk); } catch (e) { out = null; } }
+    if (!out) {
+      let cv = pg.cv;
+      if (cv.width <= 1) { try { cv = await CAP.src.render(CAP.page, targetWidth()); } catch (e) { return; } }
+      const s2 = Math.min(1, 2400 / r.w);
+      out = document.createElement('canvas'); out.width = Math.max(1, Math.round(r.w * s2)); out.height = Math.max(1, Math.round(r.h * s2));
+      out.getContext('2d').drawImage(cv, r.x, r.y, r.w, r.h, 0, 0, out.width, out.height);
+      if (cv !== pg.cv) cv.width = cv.height = 1;
+    }
+    const w = out.width, h = out.height;
+    const blob = await new Promise((res) => out.toBlob(res, 'image/jpeg', 0.92));
+    out.width = out.height = 1;
+    if (job !== capJob || !blob) return;
+    const cas = CAP.preset === 'case' ? ' case ' + (CAP.panelNo + 1) : '';
+    const name = (fullTitle(CAP.tome) + ' - p' + (CAP.page + 1) + cas).replace(/[\\/:*?"<>|]/g, '-') + '.jpg';
+    if (capURL) URL.revokeObjectURL(capURL);
+    capURL = URL.createObjectURL(blob); capFile = new File([blob], name, { type: 'image/jpeg' });
+    if (dim) dim.textContent = w + ' × ' + h + ' pixels';
+  }, 180);
+}
+async function capWait() { for (let i = 0; i < 60 && !capFile; i++) await new Promise((r) => setTimeout(r, 100)); return capFile; }
 async function shareCapture() {
-  if (!capFile) return;
-  try { await navigator.share({ files: [capFile], title: capFile.name }); closeSheet(); }
+  const f = capFile || await capWait(); if (!f) { toast('Capture impossible.'); return; }
+  try { await navigator.share({ files: [f], title: f.name }); closeSheet(); }
   catch (e) { if (e && e.name !== 'AbortError') toast('Partage impossible : utilise « Télécharger ».'); }
 }
+async function downloadCapture() {
+  const f = capFile || await capWait(); if (!f) { toast('Capture impossible.'); return; }
+  const a = document.createElement('a'); a.href = capURL; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+  toast('Capture téléchargée.');
+}
+document.addEventListener('click', (e) => {
+  const p = e.target.closest('[data-cap]');
+  if (p && CAP) {
+    const pr = CAP.presets.find((x) => x[0] === p.dataset.cap); if (!pr) return;
+    CAP.preset = pr[0]; CAP.r = { ...pr[2] };
+    for (const b of $$('[data-cap]')) b.setAttribute('aria-pressed', b === p ? 'true' : 'false');
+    paintSeg(p.closest('.seg')); capLayout(); capPrepare(); return;
+  }
+  const d = e.target.closest('[data-capdo]');
+  if (d) d.dataset.capdo === 'share' ? shareCapture() : downloadCapture();
+});
 $('#capBtn').addEventListener('click', capture);
 document.addEventListener('keydown', (e) => {
   if (VIEW !== 'read' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.sheet')) return;
