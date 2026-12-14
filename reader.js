@@ -472,7 +472,8 @@ $('#tclose').addEventListener('click', closeThumbs);
 $('#thumbBtn').addEventListener('click', openThumbs);
 { // Glisser vers le bas sur la poignée ou l'en-tête : fermer
   const head = $('.thead-wrap', thumbs), panel = $('.tpanel', thumbs); let y0 = null, dy = 0;
-  head.addEventListener('pointerdown', (e) => { y0 = e.clientY; dy = 0; panel.style.transition = 'none'; try { head.setPointerCapture(e.pointerId); } catch (err) {} });
+  // pas sur le bouton OK : capturer le doigt lui volerait son clic
+  head.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; y0 = e.clientY; dy = 0; panel.style.transition = 'none'; try { head.setPointerCapture(e.pointerId); } catch (err) {} });
   head.addEventListener('pointermove', (e) => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); panel.style.transform = 'translateY(' + dy + 'px)'; });
   const up = () => { if (y0 == null) return; y0 = null; panel.style.transition = ''; panel.style.transform = ''; if (dy > 80) closeThumbs(); };
   head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
