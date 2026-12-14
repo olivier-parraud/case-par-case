@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '3.0.2';
+const VERSION = '3.1.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -356,13 +356,27 @@ const SECTION_RE = /^(main[\s-]*event|[ée]v[ée]nement(\s+principal)?|pr[ée]lu
 const SECTION_RANK = (n) => /pr[ée]-?requis|prerequisite|conseill|lire\s+avant/i.test(n) ? 0 : /pr[ée]lude|prologue/i.test(n) ? 1 : /main|principal|^[ée]v[ée]nement$/i.test(n) ? 2 : /tie-?in|crossover/i.test(n) ? 3 : /[ée]pilogue|aftermath|cons[ée]quence/i.test(n) ? 4 : 2.5;
 const SHELF_RE = /^(comics?|bd|mangas?|marvel|dc|dc comics|image|dark horse|personnages?|[ée]v[ée]nements?|events?|s[ée]ries|h[ée]ros|heroes|characters?|divers|autres?)$/i;
 // « 19..Venom v4#16 » → { title: « Venom v4 #16 » } ; « Atlantis Attacks #1 » dans la série Atlantis Attacks → « N° 1 »
-function comicLabel(name, sname) {
+function comicLabel(name, sname, manga) {
   let n = cleanTitle(name).replace(/\.(txt|nfo)$/i, '').replace(/^\s*\d{1,4}\s*\.+\s*/, '').replace(/\s*#\s*/g, ' #').replace(/\s+/g, ' ').trim();
-  if (sname) { const r = n.replace(new RegExp('^' + reEsc(sname) + '\\s*[-–:]?\\s*', 'i'), ''); if (r && r !== n) n = r; }
+  if (sname) {
+    // préfixe d'équipe de scan collé au titre : « zZzMonster - … » dans la série Monster
+    const at = n.toLowerCase().indexOf(sname.toLowerCase());
+    if (at > 0 && at <= 6 && /^[a-z0-9]{1,6}[\s._-]*$/i.test(n.slice(0, at))) n = n.slice(at);
+    const r = n.replace(new RegExp('^' + reEsc(sname) + '\\s*[-–:]?\\s*', 'i'), ''); if (r && r !== n) n = r;
+  }
   const m = n.match(/^(?:v\d+\s*)?(?:#|n°|no\.?|tome|t\.?|vol(?:ume)?\.?)\s*0*(\d+)\s*(?:[-–:.]\s*(.*))?$/i);
   if (m) return { title: (/tome|t\.?|vol/i.test(n) ? 'Tome ' : 'N° ') + m[1], sub: (m[2] || '').trim() };
   const a = n.match(/^0*(\d{1,3})\s+[-–]\s+(.+)$/); // « 01 - Affaires de famille » : un album numéroté
   if (a) return { title: 'Tome ' + a[1], sub: a[2].trim() };
+  if (!manga) return { title: n.replace(/^#/, 'N° ') || cleanTitle(name), sub: '' };
+  // mangas : le numéro de tome se cache parfois en fin de nom
+  const edi = (x) => x.replace(/\s*[-–_]\s*\d{1,3}$/, '').replace(/^[\s\-–:._]+|[\s\-–:._]+$/g, '').trim();
+  // « Intégrale Deluxe - 04T-01 », « Perfect Edition T.03 » : le tome est le numéro après le T
+  const tt = n.match(/^(.*?)(?:^|[\s\-–_.]|\d)T(?:ome)?[\s._-]*0*(\d{1,3})$/i);
+  if (tt) return { title: 'Tome ' + tt[2], sub: edi(tt[1]) };
+  // « Intégrale Deluxe - 04 » : le numéro final, après un tiret
+  const tr = n.match(/^(.*?)\s*[-–_]\s*0*(\d{1,3})$/);
+  if (tr && tr[1]) return { title: 'Tome ' + tr[2], sub: edi(tr[1]) };
   return { title: n.replace(/^#/, 'N° ') || cleanTitle(name), sub: '' };
 }
 async function scanTree(rootId) {
@@ -395,16 +409,18 @@ async function scanTree(rootId) {
   const mkT = (f, sname, extra, n) => {
     const k = kindOf(f.name, f.mimeType);
     if (k === 'audio') { const sub = n && n.subs.find((x) => base(x.name) === base(f.name)); return { id: f.id, ...tomeLabel(f.name, sname), kind: k, size: +f.size || 0, thumb: '', key: f.name, name: f.name, mime: f.mimeType, subId: sub ? sub.id : null, ...(extra || {}) }; }
-    return { id: f.id, ...comicLabel(f.name, sname), kind: k, size: +f.size || 0, thumb: f.thumbnailLink || '', key: f.name, ...(extra || {}) };
+    return { id: f.id, ...comicLabel(f.name, sname, !!n && hintOf(n) === 'manga'), kind: k, size: +f.size || 0, thumb: f.thumbnailLink || '', key: f.name, ...(extra || {}) };
   };
-  const mkDir = (n, sname, extra) => ({ id: n.id, ...comicLabel(n.name, sname), kind: 'dir', size: 0, thumb: '', key: n.name, ...(extra || {}) });
+  const mkDir = (n, sname, extra) => ({ id: n.id, ...comicLabel(n.name, sname, hintOf(n) === 'manga'), kind: 'dir', size: 0, thumb: '', key: n.name, ...(extra || {}) });
   const mkNote = (f, sname, extra) => ({ id: 'note:' + f.id, ...comicLabel(f.name, sname), kind: 'note', size: 0, thumb: '', key: f.name, ...(extra || {}) });
   const pathOf = (n) => { const out = []; for (let p = n.parent; p && p.parent; p = p.parent) out.unshift(p.name); return out; };
   const hintOf = (n) => { const p = pathOf(n).join(' / '); return /mangas?\b/i.test(p) ? 'manga' : /comics?\b|marvel|\bdc\b|image comics|dark horse/i.test(p) ? 'comics' : ''; };
   const series = [];
   const push = (n, title, tomes, extra) => {
     if (!tomes.some((t) => t.kind !== 'note')) return;
-    tomes.sort((a, b) => (a.rank ?? 2.5) - (b.rank ?? 2.5) || natural(a.sec || '', b.sec || '') || natural(a.key, b.key));
+    // dans une même partie, les tomes numérotés suivent leur numéro, même quand le nom de fichier commence autrement
+    const tn = (t) => { const m = /^Tome (\d+)$/.exec(t.title); return m ? +m[1] : null; };
+    tomes.sort((a, b) => (a.rank ?? 2.5) - (b.rank ?? 2.5) || natural(a.sec || '', b.sec || '') || (tn(a) != null && tn(b) != null ? tn(a) - tn(b) : 0) || natural(a.key, b.key));
     // les numéros absents (.txt) restent à leur place dans l'ordre de lecture, mais hors de la liste des tomes
     const real = [], notes = []; let prev = null;
     for (const t of tomes) {
@@ -412,8 +428,11 @@ async function scanTree(rootId) {
       delete t.key; delete t.rank; delete t.sec;
       if (t.kind === 'note') notes.push({ title: t.title, part: t.part || '', after: prev }); else { real.push(t); prev = t.id; }
     }
+    // la même mention sur tous les tomes (« Intégrale Deluxe ») : c'est l'édition de la série, pas un sous-titre
+    const subs = new Set(real.map((t) => t.sub || '')), ed = real.length > 1 && subs.size === 1 && !real.some((t) => t.part) ? [...subs][0] : '';
+    if (ed && /^(int[ée]grale|deluxe|perfect|ultimate|kanzenban|[ée]dition|collector|full color|couleur|double|master|big)/i.test(ed)) for (const t of real) t.sub = '';
     const path = pathOf(n).filter((x) => x);
-    series.push({ id: n.id, title, tomes: real, ...(notes.length ? { notes } : {}), group: path.slice(-1)[0] || '', path: path.join(' › '), hint: hintOf(n), ...(extra || {}) });
+    series.push({ id: n.id, title, tomes: real, ...(notes.length ? { notes } : {}), group: path.slice(-1)[0] || '', path: path.join(' › '), hint: hintOf(n), ...(ed && !real[0].sub ? { ed } : {}), ...(extra || {}) });
   };
   // Événement : tout ce qu'il y a dessous, section par section, dans l'ordre de lecture
   const collect = (n, sec, rank, out) => {
@@ -806,6 +825,13 @@ function pumpCovers() {
     })();
   }
 }
+// La page de couverture d'une archive : celle qui s'appelle « cover / couverture » s'il y en a une,
+// sinon la première dans l'ordre, en sautant les pages de crédits des équipes de scan
+const COVER_RE = /(^|[\/\s_.-])(cover|couv(erture)?|front)([\s_.-]|\d|$)/i, CREDIT_RE = /cr[ée]dits?|recrut|publicit|\bteam\b|\bpromo\b|\bads?\b/i;
+function coverPick(list, nameOf) {
+  const base = (x) => nameOf(x).split('/').pop();
+  return list.find((x) => COVER_RE.test(base(x))) || list.find((x) => !CREDIT_RE.test(base(x))) || list[0];
+}
 // Couverture d'un CBZ sans le télécharger : on lit la table des matières du zip (à la fin du fichier),
 // puis seulement la première image (quelques centaines de Ko sur des dizaines de Mo).
 async function zipFirstImage(t) {
@@ -828,7 +854,7 @@ async function zipFirstImage(t) {
     o += 46 + nlen + xlen + clen;
   }
   ents.sort((a, b) => natural(a.name, b.name));
-  const f = ents[0]; if (!f || f.csize > 30e6) return null;
+  const f = coverPick(ents, (e) => e.name); if (!f || f.csize > 30e6) return null;
   // en-tête local et image d'un seul coup (nom et « extra » tiennent presque toujours dans 1 Ko)
   let blk = await readRange(t, f.lho, Math.min(size, f.lho + 30 + 1024 + f.csize));
   const lv = new DataView(blk.buffer, blk.byteOffset, blk.byteLength), skip = 30 + lv.getUint16(26, true) + lv.getUint16(28, true);
@@ -867,7 +893,9 @@ async function rarFirstImage(t) {
   const size = await fileSize(t); if (!size) return null;
   const sig = await readRange(t, 0, 7);
   if (sig[0] === 0x50 && sig[1] === 0x4b) return zipFirstImage(t); // un « .cbr » qui est en fait un zip
-  if (String.fromCharCode(...sig.subarray(0, 4)) !== 'Rar!' || sig[6] !== 0) return null; // RAR 5 : ouverture normale
+  if (String.fromCharCode(...sig.subarray(0, 4)) !== 'Rar!') return null;
+  if (sig[6] === 1) return rar5FirstImage(t, size); // RAR 5 (les archives récentes)
+  if (sig[6] !== 0) return null;
   let o = 7, main = null; const files = [];
   for (let k = 0; k < 400 && o + 7 < size; k++) {
     const h = await readRange(t, o, Math.min(size, o + 512)), dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
@@ -885,7 +913,7 @@ async function rarFirstImage(t) {
   }
   if (!main || !files.length) return null;
   files.sort((a, b) => natural(a.name, b.name));
-  const f = files[0]; if (f.pack > 30e6) return null;
+  const f = coverPick(files, (x) => x.name); if (f.pack > 30e6) return null;
   const [head, body] = await Promise.all([readRange(t, 0, main.o + main.hsize), readRange(t, f.o, f.o + f.hsize + f.pack)]);
   const end = new Uint8Array([0xc4, 0x3d, 0x7b, 0x00, 0x40, 0x07, 0x00]);
   const type = /\.png$/i.test(f.name) ? 'image/png' : 'image/jpeg';
@@ -900,6 +928,47 @@ async function rarFirstImage(t) {
     const file = await list[0].file.extract();
     return new Blob([file], { type: /\.png$/i.test(f.name) ? 'image/png' : 'image/jpeg' });
   } finally { try { arc._worker.terminate(); } catch (e) {} }
+}
+// Couverture d'un RAR 5 sans le télécharger : en-têtes à longueur variable, lus un par un ;
+// une page « stockée » (sans compression, le cas de la plupart des scans) se lit telle quelle,
+// une page compressée est placée seule dans une petite archive que l'UnRAR officiel ouvre.
+const crc32 = (b) => { let c = -1; for (let i = 0; i < b.length; i++) { c ^= b[i]; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return (c ^ -1) >>> 0; };
+async function rar5FirstImage(t, size) {
+  const vint = (b, p) => { let v = 0, m = 1; for (let i = p; i < b.length && i < p + 10; i++) { v += (b[i] & 0x7f) * m; m *= 128; if (!(b[i] & 0x80)) return [v, i + 1]; } return [-1, b.length]; };
+  let o = 8, main = null, solid = false, n = 0; const files = [];
+  for (let k = 0; k < 800 && o + 7 < size; k++) {
+    let h = await readRange(t, o, Math.min(size, o + 1024));
+    let [hs, p] = vint(h, 4); if (hs < 2) break;
+    const len = p + hs; // CRC + taille + en-tête
+    if (len > h.length && o + len <= size) h = await readRange(t, o, o + len);
+    let type, flags, extra = 0, data = 0;
+    [type, p] = vint(h, p); [flags, p] = vint(h, p);
+    if (flags & 1) [extra, p] = vint(h, p);
+    if (flags & 2) [data, p] = vint(h, p);
+    if (type === 1) { let af; [af, p] = vint(h, p); solid = !!(af & 4); main = true; }
+    else if (type === 4) return null; // en-têtes chiffrés
+    else if (type === 5) break;
+    else if (type === 2) {
+      let ff, ci, nl; [ff, p] = vint(h, p); p = vint(h, p)[1]; p = vint(h, p)[1]; // drapeaux, taille, attributs
+      if (ff & 2) p += 4; if (ff & 4) p += 4;
+      [ci, p] = vint(h, p); p = vint(h, p)[1]; [nl, p] = vint(h, p);
+      const name = new TextDecoder().decode(h.subarray(p, p + nl));
+      if (!(ff & 1)) files.push({ o, len, pack: data, name, i: n++, store: ((ci >> 7) & 7) === 0 });
+    }
+    o += len + data;
+  }
+  const imgs = files.filter((x) => IMG_RE.test(x.name) && !/__MACOSX/.test(x.name)).sort((a, b) => natural(a.name, b.name));
+  if (!main || !imgs.length) return null;
+  // archive « solide » : seule la toute première page de l'archive se lit sans tout le reste
+  const f = solid ? (files[0] && imgs.includes(files[0]) ? files[0] : null) : coverPick(imgs, (x) => x.name);
+  if (!f || f.pack > 30e6) return null;
+  const type = /\.png$/i.test(f.name) ? 'image/png' : /\.webp$/i.test(f.name) ? 'image/webp' : 'image/jpeg';
+  if (f.store) return new Blob([await readRange(t, f.o + f.len, f.o + f.len + f.pack)], { type });
+  // en-tête principal refait à neuf (sans « quick open » ni volumes), puis la page, puis la fin d'archive
+  const hdr = (bytes) => { const b = new Uint8Array(bytes), c = crc32(b); return new Uint8Array([c & 255, (c >>> 8) & 255, (c >>> 16) & 255, c >>> 24, ...b]); };
+  const [sig, body] = await Promise.all([readRange(t, 0, 8), readRange(t, f.o, f.o + f.len + f.pack)]);
+  const u = await unrarOpen(await new Blob([sig, hdr([3, 1, 0, 0]), body, hdr([3, 5, 0, 0])]).arrayBuffer());
+  return u.names.length ? new Blob([u.get(u.names[0])], { type }) : null;
 }
 const covering = new Set();
 let TEXTISH = ls.get('cpc:textish', {}); // seriesId -> true si c'est un livre de texte

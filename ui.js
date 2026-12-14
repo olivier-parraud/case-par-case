@@ -522,7 +522,7 @@ function renderSeries(sid) {
   if (!s) { go({ v: 'home' }, true); return; }
   const st = seriesStats(s), type = seriesType(sid), m = MATCH[sid];
   const kind = s.audio ? 'Livre audio' : s.event ? 'Événement' : s.mag ? 'Magazine' : m && m.kind && type === 'manga' ? m.kind : typeLabel(type);
-  const by = [!s.mag && m && m.who, type === 'comics' ? yearsLabel(s) : '', s.audio ? '' : plural(st.n, unitOf(s)), st.done ? st.done + ' lu' + (st.done > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
+  const by = [!s.mag && m && m.who, s.ed || '', type === 'comics' ? yearsLabel(s) : '', s.audio ? '' : plural(st.n, unitOf(s)), st.done ? st.done + ' lu' + (st.done > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
   const tomes = s.tomes.filter((t) => FILTER === 'all' || (FILTER === 'unread' ? !isDone(t, POS[t.id]) : LOCAL.has(t.id) && LOCAL.get(t.id).pinned));
   const v = $('#v-series');
   const head = '<div class="shero rise" id="shead"><div class="scov">' + covHTML(coverTome(s), s.title) + '</div>' +
@@ -915,6 +915,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['3.1', 'Les couvertures des archives RAR récentes (RAR 5) s’affichent sans télécharger le tome, et SuGoy saute les pages de crédits des équipes de scan. Les tomes nommés comme « Monster - Intégrale Deluxe - 04T-01 » deviennent « Tome 1 », rangés dans l’ordre, et l’édition s’affiche sur la fiche de la série.'],
   ['3.0', 'Nouveau look, plus simple : fond noir, violet, grands titres en Bebas Neue et barres en verre. Trois onglets (Accueil, Bibliothèque, Chronologie) et la recherche à côté. La Chronologie suit l’univers Marvel ou un héros depuis le début, avec ce que tu as, ce que tu as lu et ce qui manque à ton Drive. Pages des séries, des héros et des événements revues : ordre de lecture en listes, filtre « Manquants » et liens Avant / Ensuite.'],
   ['2.16', 'SuGoy passe au violet : boutons, liens, barres de progression et icône prennent le violet d’Apple, sur fond noir.'],
   ['2.15.3', 'Comics : la partie « Par personnage » montre chaque héros avec une image, prise sur une couverture de ton Drive (sa série de départ, sinon sa plus longue série).'],
