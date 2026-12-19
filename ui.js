@@ -915,6 +915,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['3.4.1', 'Un événement peut avoir sa propre version rangée dans l’ordre de lecture d’un site (comme « Secret Wars (2015) - Avengers par Hickman ») : elle apparaît sous son nom sur la page de l’événement. Les longs titres de tomes passent sur deux lignes.'],
   ['3.4', 'Capture recadrable : le bouton appareil photo montre maintenant toute la page avec un cadre. Tire ses coins ou ses bords pour élargir ou resserrer, fais-le glisser pour le déplacer, ou choisis Case, Écran ou Page entière, puis enregistre ou télécharge.'],
   ['3.3', 'Nouveau plein écran : la planche seule. Touche-la pour faire monter la barre du bas, avec le titre, toutes les pages sur une seule ligne et le bouton pour sortir du plein écran. Les pages se tournent en touchant les bords noirs (à droite la suivante, à gauche la précédente), jamais la planche : tu peux zoomer sans tourner la page par erreur. Le bouton plein écran est maintenant en bas à droite, et le bouton des pages ouvre la même ligne de pages.'],
   ['3.2', 'Les gros CBZ (comme les intégrales de plusieurs centaines de Mo) s’ouvrent tout de suite : les pages arrivent une à une depuis Google Drive au lieu d’attendre le fichier entier. Le bouton Télécharger reste là pour les lire hors ligne.'],

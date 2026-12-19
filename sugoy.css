@@ -482,3 +482,9 @@ body.reading #main::after { display: none; }
 .capcrop .w::before { left: 19px; } .capcrop .e::before { right: 19px; }
 .capdim { text-align: center; margin: 10px 0 0; font-variant-numeric: tabular-nums; }
 .capbtns { margin-top: 14px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+/* versions d'un événement : chaque bouton prend la place de son nom (« Avengers par Hickman ») */
+.seg.evseg { grid-auto-columns: auto; grid-template-columns: none; display: flex; overflow-x: auto; scrollbar-width: none; }
+.seg.evseg::-webkit-scrollbar { display: none; }
+.seg.evseg button { flex: 1 0 auto; padding: 0 10px; }
+/* titres longs (« Avengers - Tome 1 - Le monde des Avengers ») : sur deux lignes plutôt que coupés */
+.glist.tomes .tome .t { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
