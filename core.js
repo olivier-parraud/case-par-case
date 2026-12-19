@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '3.4.1';
+const VERSION = '3.4.2';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -828,6 +828,8 @@ function pumpCovers() {
 // La page de couverture d'une archive : celle qui s'appelle « cover / couverture » s'il y en a une,
 // sinon la première dans l'ordre, en sautant les pages de crédits des équipes de scan
 const COVER_RE = /(^|[\/\s_.-])(cover|couv(erture)?|front)([\s_.-]|\d|$)/i, CREDIT_RE = /cr[ée]dits?|recrut|publicit|\bteam\b|\bpromo\b|\bads?\b/i;
+// Les 8 premières pages d'une archive déjà dans l'ordre des noms : la couverture est forcément parmi elles
+const inOrder = (fs) => fs.length >= 8 && fs.slice(0, 8).every((x, i, a) => !i || natural(a[i - 1].name, x.name) <= 0);
 function coverPick(list, nameOf) {
   const base = (x) => nameOf(x).split('/').pop();
   return list.find((x) => COVER_RE.test(base(x))) || list.find((x) => !CREDIT_RE.test(base(x))) || list[0];
@@ -952,6 +954,7 @@ async function rarFirstImage(t) {
       if (!(flags & 0x0004) && !(flags & 0x0010) && IMG_RE.test(name) && !/__MACOSX/.test(name)) files.push({ o, hsize, pack: add, name });
     }
     o += hsize + add;
+    if (inOrder(files)) break; // l'archive est rangée dans l'ordre des pages : inutile de lire toutes les en-têtes
   }
   if (!main || !files.length) return null;
   files.sort((a, b) => natural(a.name, b.name));
@@ -998,6 +1001,7 @@ async function rar5FirstImage(t, size) {
       if (!(ff & 1)) files.push({ o, len, pack: data, name, i: n++, store: ((ci >> 7) & 7) === 0 });
     }
     o += len + data;
+    if (inOrder(files.filter((x) => IMG_RE.test(x.name)))) break;
   }
   const imgs = files.filter((x) => IMG_RE.test(x.name) && !/__MACOSX/.test(x.name)).sort((a, b) => natural(a.name, b.name));
   if (!main || !imgs.length) return null;
