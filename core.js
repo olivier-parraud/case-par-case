@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '3.4.2';
+const VERSION = '4.0.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -112,10 +112,10 @@ function persist() { if (persistAsked) return; persistAsked = true; try { naviga
 const AUTH = { tok: ls.get('cpc:tok', null), email: ls.get('cpc:email', '') };
 const tokenOk = () => !!(AUTH.tok && AUTH.tok.exp > Date.now() + 60000);
 class NeedAuth extends Error {}
-function login(silent, ret) {
+function login(silent, ret, extra) {
   const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
   ls.set('cpc:state', state); ls.set('cpc:return', ret || route());
-  const p = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: REDIRECT, response_type: 'token', scope: SCOPES, include_granted_scopes: 'true', state });
+  const p = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: REDIRECT, response_type: 'token', scope: SCOPES + (extra ? ' ' + extra : ''), include_granted_scopes: 'true', state });
   if (AUTH.email) p.set('login_hint', AUTH.email);
   if (silent) p.set('prompt', 'none');
   location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + p;
@@ -128,7 +128,7 @@ function handleRedirect() {
   const st = ls.get('cpc:state', null); ls.del('cpc:state');
   if (!st || q.get('state') !== st) return 'state';
   if (q.get('error')) { ls.set('cpc:silentFail', Date.now()); return q.get('error'); }
-  AUTH.tok = { v: q.get('access_token'), exp: Date.now() + (+q.get('expires_in') || 3600) * 1000 };
+  AUTH.tok = { v: q.get('access_token'), exp: Date.now() + (+q.get('expires_in') || 3600) * 1000, sc: q.get('scope') || '' };
   ls.set('cpc:tok', AUTH.tok); ls.set('cpc:everIn', true); ls.del('cpc:silentFail');
   if (window.shareToken) setTimeout(shareToken, 0);
   return 'ok';

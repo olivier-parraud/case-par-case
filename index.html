@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>SuGoy</title>
-<meta name="theme-color" content="#0b0b0d">
+<meta name="theme-color" content="#07070a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -22,8 +22,10 @@
   } catch (e) {} })();
 </script>
 <link rel="preload" href="fonts/bebas-neue.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=64">
-<link rel="stylesheet" href="sugoy.css?v=64">
+<link rel="preload" href="fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=65">
+<link rel="stylesheet" href="sugoy.css?v=65">
+<link rel="stylesheet" href="ct.css?v=65">
 </head>
 <body>
 
@@ -36,6 +38,7 @@
     <section id="v-chrono" class="view" hidden></section>
     <section id="v-arc" class="view" hidden></section>
     <section id="v-shelf" class="view" hidden></section>
+    <section id="v-coll" class="view" hidden></section>
     <section id="v-hero" class="view" hidden></section>
     <section id="v-event" class="view" hidden></section>
     <section id="v-series" class="view" hidden></section>
@@ -110,18 +113,19 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="vendor/pdf.min.js?v=64"></script>
-<script src="vendor/jszip.min.js?v=64"></script>
-<script src="core.js?v=64"></script>
-<script src="panels.js?v=64"></script>
-<script src="book.js?v=64"></script>
-<script src="reader.js?v=64"></script>
-<script src="catalog.js?v=64"></script>
-<script src="audio.js?v=64"></script>
-<script src="prep.js?v=64"></script>
-<script src="listen.js?v=64"></script>
-<script src="comics.js?v=64"></script>
-<script src="views.js?v=64"></script>
-<script src="ui.js?v=64"></script>
+<script src="vendor/pdf.min.js?v=65"></script>
+<script src="vendor/jszip.min.js?v=65"></script>
+<script src="core.js?v=65"></script>
+<script src="panels.js?v=65"></script>
+<script src="book.js?v=65"></script>
+<script src="reader.js?v=65"></script>
+<script src="catalog.js?v=65"></script>
+<script src="audio.js?v=65"></script>
+<script src="prep.js?v=65"></script>
+<script src="listen.js?v=65"></script>
+<script src="comics.js?v=65"></script>
+<script src="views.js?v=65"></script>
+<script src="ui.js?v=65"></script>
+<script src="ct.js?v=65"></script>
 </body>
 </html>
