@@ -743,16 +743,36 @@ function guideSections(secs, own, opt) {
 /* Deux façons de lire un guide : exactement comme Comics Tracker (un cadre par album), ou la version complète,
    numéro par numéro, avec tous les tie-ins de l'event et les autres fichiers de ton dossier */
 const GMODE = ls.get('cpc:gmode', {});
-const gmodeOf = (slug) => GMODE[slug] || 'ct';
+const gmodeOf = (slug) => (GMODE[slug] === 'full' ? 'full' : 'main');
 function gmodeSeg(slug) {
   const m = gmodeOf(slug);
   return '<div class="seg evseg gseg rise" role="group" aria-label="Ordre de lecture"><span class="thumb"></span>' +
-    '<button data-gmode="ct" data-g="' + esc(slug) + '" aria-pressed="' + (m === 'ct') + '">Comme Comics Tracker</button>' +
-    '<button data-gmode="full" data-g="' + esc(slug) + '" aria-pressed="' + (m === 'full') + '">Version complète</button></div>';
+    '<button data-gmode="main" data-g="' + esc(slug) + '" aria-pressed="' + (m === 'main') + '">Histoire principale</button>' +
+    '<button data-gmode="full" data-g="' + esc(slug) + '" aria-pressed="' + (m === 'full') + '">Histoire complète</button></div>';
 }
-function fullSecs(slug, names) {
-  const f = typeof CT_FULL !== 'undefined' && CT_FULL[slug]; if (!f) return null;
-  return names ? f.filter((x) => names.includes(x[0])) : f;
+/* Les deux listes d'un guide, comme les boutons « Débutant » et « Complet » de Comics Tracker :
+   - Histoire principale : le parcours Débutant du site (sinon le guide lui-même, ou la série de l'event seule) ;
+   - Histoire complète : tout le guide, ou, quand SuGoy en a une, la version numéro par numéro avec tous les tie-ins. */
+function guideModes(slug, names, evName) {
+  const g = CT_GUIDES.find((x) => x[0] === slug); if (!g) return null;
+  const pick = (secs) => (names ? secs.filter((x) => names.includes(x[0])) : secs);
+  const guide = pick(g[2]), count = (secs) => secs.reduce((a, x) => a + x[3].length, 0);
+  const deb = typeof CT_DEB !== 'undefined' && CT_DEB[slug] ? pick(CT_DEB[slug]) : [];
+  const full = typeof CT_FULL !== 'undefined' && CT_FULL[slug] ? pick(CT_FULL[slug]) : [];
+  if (full.length) return { main: guide, comp: full, expanded: true };
+  let main = count(deb) ? deb : null;
+  if (!main && evName) { // pas de parcours débutant pour cet event : sa série principale seule
+    const k = serClean(evName), its = [];
+    for (const x of guide) for (const it of x[3]) if (serClean(it[0]) === k || serClean(it[1]) === k) its.push([x, it]);
+    if (its.length && its.length < count(guide)) main = [[its[0][0][0], its[0][0][1], '', its.map((y) => y[1])]];
+  }
+  return main ? { main, comp: guide, expanded: false } : { single: guide };
+}
+// Tous les fichiers d'un event, ses différentes versions réunies (les éditions d'un run d'abord, puis les épisodes, puis les magazines)
+function eventFiles(ev) {
+  const vs = ev.versions.slice().sort((a, b) => (!!runFor(b) - !!runFor(a)) || (!!a.mag - !!b.mag)), seen = new Set(), out = [];
+  for (const v of vs) for (const t of v.tomes) if (!seen.has(t.id)) { seen.add(t.id); out.push(t); }
+  return out;
 }
 function guideCredit(slug, title) {
   return '<a class="gcred rise" href="https://comics-tracker.net/guide/' + esc(slug) + '" target="_blank" rel="noopener">Ordre de lecture : ' + esc(title) + ' · <b>Comics Tracker</b> ↗</a>';
@@ -762,18 +782,20 @@ renderEventView = function (r) {
   const v = $('#v-event'), cx = buildComics(), ev = cx.evByKey.get(r.e);
   if (!ev) { go({ v: 'home' }, true); return; }
   const s = evVersion(ev), vi = ev.versions.indexOf(s), info = EVENT_INFO[ev.name] || {}, n = nextTome(s), st = seriesStats(s);
-  const gm = CT_EVENT_GUIDE[ev.name], g = gm && CT_GUIDES.find((x) => x[0] === gm[0]), run = runFor(s);
-  const secs = run ? runSecs(run) : g ? g[2].filter((x) => !gm[1] || gm[1].includes(x[0])) : null;
-  let body = '', nd = 0, total = s.tomes.length;
+  const gm = CT_EVENT_GUIDE[ev.name], g = gm && CT_GUIDES.find((x) => x[0] === gm[0]);
+  const gmo = g ? guideModes(g[0], gm[1], ev.name) : null, two = !!(gmo && !gmo.single), mode = two ? gmodeOf(g[0]) : 'main';
+  const run = two ? null : runFor(s), expanded = two && mode === 'full' && gmo.expanded;
+  const secs = run ? runSecs(run) : g ? (two ? (mode === 'full' ? gmo.comp : gmo.main) : gmo.single) : null;
+  let body = '', nd = 0, total = s.tomes.length, have = s.tomes.length, gcur = null;
   SNK.length = 0;
   if (run) {
     const res = guideSections(secs, s.tomes); body = res.h; nd = res.nd; total = res.n;
     body += '<div class="gfootrow rise">' + (g ? '<button class="ctlink press" data-guide="' + esc(g[0]) + '">Le guide de l’event · ' + esc(g[1]) + ' ›</button>' : '') + runCredit(run) + '</div>';
   } else if (secs) {
-    const mode = gmodeOf(g[0]), full = mode === 'full' ? fullSecs(g[0], gm[1]) || secs : secs;
-    const res = guideSections(full, s.tomes, { compact: mode === 'ct' }); body = res.h;
-    if (mode === 'full') { nd = res.ndf; total = res.nf; } else { nd = res.nd; total = res.n; }
-    body += '<div class="gfootrow rise">' + (mode === 'ct' && res.rest ? '<button class="ctlink press" data-gmode="full" data-g="' + esc(g[0]) + '">' + res.rest + (res.rest > 1 ? ' autres numéros' : ' autre numéro') + ' de ton dossier · Version complète ›</button>' : '') +
+    const res = guideSections(secs, two ? eventFiles(ev) : s.tomes, { compact: !expanded }); body = res.h; gcur = res.cur;
+    if (expanded) { nd = res.ndf; total = res.nf; } else { nd = res.nd; total = res.n; }
+    have = total - nd;
+    body += '<div class="gfootrow rise">' + (two && mode === 'main' && gmo.expanded && res.rest ? '<button class="ctlink press" data-gmode="full" data-g="' + esc(g[0]) + '">' + res.rest + (res.rest > 1 ? ' autres numéros' : ' autre numéro') + ' de ton dossier · Histoire complète ›</button>' : '') +
       (gm[1] ? '<button class="ctlink press" data-guide="' + esc(g[0]) + '">Tout le guide · ' + esc(g[1]) + ' ›</button>' : '') + guideCredit(g[0], g[1]) + '</div>';
   } else {
     // pas de guide : les parties de ton dossier, avec les numéros manquants (notes .txt) en cadres « non dispo »
@@ -797,12 +819,15 @@ renderEventView = function (r) {
   if (links.before.length || links.after.length) body += '<section class="ctsec rise">' + secHead('Avant et après', '') + '<div class="ctrow">' + linkCards(links.before, 'À lire avant') + linkCards(links.after, 'Ensuite') + '</div></section>';
   if (ev.heroes.length) body += '<section class="ctsec rise">' + secHead('Les héros de l’événement', '') + '<div class="prow">' + ev.heroes.map((x) => { const hh = cx.heroes.find((y) => y.name === x); return '<button class="pitem press" data-hero="' + esc(x) + '">' + (hh ? avatarHTML(hh) : '<span class="av" style="background:' + heroGrad(x, 150) + '"></span>') + '<span>' + esc(x) + '</span></button>'; }).join('') + '</div></section>';
   const kickTxt = ['Événement', ev.pub !== 'Marvel' ? PUB_LABEL[ev.pub] || ev.pub : 'Marvel', ev.year].filter(Boolean).join(' · ');
-  const seg = ev.versions.length > 1 ? '<div class="seg evseg" role="group" aria-label="Version"><span class="thumb"></span>' + ev.versions.map((x, i) => '<button data-evver="' + x.id + '" data-ev="' + ev.key + '" aria-pressed="' + (i === vi) + '">' + esc(ev.labels[i].replace(' · ' + x.title, '').replace('Magazines Panini', 'Magazines')) + '</button>').join('') + '</div>' : '';
-  const stats = '<div class="evst"><span><b>' + total + '</b>' + kick(run ? 'dans le run' : secs ? (g && gmodeOf(g[0]) === 'full' ? 'numéros en tout' : 'dans le guide') : 'numéros') + '</span><span><b>' + s.tomes.length + '</b>' + kick('dans ton Drive') + '</span>' +
+  const seg = ev.versions.length > 1 && !two ? '<div class="seg evseg" role="group" aria-label="Version"><span class="thumb"></span>' + ev.versions.map((x, i) => '<button data-evver="' + x.id + '" data-ev="' + ev.key + '" aria-pressed="' + (i === vi) + '">' + esc(ev.labels[i].replace(' · ' + x.title, '').replace('Magazines Panini', 'Magazines')) + '</button>').join('') + '</div>' : '';
+  const stats = '<div class="evst"><span><b>' + total + '</b>' + kick(run ? 'dans le run' : secs ? (expanded ? 'numéros' : 'albums') : 'numéros') + '</span><span><b>' + have + '</b>' + kick('dans ton Drive') + '</span>' +
     (nd ? '<span><b class="on">' + nd + '</b>' + kick('non dispo') + '</span>' : '<span><b>' + st.done + '</b>' + kick('lus') + '</span>') + '</div>';
-  const acts = '<div class="ctacts"><button class="ctgo press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '><span class="gi">' + BOOKI + '</span><span class="bt">' + esc(goLabel(n, n.t, ev.name)) + '</span></button>' +
-    '<button class="ctsq press" data-dlall="' + s.id + '" aria-label="Tout télécharger sur cet appareil" title="Tout télécharger">' + IC.dl + '</button></div>';
-  const hero = evHead(ev.year, kick(esc(kickTxt + (run ? ' · Run : ' + run[1] : ''))) + '<h1 class="pt evt">' + esc(ev.name) + '</h1>' + (info.by ? kick('<b>' + esc(info.by) + '</b>') : ''), stats + acts) + seg + (!run && g ? gmodeSeg(g[0]) : '');
+  // avec les deux choix, le bouton reprend là où tu en es dans la liste affichée
+  const ct = two && gcur && gcur.t, cs = ct ? seriesOf(ct.s) || s : s;
+  const goTxt = ct ? (POS[ct.id] && !isDone(ct, POS[ct.id]) ? 'Reprendre · ' : Object.keys(POS).some((id) => eventFiles(ev).some((t) => t.id === id)) ? 'Lire la suite · ' : 'Commencer · ') + ct.title : goLabel(n, n.t, ev.name);
+  const acts = '<div class="ctacts"><button class="ctgo press" data-open="' + (ct ? ct.id : n.t.id) + '"' + (!ct && n.done ? ' data-at="start"' : '') + '><span class="gi">' + BOOKI + '</span><span class="bt">' + esc(goTxt) + '</span></button>' +
+    '<button class="ctsq press" data-dlall="' + cs.id + '" aria-label="Tout télécharger sur cet appareil" title="Tout télécharger">' + IC.dl + '</button></div>';
+  const hero = evHead(ev.year, kick(esc(kickTxt + (run ? ' · Run : ' + run[1] : ''))) + '<h1 class="pt evt">' + esc(ev.name) + '</h1>' + (info.by ? kick('<b>' + esc(info.by) + '</b>') : ''), stats + acts) + seg + (two ? gmodeSeg(g[0]) : '');
   v.className = v.className.replace(/\bctev\b/, '') + ' ctev';
   v.innerHTML = navbar({ back: r.from || 'Comics', title: ev.name }) + '<div class="page ctpage">' + bgCover(coverTome(s), ev.name, 'bn tp') + hero + body + '</div>';
   hydrateCovers(v); paintSegs(v); fillSnakes(v);
@@ -898,12 +923,13 @@ VIEWS.push('guide'); LEVEL.guide = 1.6; VNAME.guide = 'Guide';
 function renderGuide(r) {
   const v = $('#v-guide'), g = CT_GUIDES.find((x) => x[0] === r.g); if (!g) { go({ v: 'home' }, true); return; }
   SNK.length = 0;
-  const mode = gmodeOf(g[0]), res = guideSections(mode === 'full' ? fullSecs(g[0]) || g[2] : g[2], [], { compact: mode === 'ct' }), cur = res.cur && res.cur.t;
+  const gmo = guideModes(g[0]), two = !gmo.single, mode = two ? gmodeOf(g[0]) : 'main', expanded = two && mode === 'full' && gmo.expanded;
+  const res = guideSections(two ? (mode === 'full' ? gmo.comp : gmo.main) : gmo.single, [], { compact: !expanded }), cur = res.cur && res.cur.t;
   const yrs = g[2].map((x) => x[1]).filter(Boolean), span = yrs.length ? yrs[0].split('–')[0] + '–' + (yrs[yrs.length - 1].split('–')[1] || yrs[yrs.length - 1]) : '';
   v.innerHTML = navbar({ back: r.from || 'Comics', title: g[1] }) + '<div class="page ctpage">' + (cur ? bgCover(cur, g[1], 'bn tp') : '') +
     evHead((span.match(/\d{4}/) || [''])[0], kick(esc(['Guide de lecture', span].filter(Boolean).join(' · '))) + '<h1 class="pt evt">' + esc(g[1]) + '</h1>',
-      '<div class="evst"><span><b>' + res.n + '</b>' + kick('albums') + '</span><span><b>' + (res.n - res.nd) + '</b>' + kick('dans ton Drive') + '</span><span><b class="on">' + res.nd + '</b>' + kick('non dispo') + '</span></div>' +
-      (cur ? '<div class="ctacts"><button class="ctgo press" data-open="' + cur.id + '"><span class="gi">' + BOOKI + '</span><span class="bt">Reprendre · ' + esc(cur.title) + '</span></button></div>' : '')) + gmodeSeg(g[0]) +
+      '<div class="evst"><span><b>' + (expanded ? res.nf : res.n) + '</b>' + kick(expanded ? 'numéros' : 'albums') + '</span><span><b>' + (expanded ? res.nf - res.ndf : res.n - res.nd) + '</b>' + kick('dans ton Drive') + '</span><span><b class="on">' + (expanded ? res.ndf : res.nd) + '</b>' + kick('non dispo') + '</span></div>' +
+      (cur ? '<div class="ctacts"><button class="ctgo press" data-open="' + cur.id + '"><span class="gi">' + BOOKI + '</span><span class="bt">Reprendre · ' + esc(cur.title) + '</span></button></div>' : '')) + (two ? gmodeSeg(g[0]) : '') +
     res.h + '<div class="gfootrow rise">' + guideCredit(g[0], g[1]) + '</div></div>';
   hydrateCovers(v); fillSnakes(v); paintSegs(v);
 }
