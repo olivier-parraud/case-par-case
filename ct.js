@@ -294,6 +294,7 @@ function comicsEditBody(list) {
   const pubs = comicsBody(list, true);
   let h = (pubs[0] || '') + (pubs.length > 1 ? '<div class="pubcols">' + pubs.slice(1).join('') + '</div>' : '');
   h += persoStrip() + chronoStrip();
+  h += '<section class="ctsec rise">' + secHead('Collections', '<span class="ck">Comics Tracker</span>') + '<div class="coltiles colls">' + collTiles() + '</div></section>';
   h += '<section class="ctsec rise">' + secHead('Guides de lecture', '<span class="ck">Comics Tracker</span>') + '<div class="coltiles">' + guideTiles() + '</div></section>' + runTiles(list);
   return h;
 }
@@ -407,12 +408,13 @@ function comicsBody(list, asList) {
   const by = new Map(CTPUBS.map((p) => [p.k, new Map()]));
   for (const s of list) {
     const { pub, col } = pubPath(s), key = col || '';
+    if (inCollFolder(pub, col, s)) continue; // Must-Have… : rangé dans la section « Collections »
     const m = by.get(pub.k); if (!m.has(key)) m.set(key, []); m.get(key).push(s);
   }
   let h = ''; const secs = [];
   for (const pub of CTPUBS) {
     const m = by.get(pub.k), own = [...m.entries()].filter(([k]) => k), loose = m.get('') || [];
-    const madeHere = Object.keys(MKD).filter((p) => p.startsWith(pub.folder + ' › ') && p.split(' › ').length === 2).map((p) => p.split(' › ')[1]);
+    const madeHere = Object.keys(MKD).filter((p) => p.startsWith(pub.folder + ' › ') && p.split(' › ').length === 2).map((p) => p.split(' › ')[1]).filter((k) => !inCollFolder(pub, k));
     const tiles = [];
     const known = new Set();
     for (const [k, items] of own.sort((a, b) => natural(a[0], b[0]))) {
@@ -451,7 +453,7 @@ apply = function (r) {
   if (r.v === 'guide') { if (VIEW === 'read') closeReader(); showView('guide'); renderGuide(r); requestAnimationFrame(() => paintSegs(document)); return; }
   if (r.v === 'coll') {
     if (VIEW === 'read') { closeReader(); }
-    showView('coll'); renderColl(r); requestAnimationFrame(() => paintSegs(document)); return;
+    showView('coll'); (r.mc ? renderMColl : renderColl)(r); requestAnimationFrame(() => paintSegs(document)); return;
   }
   _apply(r);
 };
@@ -473,6 +475,127 @@ function renderColl(r) {
   else h += '<div class="empty rise"><h2>Dossier vide</h2><span>Crée un dossier par série avec le bouton ci-dessus, puis glisse tes fichiers dedans depuis Google Drive. Ils apparaîtront ici tout seuls.</span></div>';
   v.innerHTML = h + '</div>'; hydrateCovers(v);
 }
+
+/* ---------- Collections de Comics Tracker (Must-Have…) : toute la collection en couvertures, comme sur le site,
+   et ce qui est déjà rangé dans son dossier du Drive (« Comics › Marvel › Must-Have »), allumé ---------- */
+const gbURL = (id) => id ? 'https://books.google.com/books/content?id=' + encodeURIComponent(id) + '&printsec=frontcover&img=1&zoom=1&fife=w400-h600&source=gbs_api' : '';
+// « Best of Marvel (Must-Have) : Wolverine - Old Man Logan » et « Wolverine: Old Man Logan » donnent la même clé
+const ckey = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\(?\b(best of marvel|marvel)?\s*\(?must[\s_-]*have\)?\s*:?/g, ' ')
+  .replace(/^\s*\d{1,3}\s*[-–.]\s+/, '').replace(/[^a-z0-9]/g, '');
+const collMain = (t) => (t.includes(':') ? t.split(':').slice(1).join(':') : '');
+// une série rangée dans le dossier d'une collection (un dossier par album), ou ce dossier lui-même rempli de fichiers
+function inCollFolder(pub, col, s) {
+  return typeof CT_COLLS !== 'undefined' && CT_COLLS.some((c) => c.pub === pub.k && (normC(col) === normC(c.folder) || (!!s && !col && normC(s.title) === normC(c.folder))));
+}
+function collSeriesOf(c) {
+  return partSeries('comics').filter((s) => { const pp = pubPath(s); return pp.pub.k === c.pub && inCollFolder(pp.pub, pp.col, s); });
+}
+// album de la collection → fichier de ton Drive : par le titre, dans le dossier de la collection (ou un fichier nommé « Must-Have … » ailleurs)
+const COWN = new Map();
+function collOwned(c) {
+  const at = (LIB && LIB.at) || 0, hit = COWN.get(c.k); if (hit && hit.at === at) return hit.m;
+  const full = new Map(), mains = new Map();
+  for (const it of c.items) { full.set(ckey(it[1]), it[0]); const m = ckey(collMain(it[1])); if (m) mains.set(m, mains.has(m) ? null : it[0]); }
+  const m = new Map();
+  const tryT = (t, s) => {
+    for (const x of [t.title + ' ' + (t.sub || ''), t.title, s && s.title]) {
+      const k = ckey(x); if (!k) continue; const sl = full.get(k) || mains.get(k);
+      if (sl && !m.has(sl)) { m.set(sl, t); return; }
+    }
+  };
+  for (const s of collSeriesOf(c)) for (const t of s.tomes) tryT(t, s.tomes.length === 1 && normC(s.title) !== normC(c.folder) ? s : null);
+  for (const s of partSeries('comics')) for (const t of s.tomes) if (/must\W*have/i.test(t.title + ' ' + (t.sub || ''))) tryT(t, null);
+  COWN.set(c.k, { at, m });
+  return m;
+}
+const collFolder = (c) => ((CTPUBS.find((p) => p.k === c.pub) || CTPUBS[0]).folder + ' › ' + c.folder);
+const collHasFolder = (c) => !!MKD[collFolder(c)] || collSeriesOf(c).length > 0;
+function collTiles() {
+  if (typeof CT_COLLS === 'undefined') return '';
+  return CT_COLLS.map((c) => {
+    const n = collOwned(c).size;
+    return '<button class="coltile mht press" data-mcol="' + esc(c.k) + '"><span class="mhban" aria-hidden="true"><b>' + esc(c.name) + '</b></span>' +
+      '<span class="ctn2"><b>' + esc(c.name) + '</b><span class="ctchip">' + c.items.length + ' albums</span></span>' +
+      '<span class="voir">' + (n ? n + ' sur ' + c.items.length + ' dans ton Drive · ' : '') + 'Voir ›</span></button>';
+  }).join('');
+}
+// ces numéros, déjà dans ton Drive dans une autre édition ? (le titre factice force la recherche numéro par numéro)
+function collAlready(it) {
+  if (!it[3]) return null;
+  const save = PREFER; PREFER = null;
+  try { const m = matchItem(['', '#1-1', it[3]], it[4]); return m && m.st !== 'none' && m.t ? m : null; } catch (e) { return null; } finally { PREFER = save; SNK.length = 0; }
+}
+let MHF = 'all';
+function renderMColl(r) {
+  const v = $('#v-coll'), c = typeof CT_COLLS !== 'undefined' && CT_COLLS.find((x) => x.k === r.mc);
+  if (!c) { go({ v: 'lib', p: 'comics' }, true); return; }
+  const own = collOwned(c), pub = CTPUBS.find((p) => p.k === c.pub) || CTPUBS[0], n = c.items.length;
+  const stats = '<div class="evst"><span><b>' + n + '</b>' + kick('albums') + '</span><span><b>' + own.size + '</b>' + kick('dans ton Drive') + '</span>' +
+    '<span><b class="on">' + (n - own.size) + '</b>' + kick('à acheter') + '</span></div>';
+  const acts = '<div class="ctacts">' + (collHasFolder(c)
+    ? '<button class="btn sm soft press" data-opendrive="' + esc(collFolder(c)) + '" data-pub="' + c.pub + '">' + ICX.folder + '<span class="bt">Ouvrir le dossier ' + esc(c.name) + '</span></button>'
+    : '<button class="btn sm soft press" data-mkmc="' + esc(c.k) + '">' + ICX.plus + '<span class="bt">Créer le dossier ' + esc(c.name) + '</span></button>') + '</div>';
+  const cnt = { all: n, own: own.size, buy: n - own.size };
+  const seg = '<div class="seg mhseg" role="group" aria-label="Afficher"><span class="thumb"></span>' +
+    [['all', 'Tous'], ['own', 'Dans ton Drive'], ['buy', 'À acheter']].map(([k, l]) => '<button data-mhf="' + k + '" aria-pressed="' + (MHF === k) + '">' + l + ' <small>' + cnt[k] + '</small></button>').join('') + '</div>';
+  const tiles = c.items.map((it) => {
+    const t = own.get(it[0]), p = t && POS[t.id], done = !!(t && p && isDone(t, p)), pr = t && p && !done ? pct(p) : null;
+    return '<button class="mhit press' + (t ? ' own' : '') + (done ? ' lu' : '') + '" data-mhi="' + esc(it[0]) + '" data-q="' + esc(ckey(it[1])) + '"' +
+      (t ? ' data-open="' + t.id + '"' : it[5] ? ' data-gb="' + esc(gbURL(it[5])) + '"' : '') + '>' +
+      covHTML(t || null, it[1], '', pr != null ? { prog: pr } : null) + (t ? '<i class="mhck" title="Dans ton Drive">' + ICX.check + '</i>' : '') +
+      '<span class="t">' + esc(it[1]) + '</span></button>';
+  }).join('');
+  v.innerHTML = navbar({ back: r.from || 'Comics', title: c.name }) + '<div class="page ctpage mhpage">' +
+    evHead('', kick(esc(['Collection', pub.name, c.ed].filter(Boolean).join(' · '))) + '<h1 class="pt evt">' + esc(c.name) + '</h1>', stats + acts) +
+    '<div class="mhban big rise" role="img" aria-label="' + esc(c.name) + '"><b>' + esc(c.name) + '</b></div><div class="mhsep"></div>' +
+    '<div class="mhbar rise"><label class="mhsrch"><span class="sr">Rechercher un tome</span>' + I.search + '<input type="search" id="mhq" placeholder="Rechercher un tome…" autocomplete="off" spellcheck="false"></label>' + seg + '</div>' +
+    '<p class="mhhint ck rise">' + (own.size ? 'Tes albums ' + esc(c.name) + ' sont allumés. ' : '') + 'Quand tu en achètes un, range-le dans Comics › ' + esc(collFolder(c)) + ' de ton Drive : il s’allume ici.</p>' +
+    '<div class="mhgrid">' + tiles + '</div><p class="mhnone ck" hidden>Aucun tome ne correspond.</p>' +
+    '<div class="gfootrow rise"><a class="gcred rise" href="https://comics-tracker.net/collection/' + esc(c.k) + '" target="_blank" rel="noopener">Collection : ' + esc(c.name) + ' · <b>Comics Tracker</b> ↗</a></div></div>';
+  hydrateCovers(v); mhCovers(v); mhFilter(v);
+  const q = $('#mhq', v); if (q) q.addEventListener('input', () => mhFilter(v));
+}
+function mhCovers(root) {
+  for (const el of $$('[data-gb]', root)) { const img = $('.cov img', el); if (img && !img.src) { img.loading = 'lazy'; img.decoding = 'async'; setCovImg(img, el.dataset.gb); } }
+}
+function mhFilter(v) {
+  const q = ckey(($('#mhq', v) || {}).value || ''); let shown = 0;
+  for (const el of $$('.mhit', v)) {
+    const ok = (!q || el.dataset.q.includes(q)) && (MHF === 'all' || (MHF === 'own') === el.classList.contains('own'));
+    el.hidden = !ok; if (ok) shown++;
+  }
+  const none = $('.mhnone', v); if (none) none.hidden = !!shown;
+}
+function mhSheet(c, it) {
+  const al = collAlready(it), parts = it[3] ? it[3].split(/,\s*(?=[^#\s])/) : [];
+  const meta = [it[2] ? it[2] + ' pages' : '', it[4]].filter(Boolean).join(' · ');
+  let alr = '';
+  if (al) {
+    const have = al.list ? al.list.filter((x) => !x.miss).length : 1, tot = al.list ? al.list.length : 1, s = seriesOf(al.t.s);
+    alr = '<div class="mhalr"><span class="ck">' + (al.st === 'have' ? 'Ces numéros sont déjà dans ton Drive' : have + ' numéro' + (have > 1 ? 's' : '') + ' sur ' + tot + ' déjà dans ton Drive') + ', dans une autre édition</span>' +
+      '<button class="ctgo sm press" data-open="' + al.t.id + '"><span class="gi">' + BOOKI + '</span><span class="bt">' + esc(tomeName(al.t) + (s && s.title !== al.t.title && !tomeName(al.t).startsWith(s.title) ? ' · ' + s.title : '')) + '</span></button></div>';
+  }
+  openSheet('<div class="panel mhsh"><div class="mhshh"><div class="mhshc">' + covHTML(null, it[1]) + '</div><div class="mhsht">' + kick(esc(c.name + ' · ' + c.ed)) + '<h2>' + esc(it[1]) + '</h2>' +
+    (meta ? kick(esc(meta)) : '') + '<span class="mhbuy ck">Pas encore dans ton Drive</span></div></div>' +
+    (parts.length ? '<h3 class="mhsub"><i>*</i>Sommaire</h3><ul class="mhsom">' + parts.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + alr +
+    '<div class="mhrow"><a class="btn soft press" href="https://comics-tracker.net/comics/' + esc(it[0]) + '" target="_blank" rel="noopener">Voir sur Comics Tracker ↗</a></div>' +
+    '<span class="ck mhwhere">Une fois acheté, range-le dans Comics › ' + esc(collFolder(c)) + ' : il s’allumera dans la collection.</span></div>');
+  const img = $('.mhsh .mhshc .cov img'); if (img && it[5]) setCovImg(img, gbURL(it[5]));
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-mcol],[data-mhf],[data-mhi],[data-mkmc],.mhsh [data-open]'); if (!b) return;
+  const d = b.dataset;
+  if (b.closest('.mhsh') && d.open) { closeSheet(true); return; } // le lecteur s'ouvre, la fiche se ferme
+  if (d.mcol) { go({ v: 'coll', mc: d.mcol, from: 'Comics' }); return; }
+  if (d.mhf) { MHF = d.mhf; const v = $('#v-coll'); for (const x of $$('[data-mhf]', v)) x.setAttribute('aria-pressed', String(x === b)); paintSegs(v); mhFilter(v); return; }
+  if (d.mkmc) {
+    const c = CT_COLLS.find((x) => x.k === d.mkmc); if (!c) return;
+    const ok = await confirmBox('Créer « ' + c.name + ' » ?', 'SuGoy crée le dossier Comics › ' + collFolder(c) + ' dans ton Google Drive. Ranges-y tes albums ' + c.name + ' : chacun s’allume dans la collection.', 'Créer');
+    if (ok) { const res = await doMk({ pub: c.pub, col: c.folder }); if (res && VIEW === 'coll' && route().mc) renderMColl(route()); }
+    return;
+  }
+  if (d.mhi && !d.open) { const c = CT_COLLS.find((x) => x.k === route().mc), it = c && c.items.find((x) => x[0] === d.mhi); if (it) mhSheet(c, it); }
+});
 
 /* ---------- Créer des dossiers dans le Drive ---------- */
 const WRITE_SCOPE = 'https://www.googleapis.com/auth/drive';
@@ -513,7 +636,7 @@ async function runMk(a) {
     toast('Création du dossier…');
     const res = await mkComicsPath(a.pub, a.col, a.ser);
     toast('Dossier prêt : Comics › ' + res.path);
-    if (VIEW === 'lib') renderLib(route()); else if (VIEW === 'coll') renderColl(route());
+    if (VIEW === 'lib') renderLib(route()); else if (VIEW === 'coll') (route().mc ? renderMColl : renderColl)(route());
     return res;
   } catch (e) {
     if (e instanceof NeedAuth) { toast('Reconnecte-toi à Google pour créer le dossier.'); return null; }
