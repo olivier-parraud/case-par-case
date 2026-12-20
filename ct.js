@@ -203,7 +203,7 @@ function renderPart(p, r) {
   if (!list.length && !(p === 'comics' && cur === 'edit')) {
     h += '<div class="empty rise"><h2>Rien ici pour l’instant</h2><span>Range tes ' + (p === 'livre' ? 'livres' : p === 'manga' ? 'mangas' : 'comics') + ' dans Google Drive › <b>' + esc(ROOT.name) + '</b>, un dossier par série. Ils apparaîtront ici tout seuls.</span></div>';
   } else if (p === 'manga') h += mangaBody(list, cur);
-  else if (p === 'comics') h += cur === 'tout' ? gridSec('Toutes les séries', list) : '<section class="ctsec rise">' + secHead('Guides de lecture', '<span class="ck">Comics Tracker</span>') + '<div class="coltiles">' + guideTiles() + '</div></section>' + comicsBody(list);
+  else if (p === 'comics') h += cur === 'tout' ? gridSec('Toutes les séries', list) : '<section class="ctsec rise">' + secHead('Guides de lecture', '<span class="ck">Comics Tracker</span>') + '<div class="coltiles">' + guideTiles() + '</div></section>' + runTiles(list) + comicsBody(list);
   else h += livresBody(list, cur);
   const key = p + '/' + cur, same = v.dataset.ctk === key; v.dataset.ctk = key;
   v.innerHTML = h + '</div>'; if (!same) v.scrollTop = 0; hydrateCovers(v); matchAll();
@@ -500,7 +500,7 @@ function matchItem(it, years) {
 function frameCell(o) {
   const t = o.t, p = t && POS[t.id], done = p && isDone(t, p), on = !!o.on, nd = o.st === 'none';
   const attrs = nd ? 'data-ctnd="' + esc(o.title) + '"' : o.s && !t ? 'data-series="' + o.s.id + '"' : 'data-open="' + t.id + '"';
-  return '<button class="snit press' + (done ? ' lu' : '') + (on ? ' on' : '') + (nd ? ' nd' : '') + (o.st === 'part' ? ' part' : '') + '" ' + attrs + '>' +
+  return '<button class="snit press' + (done ? ' lu' : '') + (on ? ' on' : '') + (nd ? ' nd' : '') + (o.st === 'part' ? ' part' : '') + '" ' + attrs + (nd ? ' data-ndt="' + esc(o.ndq || o.title) + '"' : '') + '>' +
     '<span class="snc">' + (o.n ? '<b class="snn">' + String(o.n).padStart(2, '0') + '</b>' : '') + covHTML(nd ? null : t, o.title) +
     (done ? '<span class="snok">' + ICX.check + '</span>' : '') + (t && LOCAL.get(t.id) && LOCAL.get(t.id).pinned ? '<span class="sndl">' + IC.dl + '</span>' : '') + (nd ? '<span class="ndr">Non dispo</span>' : o.st === 'part' ? '<span class="ndr pt">En partie</span>' : '') + '</span>' +
     (o.tag ? '<span class="sntag">' + esc(o.tag) + '</span>' : '') + '<span class="snt">' + esc(o.title) + '</span>' +
@@ -532,7 +532,7 @@ function fillSnakes(root) {
   const W = slots[0].clientWidth || root.clientWidth || innerWidth, itemW = innerWidth >= 700 ? 132 : 96;
   const per = Math.max(3, Math.min(8, Math.floor((W + 30) / (itemW + 30))));
   for (const el of slots) { const cells = SNK[+el.dataset.snk]; if (cells) el.innerHTML = snakeRows(cells, per); }
-  SNK.length = 0; hydrateCovers(root);
+  SNK.length = 0; hydrateCovers(root); wantNdCovers(root);
 }
 let snkW = innerWidth;
 addEventListener('resize', () => { if (Math.abs(innerWidth - snkW) < 60) return; snkW = innerWidth; if (VIEW === 'event') renderEventView(route()); else if (VIEW === 'guide') renderGuide(route()); else if (VIEW === 'arc') renderAbsent(route()); });
@@ -546,7 +546,7 @@ function guideSections(secs, own) {
       const m = matchItem(it, years); n++;
       if (m.st === 'none' || !m.list) { nd++; const o = { st: 'none', n, tag: it[0], title: it[1], sub: it[2] }; all.push(o); cells.push(o); continue; }
       m.list.forEach((x, j) => {
-        const o = x.miss ? { st: 'none', n: j ? '' : n, tag: it[0], title: x.miss, sub: it[1] }
+        const o = x.miss ? { st: 'none', n: j ? '' : n, tag: it[0], title: x.miss, sub: it[1], ndq: it[1] }
           : { t: x, st: 'have', n: j ? '' : n, tag: it[0], title: m.list.length > 1 ? x.title : it[1], sub: m.list.length > 1 ? it[1] : it[2] };
         if (!x.miss) used.add(x.id); all.push(o); cells.push(o);
       });
@@ -569,11 +569,14 @@ renderEventView = function (r) {
   const v = $('#v-event'), cx = buildComics(), ev = cx.evByKey.get(r.e);
   if (!ev) { go({ v: 'home' }, true); return; }
   const s = evVersion(ev), vi = ev.versions.indexOf(s), info = EVENT_INFO[ev.name] || {}, n = nextTome(s), st = seriesStats(s);
-  const gm = CT_EVENT_GUIDE[ev.name], g = gm && CT_GUIDES.find((x) => x[0] === gm[0]);
-  const secs = g ? g[2].filter((x) => !gm[1] || gm[1].includes(x[0])) : null;
+  const gm = CT_EVENT_GUIDE[ev.name], g = gm && CT_GUIDES.find((x) => x[0] === gm[0]), run = runFor(s);
+  const secs = run ? runSecs(run) : g ? g[2].filter((x) => !gm[1] || gm[1].includes(x[0])) : null;
   let body = '', nd = 0, total = s.tomes.length;
   SNK.length = 0;
-  if (secs) {
+  if (run) {
+    const res = guideSections(secs, s.tomes); body = res.h; nd = res.nd; total = res.n;
+    body += '<div class="gfootrow rise">' + (g ? '<button class="ctlink press" data-guide="' + esc(g[0]) + '">Le guide de l’event · ' + esc(g[1]) + ' ›</button>' : '') + runCredit(run) + '</div>';
+  } else if (secs) {
     const res = guideSections(secs, s.tomes); body = res.h; nd = res.nd; total = res.n;
     body += '<div class="gfootrow rise">' + (gm[1] ? '<button class="ctlink press" data-guide="' + esc(g[0]) + '">Tout le guide · ' + esc(g[1]) + ' ›</button>' : '') + guideCredit(g[0], g[1]) + '</div>';
   } else {
@@ -599,9 +602,9 @@ renderEventView = function (r) {
   if (ev.heroes.length) body += '<section class="ctsec rise">' + secHead('Les héros de l’événement', '') + '<div class="prow">' + ev.heroes.map((x) => { const hh = cx.heroes.find((y) => y.name === x); return '<button class="pitem press" data-hero="' + esc(x) + '">' + (hh ? avatarHTML(hh) : '<span class="av" style="background:' + heroGrad(x, 150) + '"></span>') + '<span>' + esc(x) + '</span></button>'; }).join('') + '</div></section>';
   const kickTxt = ['Événement', ev.pub !== 'Marvel' ? PUB_LABEL[ev.pub] || ev.pub : 'Marvel', ev.year].filter(Boolean).join(' · ');
   const seg = ev.versions.length > 1 ? '<div class="seg evseg" role="group" aria-label="Version"><span class="thumb"></span>' + ev.versions.map((x, i) => '<button data-evver="' + x.id + '" data-ev="' + ev.key + '" aria-pressed="' + (i === vi) + '">' + esc(ev.labels[i].replace(' · ' + x.title, '').replace('Magazines Panini', 'Magazines')) + '</button>').join('') + '</div>' : '';
-  const hero = '<div class="evh rise"><div class="evhc">' + covHTML(coverTome(s), ev.name) + '</div><div class="evht">' + kick(esc(kickTxt)) + '<h1 class="pt evt">' + esc(ev.name) + '</h1>' +
+  const hero = '<div class="evh rise"><div class="evhc">' + covHTML(coverTome(s), ev.name) + '</div><div class="evht">' + kick(esc(kickTxt + (run ? ' · Run : ' + run[1] : ''))) + '<h1 class="pt evt">' + esc(ev.name) + '</h1>' +
     (info.by ? kick('<b>' + esc(info.by) + '</b>') : '') +
-    '<div class="evst"><span><b>' + total + '</b>' + kick(secs ? 'dans le guide' : 'numéros') + '</span><span><b>' + s.tomes.length + '</b>' + kick('dans ton Drive') + '</span>' +
+    '<div class="evst"><span><b>' + total + '</b>' + kick(run ? 'dans le run' : secs ? 'dans le guide' : 'numéros') + '</span><span><b>' + s.tomes.length + '</b>' + kick('dans ton Drive') + '</span>' +
     (nd ? '<span><b class="on">' + nd + '</b>' + kick('non dispo') + '</span>' : '<span><b>' + st.done + '</b>' + kick('lus') + '</span>') + '</div>' +
     '<div class="ctacts"><button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + PLAY + '<span class="bt">' + esc(n.label + ' · ' + n.t.title) + '</span></button>' +
     '<button class="btn soft press" data-dlall="' + s.id + '">' + IC.dl + '<span class="bt">Tout télécharger</span></button></div>' + seg + '</div></div>';
@@ -609,6 +612,63 @@ renderEventView = function (r) {
   v.innerHTML = navbar({ back: r.from || 'Comics', title: ev.name }) + '<div class="page ctpage">' + bgCover(coverTome(s), ev.name, 'bn tp') + hero + body + '</div>';
   hydrateCovers(v); paintSegs(v); fillSnakes(v);
 };
+
+/* ---------- Runs de Comics Tracker : une série ou une version d'événement qui suit un auteur ---------- */
+// « Secret Wars (2015) - Avengers par Hickman » → run « Avengers par Jonathan Hickman » ; « Venom (Cates) » → « Venom par Donny Cates »
+const runParts = (title) => { const m = String(title).match(/^(.*?)\s+par\s+(.+)$/i); return m ? [serClean(m[1]), nrmT(m[2])] : [serClean(title), '']; };
+const RUNFOR = new Map();
+function runFor(s) {
+  if (!s || typeof CT_RUNS === 'undefined') return null;
+  const key = s.id + '|' + (LIB && LIB.at); if (RUNFOR.has(key)) return RUNFOR.get(key);
+  let t = s.title.trim(), ser = '', au = '';
+  const seg = t.split(/\s+-\s+/).reverse().find((x) => /\spar\s/i.test(x));
+  if (seg) { [ser, au] = runParts(seg); }
+  else { const m = t.match(/^(.*?)\s*\(([^)]*[a-z][^)]*)\)\s*$/i); if (m && !/\d{4}/.test(m[2]) && !/magazine/i.test(m[2])) { ser = serClean(m[1]); au = nrmT(m[2]); } else ser = serClean(t.replace(/\(.*?\)/g, '')); }
+  let cands = CT_RUNS.filter((r) => runParts(r[1])[0] === ser);
+  if (au) { const words = au.split(' ').filter((w) => w.length > 2); cands = cands.filter((r) => { const ra = runParts(r[1])[1]; return words.some((w) => ra.includes(w)); }); }
+  let best = null;
+  if (cands.length === 1 && au) best = cands[0];
+  else if (cands.length) {
+    // sans nom d'auteur : le run dont le plus d'éditions sont dans ce dossier, s'il n'y a pas d'égalité
+    PREFER = new Set(s.tomes.map((x) => x.id));
+    const sc = cands.map((r) => { let n = 0; for (const [, items] of r[3]) for (const it of items) { const m = matchItem(['', it, ''], ''); if (m.st !== 'none' && m.t && PREFER.has(m.t.id)) n++; } return [n, r]; }).sort((a, b) => b[0] - a[0]);
+    PREFER = null;
+    if (sc[0][0] >= Math.max(2, Math.ceil(s.tomes.length / 2)) && (!sc[1] || sc[1][0] < sc[0][0])) best = sc[0][1];
+  }
+  RUNFOR.set(key, best);
+  return best;
+}
+const runSecs = (run) => run[3].map(([name, items]) => [name || 'Ordre de lecture', '', '', items.map((it) => ['', it, ''])]);
+function runCredit(run) {
+  return '<a class="gcred rise" href="https://comics-tracker.net/run/' + esc(run[0]) + '" target="_blank" rel="noopener">Ordre de lecture : ' + esc(run[1]) + ' · <b>Comics Tracker</b> ↗</a>';
+}
+
+/* ---------- Les couvertures des albums « non dispo », trouvées dans Google Books ---------- */
+const NDQ = []; let ndBusy = 0, ndIO = null;
+function ndCover(title) {
+  return cached('ndc:' + norm(title), 30 * 864e5, async () => {
+    const want = volNum(title), base = baseTitle(title.replace(/\s*\(\d{4}\)\s*/, ' ')).replace(/[:–—]+\s*$/, '').trim();
+    const score = (v) => { const full = v.title + (v.subtitle ? ' ' + v.subtitle : ''); const nb = norm(baseTitle(v.title)), wb = norm(base); if (!gbCover(v)) return -1; let sc = 0; if (nb === wb) sc += 3; else if (nb.includes(wb) || wb.includes(nb)) sc += 1.5; else return -1; const n = volNum(full); if (want < 999) { if (n === want) sc += 3; else if (n < 999) return -1; } return sc; };
+    for (const q of ['intitle:"' + base + '"' + (want < 999 ? ' ' + want : ''), base + ' comics']) {
+      const vols = await gbFetch(q, 20).catch(() => []);
+      const best = vols.map((v) => [score(v), v]).filter((x) => x[0] > 0).sort((a, b) => b[0] - a[0])[0];
+      if (best) return gbCover(best[1]);
+    }
+    return '';
+  });
+}
+function pumpNd() {
+  while (ndBusy < 2 && NDQ.length) {
+    const el = NDQ.shift(); ndBusy++;
+    ndCover(el.dataset.ndt).then((u) => { if (u) { const img = $('.cov img', el); if (img) { setCovImg(img, u); el.classList.add('hascov'); } } }).catch(() => {}).finally(() => { ndBusy--; pumpNd(); });
+  }
+}
+function wantNdCovers(root) {
+  if (!navigator.onLine) return;
+  const els = $$('.snit.nd[data-ndt]:not(.hascov)', root); if (!els.length) return;
+  if (!ndIO) ndIO = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { ndIO.unobserve(e.target); NDQ.push(e.target); pumpNd(); } }, { rootMargin: '400px 200px' });
+  for (const el of els) ndIO.observe(el);
+}
 
 /* Un événement absent de ton Drive, depuis la chronologie : son guide quand il existe, tout en cadres « non dispo » */
 const _renderAbsent = renderAbsent;
@@ -640,6 +700,16 @@ function renderGuide(r) {
     res.h + '<div class="gfootrow rise">' + guideCredit(g[0], g[1]) + '</div></div>';
   hydrateCovers(v); fillSnakes(v);
 }
+function runTiles(list) {
+  const seen = new Set(), tiles = [];
+  for (const s of list) {
+    const run = runFor(s); if (!run || seen.has(run[0])) continue; seen.add(run[0]);
+    const n = run[3].reduce((a, x) => a + x[1].length, 0), ev = s.event ? eventOfSeries(s) : null;
+    const attrs = ev ? 'data-event="' + esc(ev.key) + '" data-evpick="' + s.id + '"' : 'data-series="' + s.id + '"';
+    tiles.push('<button class="coltile press" ' + attrs + '>' + bgCover(coverTome(s), s.title, 'tl') + '<span class="ctn2"><b>' + esc(run[1]) + '</b><span class="ctchip">' + n + ' tomes</span></span><span class="voir">' + plural(s.tomes.length, 'fichier') + ' dans ton Drive · Voir ›</span></button>');
+  }
+  return tiles.length ? '<section class="ctsec rise">' + secHead('Tes runs', '<span class="ck">Comics Tracker</span>') + '<div class="coltiles">' + tiles.join('') + '</div></section>' : '';
+}
 function guideTiles() {
   return CT_GUIDES.map(([slug, title, secs]) => {
     SNK.length = 0; let n = 0, have = 0, cov = null;
@@ -661,7 +731,13 @@ renderSeries = function (sid) {
   if (page && !$('.ctbg.bn', page)) { page.insertAdjacentHTML('afterbegin', bgCover(coverTome(s), s.title, 'bn tp')); hydrateCovers(page); }
   // Comics : plus de liste, les tomes en cadres dans l'ordre, avec les numéros absents « non dispo »
   const box = $('#tomeList', v);
-  if (box && seriesType(sid) === 'comics' && s.tomes.length) {
+  const run = seriesType(sid) === 'comics' ? runFor(s) : null;
+  if (box && run) {
+    SNK.length = 0;
+    const res = guideSections(runSecs(run), s.tomes);
+    box.innerHTML = res.h + '<div class="gfootrow">' + runCredit(run) + '</div>'; box.classList.add('ctframes');
+    fillSnakes(box);
+  } else if (box && seriesType(sid) === 'comics' && s.tomes.length) {
     SNK.length = 0; let k = 0; const all = [];
     const ps = phasesOf(s), merged = [];
     for (const p of ps) { const last = merged[merged.length - 1]; if (last && last.title === p.title) last.rows.push(...p.rows); else merged.push({ title: p.title, rows: p.rows.slice() }); }
@@ -679,6 +755,7 @@ renderSeries = function (sid) {
 };
 
 /* ---------- Clics propres à ces vues ---------- */
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-evpick]'); if (b) { const ev = buildComics().events.find((x) => x.versions.some((v) => v.id === b.dataset.evpick)); if (ev) { EVVER[ev.key] = b.dataset.evpick; ls.set('cpc:evver', EVVER); } } }, true);
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-ctsub],[data-ctdisc],[data-coll],[data-mkcol],[data-mkser],[data-opendrive],[data-guide],[data-ctnd]'); if (!b) return;
   const d = b.dataset;
