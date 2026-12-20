@@ -169,7 +169,7 @@ html[data-amb="b"] .ctbrand { color: var(--logo); }
 .unestrip .cov > .lab { font-size: 7px; padding: 4px; }
 @media (min-width: 700px) {
   /* Comme la maquette : le texte à gauche, la suite de la lecture en bas à droite, l'image sur les trois quarts de droite */
-  .une { grid-template-columns: minmax(330px, 560px) minmax(0, 1fr); gap: 40px; align-items: end; padding: 40px 44px 38px; min-height: 330px; }
+  .une { grid-template-columns: minmax(400px, 1fr) minmax(0, 478px); gap: 40px; align-items: end; padding: 40px 44px 38px; min-height: 330px; }
   .une .ctbg { left: 28%; }
   .une .ctbg::after { background: linear-gradient(90deg, var(--hero) 3%, transparent 72%), linear-gradient(0deg, rgba(0, 0, 0, .6), transparent 55%); }
   .unet { font-size: clamp(64px, 6.4vw, 92px); }
