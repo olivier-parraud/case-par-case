@@ -293,7 +293,7 @@ function comicsEditBody(list) {
   return h;
 }
 function persoStrip() {
-  const cx = buildComics(), hs = cx.heroes.slice().sort((a, b) => b.items.length - a.items.length || natural(a.name, b.name)).slice(0, 7);
+  const cx = buildComics(), hs = cx.heroes.filter((x) => !/^autres?\b/i.test(x.name)).sort((a, b) => b.items.length - a.items.length || natural(a.name, b.name)).slice(0, 7);
   if (!hs.length) return '';
   return '<section class="ctsec rise">' + secHead('Par personnage', '<button class="ctlink ck press" data-persos="perso">Tout voir ›</button>') +
     '<div class="persos">' + hs.map((x) => '<button class="perso press" data-hero="' + esc(x.name) + '">' + avatarHTML(x) + '<span>' + esc(x.name) + '</span></button>').join('') + '</div></section>';
