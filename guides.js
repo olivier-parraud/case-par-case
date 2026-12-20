@@ -31,6 +31,31 @@ const CT_GUIDES = [
 ["Fear Itself","2011","",[["Fear Itself","Fear Itself","Fear Itself: Book of the Skull #1, Fear Itself #1-7"],["Avengers","Marvel Heroes n°11","Avengers #12.1, #13"],["Avengers","Marvel Heroes n°12","Avengers #14"],["Avengers","Marvel Heroes n°13","Avengers #15"],["Avengers","Marvel Heroes n°14","Avengers #16"],["Avengers","Marvel Heroes n°15","Avengers #17"],["New Avengers","New Avengers Tome 2: New Avengers vs Dark Avengers","New Avengers #14-16, #16.1"],["Iron Man","Invincible Iron Man Tome 4","Invincible Iron Man #504-509"],["Secret Avengers","Secret Avengers Tome 2 : Sauver le Monde","Secret Avengers #12.1, #13-15, Fear Itself: Black Widow #1"],["Avengers Academy","Avengers Academy Vol. 2","Avengers Academy #13-20, Fear Itself: The Home Front #1-7"]]],
 ["Avengers vs X-Men","2011–2012","Hope, au cœur de l'event, naît dans Le Complexe du Messie. La suite de son histoire, jusqu'à Second Coming, est dans le guide X-Force.",[["Avengers","Marvel Heroes n°16","Avengers #18"],["Avengers","Marvel Heroes n°17","Avengers #19"],["Avengers","Avengers n°1","Avengers #20-21"],["Avengers","Avengers n°2","Avengers #22"],["Avengers","Avengers n°3","Avengers #23-24"],["New Avengers","New Avengers Tome 2: New Avengers vs Dark Avengers","New Avengers #17-23"],["Avengers","Avengers n°4","Avengers #24.1"],["X-Men","X-Men: Schism","X-Men: Schism #1-5, X-Men: Regenesis #1"],["X-Sanction","Avengers: X-Sanction (2012) #1","Avengers: X-Sanction #1"],["X-Sanction","Avengers: X-Sanction (2012) #2","Avengers: X-Sanction #2"],["X-Sanction","Avengers: X-Sanction (2012) #3","Avengers: X-Sanction #3"],["X-Sanction","Avengers: X-Sanction (2012) #4","Avengers: X-Sanction #4"],["Avengers vs X-Men","Avengers vs X-Men","Avengers vs X-Men #0-12"],["Avengers","Avengers: La Fin des Avengers ?","Avengers #25-30"],["New Avengers","New Avengers Tome 3: La fin des temps","New Avengers #24-30"],["Avengers Academy","Avengers Academy Vol. 3","Avengers Academy #21-39"],["Avengers vs X-Men","Avengers VS X-Men - Conséquences","AvX: Versus #1-6, Avengers vs X-Men: Consequences #1-5"],["Avengers","Avengers: La Fin des Avengers ?","New Avengers Annual #1, Avengers Annual #1, Avengers #31-34"],["New Avengers","New Avengers Tome 3: La fin des temps","New Avengers #31-34"]]]]]
 ];
+// Doom : le guide « Avengers: Doomsday » de Comics Tracker (comics-tracker.net/avengers-doomsday), rangé juste après la saga Secret Wars.
+// Les tomes du run Hickman y sont entiers : on reprend leur contenu, partie par partie, dans le guide Secret Wars.
+{
+  const hk = CT_GUIDES.find((g) => g[0] === 'hickman-secret-wars')[2];
+  const from = (tag, t) => [tag, t, hk.flatMap((x) => x[3].filter((it) => it[1] === t).map((it) => it[2])).join(', ')];
+  CT_GUIDES.splice(CT_GUIDES.findIndex((g) => g[0] === 'hickman-secret-wars') + 1, 0, ["avengers-doomsday", "Guide lecture Doom", [
+    ["Books of Doom", "2005–2006", "L'origine de Victor par Brubaker, de son enfance chez les Roms jusqu'au trône de Latvérie. Le livre à lire si tu n'en lis qu'un sur Fatalis.",
+      [["Docteur Fatalis", "Docteur Fatalis: Le Livre de Fatalis", "Books of Doom #1-6"]]],
+    ["Triomphe et Tourment", "1989", "Fatalis et Strange descendent chez Méphisto pour arracher l'âme de la mère de Victor : le one-shot qui montre qu'il a un cœur.",
+      [["Top BD", "Top BD n°18: Docteur Strange et Docteur Fatalis", "Marvel Graphic Novel #49"]]],
+    ["Fantastic Four (Hickman)", "2009–2012", "Hickman refait de Fatalis une menace cosmique et pose les incursions qui mèneront à Secret Wars.",
+      [from('Fantastic Four', 'Fantastic Four Vol. 1'), from('Fantastic Four', 'Fantastic Four Vol. 2')]],
+    ["Avengers (Hickman)", "2012–2016", "Le run fondateur : les Terres se percutent, les Illuminati font des choix impossibles, et Fatalis finit en dieu de Battleworld. C'est là que le film puise.", [
+      from('New Avengers', 'New Avengers Tome 1'), from('Avengers', 'Avengers Tome 1: Le monde des Avengers'), from('Avengers', 'Avengers Tome 2: Le dernier instant blanc'),
+      from('Avengers', 'Avengers Tome 3: Prélude à Infinity'), from('New Avengers', 'New Avengers Tome 2'), from('Infinity', 'Infinity'), from('Avengers', 'Avengers Tome 4: Infinity'),
+      from('New Avengers', 'New Avengers Tome 3'), from('Avengers', 'Avengers Tome 5: Planète vagabonde'), from('Avengers', 'Avengers Tome 6: Le dernier Avenger'),
+      from('New Avengers', 'New Avengers Tome 4'), from('Avengers', 'Avengers: Time Runs Out Volume 1'), from('Avengers', 'Avengers: Time Runs Out Volume 2'), from('Secret Wars', 'Secret Wars')]],
+    ["Infamous Iron Man", "2016–2017", "Bendis glisse Fatalis dans l'armure d'Iron Man et lui fait jouer les héros.",
+      [["Infamous Iron Man", "Infamous Iron Man Tome 1: Rédemption", "Infamous Iron Man #1-6"], ["Infamous Iron Man", "Infamous Iron Man Tome 2: Fatalis, notre allié", "Infamous Iron Man #7-12"]]],
+    ["Doctor Doom (Cantwell)", "2019–2020", "Fatalis en pleine crise existentielle : plus court que Books of Doom, et lisible sans rien connaître avant.",
+      [["Docteur Fatalis", "Docteur Fatalis Tome 1: Mort dans l'après-midi", "Doctor Doom #1-5"], ["Docteur Fatalis", "Docteur Fatalis Tome 2: Serment de loyauté", "Doctor Doom #6-10"]]]]]);
+}
+// Les guides qui ne sont pas sous comics-tracker.net/guide/
+const CT_URL = { 'avengers-doomsday': 'https://comics-tracker.net/avengers-doomsday' };
+
 // L'événement de ta bibliothèque → le guide (et ses parties) qui le raconte
 const CT_EVENT_GUIDE = {
   'Secret Wars': ['hickman-secret-wars'], 'Infinity': ['hickman-secret-wars', ['Infinity']],

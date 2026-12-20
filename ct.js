@@ -775,7 +775,7 @@ function eventFiles(ev) {
   return out;
 }
 function guideCredit(slug, title) {
-  return '<a class="gcred rise" href="https://comics-tracker.net/guide/' + esc(slug) + '" target="_blank" rel="noopener">Ordre de lecture : ' + esc(title) + ' · <b>Comics Tracker</b> ↗</a>';
+  return '<a class="gcred rise" href="' + esc((typeof CT_URL !== 'undefined' && CT_URL[slug]) || 'https://comics-tracker.net/guide/' + slug) + '" target="_blank" rel="noopener">Ordre de lecture : ' + esc(title) + ' · <b>Comics Tracker</b> ↗</a>';
 }
 const _renderEventView = renderEventView;
 renderEventView = function (r) {
@@ -866,7 +866,7 @@ function runFor(s) {
 // Les runs ne donnent que le titre des tomes : on reprend leur contenu (les numéros) dans les guides quand il y est
 let CONTENTS = null;
 function contentsOf(title) {
-  if (!CONTENTS) { CONTENTS = new Map(); for (const g of CT_GUIDES) for (const sec of g[2]) for (const [, t, c] of sec[3]) { if (!c) continue; const k = nrmT(t), a = CONTENTS.get(k); CONTENTS.set(k, a ? a + ', ' + c : c); } }
+  if (!CONTENTS) { CONTENTS = new Map(); for (const g of CT_GUIDES) for (const sec of g[2]) for (const [, t, c] of sec[3]) { if (!c) continue; const k = nrmT(t), a = CONTENTS.get(k); if (!a || !a.includes(c)) CONTENTS.set(k, a ? a + ', ' + c : c); } }
   return CONTENTS.get(nrmT(title)) || '';
 }
 const runSecs = (run) => run[3].map(([name, items]) => [name || 'Ordre de lecture', '', '', items.map((it) => ['', it, contentsOf(it)])]);
