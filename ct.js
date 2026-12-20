@@ -85,11 +85,78 @@ function tagPart(p) { return '<span class="ctag amb-' + AMB_OF[p] + '"><i>*</i>'
 function secHead(label, right, cls) {
   return '<div class="cth' + (cls ? ' ' + cls : '') + '"><h2><i>*</i>' + label + '</h2>' + (right || '') + '</div>';
 }
-// L'image de fond : une couverture, posée en grand et fondue dans le noir (sans flou : iPhone n'aime pas les flous en série)
+// L'image de fond, comme sur la maquette : la couverture en noir et blanc, contrastée et cadrée de près comme une case,
+// teintée aux couleurs du rayon puis fondue dans le noir. Les tuiles de collection gardent la couverture telle quelle.
 function bgCover(t, label, cls) {
   if (!t) return '';
-  return '<div class="ctbg ' + (cls || '') + '" aria-hidden="true">' + covHTML(t, label || '') + '</div>';
+  if (/\btl\b/.test(cls || '')) return '<div class="ctbg ' + cls + '" aria-hidden="true">' + covHTML(t, label || '') + '</div>';
+  return '<div class="ctbg art ' + (cls || '') + '" aria-hidden="true" data-art="' + t.id + '"><span class="ar"><img alt="" draggable="false"><i></i></span></div>';
 }
+/* La grande image : la page de couverture lue dans l'archive, en 1100 points de large (la petite couverture de 360 points
+   serait floue en si grand). Rangée sur l'appareil ; en attendant, la petite couverture fait l'affaire. */
+const ARTURL = new Map(), artTried = new Set(), artQ = []; let artBusy = false;
+function setArt(el, u, big) {
+  const img = $('img', el); if (!img || !u || (el.dataset.big && !big)) return;
+  if (big) el.dataset.big = '1';
+  img.referrerPolicy = 'no-referrer';
+  img.onload = () => img.classList.add('in');
+  if (img.getAttribute('src') !== u) img.src = u;
+}
+function hydrateArts(root) {
+  for (const el of $$('.ctbg[data-art]', root)) {
+    const t = TOMES.get(el.dataset.art); if (!t) continue;
+    const big = ARTURL.get(t.id); if (big) { setArt(el, big, true); continue; }
+    const lv = t.kind === 'audio' || seriesType(t.s) === 'livre', on = window.ACOV_ && ACOV_()[t.s];
+    coverURL(t.id).then((u) => {
+      const src = (lv && on) || u || (t.thumb && navigator.onLine ? t.thumb : '');
+      if (src) setArt(el, src); else wantCover(t);
+      if (lv && !on && window.wantBookCover) wantBookCover(t);
+    });
+    if (!lv) wantArt(t);
+  }
+}
+function showArt(id, u) { ARTURL.set(id, u); for (const el of $$('.ctbg[data-art="' + id + '"]')) setArt(el, u, true); }
+function wantArt(t) {
+  if (!t || artTried.has(t.id) || !/^(zip|rar|dir|pdf)$/.test(t.kind)) return;
+  artTried.add(t.id);
+  idbGet('covers', 'art:' + t.id).then((b) => {
+    if (b) return showArt(t.id, URL.createObjectURL(b));
+    if (!tokenOk() || !navigator.onLine) { artTried.delete(t.id); return; }
+    artQ.unshift(t); pumpArt();
+  }).catch(() => artTried.delete(t.id));
+}
+async function pumpArt() {
+  if (artBusy || !artQ.length) return;
+  if (VIEW === 'read') { setTimeout(pumpArt, 4000); return; } // pas pendant la lecture : le lecteur a besoin du réseau
+  artBusy = true; const t = artQ.shift();
+  try {
+    let cv = null;
+    if (t.kind === 'pdf') {
+      const pdf = await rangePdf(t);
+      try { cv = await pdfSource(pdf).render(0, 1100); } finally { try { pdf.destroy(); } catch (e) {} }
+    } else {
+      let b = null;
+      if (t.kind === 'zip') b = await zipFirstImage(t);
+      else if (t.kind === 'rar') b = await rarFirstImage(t);
+      else {
+        const kids = (await listChildren(t.id)).filter((k) => IMG_RE.test(k.name)).sort((a, c) => natural(a.name, c.name));
+        const k = kids.length ? coverPick(kids, (x) => x.name) : null; if (k) b = await fetchBlob(k.id, k.size, () => {});
+      }
+      if (b) cv = await imageSource(1, () => Promise.resolve(b)).render(0, 1100);
+    }
+    if (cv) {
+      const W = 1100; let c2 = cv;
+      if (cv.width > W) { c2 = document.createElement('canvas'); c2.width = W; c2.height = Math.round(cv.height * W / cv.width); const g = c2.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, 0, 0, c2.width, c2.height); }
+      const b = await new Promise((r) => c2.toBlob(r, 'image/jpeg', 0.82));
+      if (b) { await idbPut('covers', 'art:' + t.id, b); showArt(t.id, URL.createObjectURL(b)); }
+    }
+  } catch (e) { artTried.delete(t.id); }
+  finally { artBusy = false; setTimeout(pumpArt, 150); }
+}
+const _hydrateCovers = hydrateCovers;
+hydrateCovers = function (root) { _hydrateCovers(root); hydrateArts(root || document); };
+const _onCover = onCover;
+onCover = function (id) { _onCover(id); const u = COVURL.get(id); if (u) for (const el of $$('.ctbg[data-art="' + id + '"]')) setArt(el, u); };
 function seriesHref(s) {
   if (seriesType(s.id) === 'comics' && s.event) { const ev = eventOfSeries(s); if (ev) return 'data-event="' + esc(ev.key) + '"'; }
   return 'data-series="' + s.id + '"';
@@ -134,6 +201,12 @@ renderAccueil = function () {
   }
   v.innerHTML = h + '</div>'; hydrateCovers(v);
 };
+const BOOKI = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5z"/><path d="M12 6v13.5"/></svg>';
+// « Reprendre · King in Black #1 », comme le bouton de la maquette
+function goLabel(lr, t, name) {
+  const base = { 'Continuer': 'Reprendre', 'Reprendre l’écoute': 'Reprendre', 'Tome suivant': 'Lire la suite', 'Chapitre suivant': 'Écouter la suite' }[lr.label] || lr.label || 'Reprendre';
+  return t.title && t.title !== name ? base + ' · ' + t.title : base;
+}
 function uneHTML(lr) {
   const { t, p, s } = lr, part = seriesType(s.id), a = AMB_OF[part] || 'b', st = seriesStats(s), au = isAudio(t);
   const i = s.tomes.indexOf(t), next = s.tomes.slice(i, i + 6);
@@ -146,7 +219,7 @@ function uneHTML(lr) {
       '<h2 class="unet">' + esc(name) + '</h2>' +
       kick(esc([t.title !== name ? t.title : '', progressInfo(t, p)].filter(Boolean).join(' · '))) +
       (p ? '<span class="ctbar2"><i style="width:' + pct(p) + '%"></i></span>' : '') +
-      '<span class="uneact"><button class="btn primary press" data-open="' + t.id + '">' + PLAY + '<span class="bt">' + esc(lr.label || (au ? 'Reprendre l’écoute' : 'Reprendre')) + '</span></button>' +
+      '<span class="uneact"><button class="ctgo press" data-open="' + t.id + '"><span class="gi">' + (au ? PLAY : BOOKI) + '</span><span class="bt">' + esc(goLabel(lr, t, name)) + '</span></button>' +
       '<button class="ctlink big press" ' + seriesHref(s) + '>' + (ev ? 'L’ordre de lecture' : au ? 'Le livre' : 'La série') + ' <i>→</i></button></span>' +
     '</div>' +
     '<div class="unestrip">' + next.map((x) => '<button class="press" data-open="' + x.id + '" aria-label="' + esc(x.title) + '">' + covHTML(x, x.title) + '</button>').join('') + '</div>' +

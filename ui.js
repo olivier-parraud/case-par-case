@@ -915,6 +915,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['4.2.5', 'L’accueil reprend la maquette : l’image de fond de la une et des bandes est la couverture en noir et blanc, cadrée de près comme une case et teintée aux couleurs du rayon, sur les trois quarts de droite. Sur ordinateur, la suite de ta lecture se range en bas à droite de la une, le bouton devient « Reprendre · le tome », et chaque bande met le nom du rayon dans une colonne à gauche.'],
   ['4.2.4', 'Les couvertures des albums « non dispo » passent par la propre clé Google Books de SuGoy : elles ne s’arrêtent plus quand le quota commun de Google est épuisé.'],
   ['4.2', 'Tous les guides de Comics Tracker (Batman, Daredevil, X-Force, Green Lantern, Ultimate Spider-Man, Marvel cosmique) et ses 166 runs. Une version qui suit un auteur montre son run : « Avengers par Hickman » sur l’onglet Hickman de Secret Wars, « Venom par Donny Cates » sur Venom (Cates). Les albums « non dispo » ont maintenant leur couverture, quand Google Books la connaît.'],
   ['4.1', 'Comics façon Comics Tracker : chaque événement suit le guide de lecture du site (House of M, Civil War, Secret Invasion, Siege, King in Black, la saga Secret Wars de Hickman…), tout en cadres avec des flèches en serpent. Les albums que tu n’as pas sont quand même là, en pointillés, marqués « Non dispo ». Les tomes d’une série de comics passent aussi en cadres, et la page Comics montre les guides de lecture.'],
