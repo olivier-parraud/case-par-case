@@ -616,8 +616,10 @@ function lev1(a, b) { // au plus une lettre de différence (« Hulking » pour �
   if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
 }
+const noVol = (x) => x.replace(/\b(v|vol)\s?\d+\b/g, ' ').replace(/\s+/g, ' ').trim(); // « Venom v4 » = « Venom »
 function serClose(fs, ser) {
   if (fs === ser || sortW(fs) === sortW(ser)) return 2;
+  if (noVol(fs) !== fs || noVol(ser) !== ser) return serClose(noVol(fs), noVol(ser));
   // « King in Black - Scream » n'est pas « Absolute Carnage: Scream » : deux préfixes d'event différents ne vont pas ensemble
   const [pa, a] = stripEvP(fs), [pb, b] = stripEvP(ser);
   if (pa && pb && pa !== pb) return 0;
