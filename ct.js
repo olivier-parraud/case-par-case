@@ -419,13 +419,13 @@ const serClean = (x) => nrmT(x).replace(/\b(par|by)\b.*$/, '').replace(/[#°.]/g
 function parseRef(txt) {
   const t = String(txt || '').replace(/\u2060/g, '');
   const m = t.match(/^(.*?)(?:\b(tome|vol\.?|volume|t)\s*\.?\s*|\b(n°|no\.?|n)\s*|(#)\s*)0*(\d+(?:\.\d+)?)(?![\d])/i);
-  if (!m) return { ser: serClean(t), kind: '', num: '' };
+  if (!m) { const e = t.match(/^(.*?\S)\s+0*(\d{1,3})(?:\s*v\d+)?$/); if (e && serClean(e[1])) return { ser: serClean(e[1]), kind: 'i', num: String(+e[2]) }; return { ser: serClean(t), kind: '', num: '' }; }
   return { ser: serClean(m[1]), kind: m[2] ? 'v' : m[3] ? 'n' : 'i', num: String(+m[5]) };
 }
 let GIDX = null;
 function guideIndex() {
   if (GIDX && GIDX.at === (LIB && LIB.at)) return GIDX;
-  const keys = new Map(), sers = new Map();
+  const keys = new Map(), sers = new Map(), byNum = new Map();
   const add = (k, t) => { const a = keys.get(k); if (a) a.push(t); else keys.set(k, [t]); };
   for (const s of partSeries('comics')) {
     const ss = serClean(s.title.replace(/\(magazine\)/i, ''));
@@ -433,10 +433,13 @@ function guideIndex() {
     for (const t of s.tomes) {
       const generic = /^(n°|tome|#|hors|sp[ée]cial|annual|finale|one-?shot)/i.test(t.title);
       const own = parseRef(t.title), full = generic ? parseRef(s.title.replace(/\(magazine\)/i, '') + ' ' + t.title) : own;
-      for (const r of (generic ? [full] : [own])) if (r.num && r.ser) add(r.ser + '|' + r.kind + '|' + r.num, t);
+      for (const r of (generic ? [full] : [own])) {
+        if (r.num && r.ser) { add(r.ser + '|' + r.kind + '|' + r.num, t); if (r.kind === 'i') { const k = 'i|' + r.num; if (!byNum.has(k)) byNum.set(k, []); byNum.get(k).push([r.ser, t]); } }
+        else if (!r.num && r.ser && /\s-\s/.test(t.title)) { const k = 'i|1'; if (!byNum.has(k)) byNum.set(k, []); byNum.get(k).push([r.ser, t]); } // un one-shot : « King in Black - Marauders »
+      }
     }
   }
-  GIDX = { at: LIB && LIB.at, keys, sers };
+  GIDX = { at: LIB && LIB.at, keys, sers, byNum };
   return GIDX;
 }
 // Les numéros d'un contenu : « Venom #13-15, Web of Venom: Funeral Pyre » → [['venom','13'],['venom','14'],…]
@@ -457,8 +460,10 @@ function sameEra(s, yr) { if (!yr || !s) return true; const y = seriesYear(s); r
 // un numéro daté (« N° 15 · Mars 2013 ») se juge sur sa propre date, sinon sur celle de sa série
 function tomeEra(t, yr) { if (!yr) return true; const m = String(t.sub || '').match(/\b(19|20)\d{2}\b/); if (m) { const y = +m[0]; return y >= yr[0] - 1 && y <= yr[1] + 2; } return sameEra(seriesOf(t.s), yr); }
 const EXTRA_RE = /extra|hors[- ]s[ée]rie|sp[ée]cial|annual/i;
+let PREFER = null; // les fichiers de l'événement affiché passent d'abord
 function pickEra(arr, yr, ofT, title) {
-  const ok = (arr || []).filter((x) => (ofT ? tomeEra(x, yr) : sameEra(x, yr)));
+  let ok = (arr || []).filter((x) => (ofT ? tomeEra(x, yr) : sameEra(x, yr)));
+  if (ofT && PREFER) { const p = ok.filter((x) => PREFER.has(x.id)); if (p.length) ok = p; }
   if (ofT && !EXTRA_RE.test(title || '')) return ok.find((x) => !EXTRA_RE.test(x.sub || '')) || ok[0];
   return ok[0];
 }
@@ -473,7 +478,11 @@ function matchItem(it, years) {
   }
   // au numéro près : chaque épisode retrouvé prend sa place, les autres restent « non dispo »
   const iss = issuesOf(contents), list = []; let n = 0;
-  for (const [ser, num, lab] of iss) { const t = pickEra(G.keys.get(ser + '|i|' + num), yr, true); if (t) n++; list.push(t || { miss: lab }); }
+  for (const [ser, num, lab] of iss) {
+    const exact = G.keys.get(ser + '|i|' + num) || [];
+    const near = (G.byNum.get('i|' + num) || []).filter(([fs]) => fs !== ser && (fs.endsWith(' ' + ser) || ser.endsWith(' ' + fs))).map((x) => x[1]);
+    const t = pickEra(exact.concat(near), yr, true); if (t) n++; list.push(t || { miss: lab });
+  }
   if (n) { const t = list.find((x) => !x.miss); return { t, st: n >= iss.length ? 'have' : 'part', list: n >= iss.length || iss.length <= 12 ? list : list.filter((x) => !x.miss) }; }
   return { st: 'none' };
 }
@@ -519,6 +528,7 @@ let snkW = innerWidth;
 addEventListener('resize', () => { if (Math.abs(innerWidth - snkW) < 60) return; snkW = innerWidth; if (VIEW === 'event') renderEventView(route()); else if (VIEW === 'guide') renderGuide(route()); else if (VIEW === 'arc') renderAbsent(route()); });
 // Les parties d'un guide, avec tes fichiers retrouvés, et ce qui reste de ton dossier
 function guideSections(secs, own) {
+  PREFER = own && own.length ? new Set(own.map((t) => t.id)) : null;
   let h = '', n = 0, nd = 0; const used = new Set(), all = [];
   for (const [name, years, note, items] of secs) {
     const cells = [];
@@ -536,6 +546,7 @@ function guideSections(secs, own) {
   const cur = all.find((o) => o.t && POS[o.t.id] && !isDone(o.t, POS[o.t.id])) || all.find((o) => o.t && !(POS[o.t.id] && isDone(o.t, POS[o.t.id])));
   if (cur) cur.on = true;
   for (const sec of SNK) for (let i = 0; i < sec.length; i++) if (typeof sec[i] === 'object') sec[i] = frameCell(sec[i]);
+  PREFER = null;
   const rest = (own || []).filter((t) => !used.has(t.id));
   if (rest.length) h += '<section class="ctsec gsect rise">' + secHead('Aussi dans ton Drive', '<span class="ck">' + plural(rest.length, 'fichier') + ' hors du guide</span>') + snakeSlot(rest.map((t, i) => frameCell({ t, n: i + 1, title: t.title }))) + '</section>';
   return { h, n, nd, cur };
