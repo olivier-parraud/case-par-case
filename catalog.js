@@ -87,7 +87,8 @@ function gbCover(v) {
   return u;
 }
 async function gbFetch(q, n) {
-  const u = 'https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(q) + '&langRestrict=fr&printType=books&maxResults=' + (n || 40);
+  const k = (window.BOOKS_KEY || ls.get('cpc:bookskey', '')); // une clé à soi : le quota partagé de Google Books est souvent épuisé
+  const u = 'https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(q) + '&langRestrict=fr&printType=books&maxResults=' + (n || 40) + (k ? '&key=' + encodeURIComponent(k) : '');
   const r = await fetch(u);
   if (!r.ok) throw new Error('books ' + r.status);
   return ((await r.json()).items || []).map((i) => i.volumeInfo || {}).filter((v) => v.title);
