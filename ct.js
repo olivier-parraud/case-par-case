@@ -426,13 +426,14 @@ let GIDX = null;
 function guideIndex() {
   if (GIDX && GIDX.at === (LIB && LIB.at)) return GIDX;
   const keys = new Map(), sers = new Map();
-  const add = (k, t) => { if (!keys.has(k)) keys.set(k, t); };
+  const add = (k, t) => { const a = keys.get(k); if (a) a.push(t); else keys.set(k, [t]); };
   for (const s of partSeries('comics')) {
     const ss = serClean(s.title.replace(/\(magazine\)/i, ''));
-    if (ss && !sers.has(ss)) sers.set(ss, s);
+    if (ss) { const a = sers.get(ss); if (a) a.push(s); else sers.set(ss, [s]); }
     for (const t of s.tomes) {
-      const own = parseRef(t.title), full = /^(n°|tome|#|hors|spécial)/i.test(t.title) ? parseRef(s.title + ' ' + t.title) : own;
-      for (const r of [own, full]) if (r.num && r.ser) { add(r.ser + '|' + r.kind + '|' + r.num, t); if (r.kind === 'n') add(r.ser + '|v|' + r.num, t); }
+      const generic = /^(n°|tome|#|hors|sp[ée]cial|annual|finale|one-?shot)/i.test(t.title);
+      const own = parseRef(t.title), full = generic ? parseRef(s.title.replace(/\(magazine\)/i, '') + ' ' + t.title) : own;
+      for (const r of (generic ? [full] : [own])) if (r.num && r.ser) add(r.ser + '|' + r.kind + '|' + r.num, t);
     }
   }
   GIDX = { at: LIB && LIB.at, keys, sers };
@@ -443,23 +444,28 @@ function issuesOf(c) {
   const out = []; let last = '';
   for (const part of String(c || '').split(',')) {
     const m = part.match(/^(.*?)#\s*(\d+(?:\.\d+)?)(?:\s*-\s*(\d+))?/); if (!m) continue;
-    const ser = serClean(m[1]) || last; last = ser;
+    let ser = serClean(m[1]);
+    if (/^(annual|special|finale|one shot)$/.test(ser) && last) ser = last + ' ' + ser; else if (ser) last = ser; else ser = last;
     const a = +m[2], z = m[3] ? +m[3] : a;
     for (let i = a; i <= Math.min(z, a + 30); i++) out.push([ser, String(i)]);
   }
   return out;
 }
-function matchItem(it) {
-  const [tag, title, contents] = it, G = guideIndex(), r = parseRef(title);
+// L'époque compte : « New Avengers Vol. 1 » (2005) n'est pas le « New Avengers Tome 1 » de Hickman (2013)
+function yrRange(y) { const m = String(y || '').match(/(\d{4})(?:\D+(\d{4}))?/); return m ? [+m[1], +(m[2] || m[1])] : null; }
+function sameEra(s, yr) { if (!yr || !s) return true; const y = seriesYear(s); return !y || (y >= yr[0] - 2 && y <= yr[1] + 2); }
+const pickEra = (arr, yr, ofT) => (arr || []).find((x) => sameEra(ofT ? seriesOf(x.s) : x, yr));
+function matchItem(it, years) {
+  const [tag, title, contents] = it, G = guideIndex(), r = parseRef(title), yr = yrRange(years);
   if (r.num) {
-    const t = G.keys.get(r.ser + '|' + r.kind + '|' + r.num) || (r.kind === 'v' && G.keys.get(r.ser + '|n|' + r.num));
+    const t = pickEra(G.keys.get(r.ser + '|' + r.kind + '|' + r.num), yr, true);
     if (t) return { t, st: 'have' };
   } else {
-    const s = G.sers.get(r.ser) || (nrmT(title) === nrmT(tag) && G.sers.get(serClean(tag)));
+    const s = pickEra(G.sers.get(r.ser), yr) || (nrmT(title) === nrmT(tag) && pickEra(G.sers.get(serClean(tag)), yr));
     if (s) return { s, t: nextTome(s).t, st: 'have' };
   }
   const iss = issuesOf(contents); let first = null, n = 0;
-  for (const [ser, num] of iss) { const t = G.keys.get(ser + '|i|' + num); if (t) { n++; if (!first) first = t; } }
+  for (const [ser, num] of iss) { const t = pickEra(G.keys.get(ser + '|i|' + num), yr, true); if (t) { n++; if (!first) first = t; } }
   if (first) return { t: first, st: n >= iss.length ? 'have' : 'part' };
   return { st: 'none' };
 }
@@ -507,7 +513,7 @@ addEventListener('resize', () => { if (Math.abs(innerWidth - snkW) < 60) return;
 function guideSections(secs, own) {
   let h = '', n = 0, nd = 0; const used = new Set(), all = [];
   for (const [name, years, note, items] of secs) {
-    const cells = items.map((it) => { const m = matchItem(it); n++; if (m.st === 'none') nd++; if (m.t) used.add(m.t.id); const o = { ...m, n, tag: it[0], title: it[1], sub: it[2] }; all.push(o); return o; });
+    const cells = items.map((it) => { const m = matchItem(it, years); n++; if (m.st === 'none') nd++; if (m.t) used.add(m.t.id); const o = { ...m, n, tag: it[0], title: it[1], sub: it[2] }; all.push(o); return o; });
     h += '<section class="ctsec gsect rise">' + secHead(esc(name), years ? '<span class="ck">' + esc(years) + '</span>' : '') + (note ? '<p class="gnote">' + esc(note) + '</p>' : '') + snakeSlot(cells) + '</section>';
   }
   const cur = all.find((o) => o.t && POS[o.t.id] && !isDone(o.t, POS[o.t.id])) || all.find((o) => o.t && !(POS[o.t.id] && isDone(o.t, POS[o.t.id])));
@@ -599,7 +605,7 @@ function renderGuide(r) {
 function guideTiles() {
   return CT_GUIDES.map(([slug, title, secs]) => {
     SNK.length = 0; let n = 0, have = 0, cov = null;
-    for (const sec of secs) for (const it of sec[3]) { n++; const m = matchItem(it); if (m.st !== 'none') { have++; if (!cov && m.t) cov = m.t; } }
+    for (const sec of secs) for (const it of sec[3]) { n++; const m = matchItem(it, sec[1]); if (m.st !== 'none') { have++; if (!cov && m.t) cov = m.t; } }
     const yrs = secs.map((x) => x[1]).filter(Boolean);
     return '<button class="coltile press" data-guide="' + esc(slug) + '">' + (cov ? bgCover(cov, title, 'tl') : '') +
       '<span class="ctn2"><b>' + esc(title) + '</b><span class="ctchip">' + esc(yrs.length ? yrs[0].split('–')[0] + ' – ' + (yrs[yrs.length - 1].split('–')[1] || yrs[yrs.length - 1]) : '') + '</span></span>' +
