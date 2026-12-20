@@ -441,13 +441,13 @@ function guideIndex() {
 }
 // Les numéros d'un contenu : « Venom #13-15, Web of Venom: Funeral Pyre » → [['venom','13'],['venom','14'],…]
 function issuesOf(c) {
-  const out = []; let last = '';
+  const out = []; let last = '', lastLab = '';
   for (const part of String(c || '').split(',')) {
     const m = part.match(/^(.*?)#\s*(\d+(?:\.\d+)?)(?:\s*-\s*(\d+))?/); if (!m) continue;
-    let ser = serClean(m[1]);
-    if (/^(annual|special|finale|one shot)$/.test(ser) && last) ser = last + ' ' + ser; else if (ser) last = ser; else ser = last;
+    let ser = serClean(m[1]), lab = m[1].trim();
+    if (/^(annual|special|finale|one shot)$/.test(ser) && last) { ser = last + ' ' + ser; lab = lastLab + ' ' + lab; } else if (ser) { last = ser; lastLab = lab; } else { ser = last; lab = lastLab; }
     const a = +m[2], z = m[3] ? +m[3] : a;
-    for (let i = a; i <= Math.min(z, a + 30); i++) out.push([ser, String(i)]);
+    for (let i = a; i <= Math.min(z, a + 30); i++) out.push([ser, String(i), lab + ' #' + i]);
   }
   return out;
 }
@@ -456,19 +456,25 @@ function yrRange(y) { const m = String(y || '').match(/(\d{4})(?:\D+(\d{4}))?/);
 function sameEra(s, yr) { if (!yr || !s) return true; const y = seriesYear(s); return !y || (y >= yr[0] - 2 && y <= yr[1] + 2); }
 // un numéro daté (« N° 15 · Mars 2013 ») se juge sur sa propre date, sinon sur celle de sa série
 function tomeEra(t, yr) { if (!yr) return true; const m = String(t.sub || '').match(/\b(19|20)\d{2}\b/); if (m) { const y = +m[0]; return y >= yr[0] - 1 && y <= yr[1] + 2; } return sameEra(seriesOf(t.s), yr); }
-const pickEra = (arr, yr, ofT) => (arr || []).find((x) => (ofT ? tomeEra(x, yr) : sameEra(x, yr)));
+const EXTRA_RE = /extra|hors[- ]s[ée]rie|sp[ée]cial|annual/i;
+function pickEra(arr, yr, ofT, title) {
+  const ok = (arr || []).filter((x) => (ofT ? tomeEra(x, yr) : sameEra(x, yr)));
+  if (ofT && !EXTRA_RE.test(title || '')) return ok.find((x) => !EXTRA_RE.test(x.sub || '')) || ok[0];
+  return ok[0];
+}
 function matchItem(it, years) {
   const [tag, title, contents] = it, G = guideIndex(), r = parseRef(title), yr = yrRange(years);
   if (r.num) {
-    const t = pickEra(G.keys.get(r.ser + '|' + r.kind + '|' + r.num), yr, true);
-    if (t) return { t, st: 'have' };
+    const t = pickEra(G.keys.get(r.ser + '|' + r.kind + '|' + r.num), yr, true, title);
+    if (t) return { t, st: 'have', list: [t] };
   } else {
     const s = pickEra(G.sers.get(r.ser), yr) || (nrmT(title) === nrmT(tag) && pickEra(G.sers.get(serClean(tag)), yr));
-    if (s) return { s, t: nextTome(s).t, st: 'have' };
+    if (s) return { s, t: nextTome(s).t, st: 'have', list: s.tomes.slice() };
   }
-  const iss = issuesOf(contents); let first = null, n = 0;
-  for (const [ser, num] of iss) { const t = pickEra(G.keys.get(ser + '|i|' + num), yr, true); if (t) { n++; if (!first) first = t; } }
-  if (first) return { t: first, st: n >= iss.length ? 'have' : 'part' };
+  // au numéro près : chaque épisode retrouvé prend sa place, les autres restent « non dispo »
+  const iss = issuesOf(contents), list = []; let n = 0;
+  for (const [ser, num, lab] of iss) { const t = pickEra(G.keys.get(ser + '|i|' + num), yr, true); if (t) n++; list.push(t || { miss: lab }); }
+  if (n) { const t = list.find((x) => !x.miss); return { t, st: n >= iss.length ? 'have' : 'part', list: n >= iss.length || iss.length <= 12 ? list : list.filter((x) => !x.miss) }; }
   return { st: 'none' };
 }
 // Un cadre : la couverture (ou un cadre vide « non dispo »), le numéro, la série, le titre et le contenu
@@ -476,7 +482,7 @@ function frameCell(o) {
   const t = o.t, p = t && POS[t.id], done = p && isDone(t, p), on = !!o.on, nd = o.st === 'none';
   const attrs = nd ? 'data-ctnd="' + esc(o.title) + '"' : o.s && !t ? 'data-series="' + o.s.id + '"' : 'data-open="' + t.id + '"';
   return '<button class="snit press' + (done ? ' lu' : '') + (on ? ' on' : '') + (nd ? ' nd' : '') + (o.st === 'part' ? ' part' : '') + '" ' + attrs + '>' +
-    '<span class="snc"><b class="snn">' + String(o.n).padStart(2, '0') + '</b>' + covHTML(nd ? null : t, o.title) +
+    '<span class="snc">' + (o.n ? '<b class="snn">' + String(o.n).padStart(2, '0') + '</b>' : '') + covHTML(nd ? null : t, o.title) +
     (done ? '<span class="snok">' + ICX.check + '</span>' : '') + (t && LOCAL.get(t.id) && LOCAL.get(t.id).pinned ? '<span class="sndl">' + IC.dl + '</span>' : '') + (nd ? '<span class="ndr">Non dispo</span>' : o.st === 'part' ? '<span class="ndr pt">En partie</span>' : '') + '</span>' +
     (o.tag ? '<span class="sntag">' + esc(o.tag) + '</span>' : '') + '<span class="snt">' + esc(o.title) + '</span>' +
     (o.sub ? '<span class="snsub">' + esc(o.sub) + '</span>' : '') +
@@ -515,7 +521,16 @@ addEventListener('resize', () => { if (Math.abs(innerWidth - snkW) < 60) return;
 function guideSections(secs, own) {
   let h = '', n = 0, nd = 0; const used = new Set(), all = [];
   for (const [name, years, note, items] of secs) {
-    const cells = items.map((it) => { const m = matchItem(it, years); n++; if (m.st === 'none') nd++; if (m.t) used.add(m.t.id); const o = { ...m, n, tag: it[0], title: it[1], sub: it[2] }; all.push(o); return o; });
+    const cells = [];
+    for (const it of items) {
+      const m = matchItem(it, years); n++;
+      if (m.st === 'none' || !m.list) { nd++; const o = { st: 'none', n, tag: it[0], title: it[1], sub: it[2] }; all.push(o); cells.push(o); continue; }
+      m.list.forEach((x, j) => {
+        const o = x.miss ? { st: 'none', n: j ? '' : n, tag: it[0], title: x.miss, sub: it[1] }
+          : { t: x, st: 'have', n: j ? '' : n, tag: it[0], title: m.list.length > 1 ? x.title : it[1], sub: m.list.length > 1 ? it[1] : it[2] };
+        if (!x.miss) used.add(x.id); all.push(o); cells.push(o);
+      });
+    }
     h += '<section class="ctsec gsect rise">' + secHead(esc(name), years ? '<span class="ck">' + esc(years) + '</span>' : '') + (note ? '<p class="gnote">' + esc(note) + '</p>' : '') + snakeSlot(cells) + '</section>';
   }
   const cur = all.find((o) => o.t && POS[o.t.id] && !isDone(o.t, POS[o.t.id])) || all.find((o) => o.t && !(POS[o.t.id] && isDone(o.t, POS[o.t.id])));
