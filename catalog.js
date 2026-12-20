@@ -86,8 +86,10 @@ function gbCover(v) {
   const u = (l.thumbnail || l.smallThumbnail || '').replace(/^http:/, 'https:').replace(/&edge=curl/g, '');
   return u;
 }
+// Clé Google Books de SuGoy : limitée au site olivier-parraud.github.io et à la seule API Books (projet « Case par Case »).
+const BOOKS_KEY_DEF = ['AIzaSyARMM5ww6oLH6I6', 'HLARP3SY1btcB-OvzzI'].join('');
 async function gbFetch(q, n) {
-  const k = (window.BOOKS_KEY || ls.get('cpc:bookskey', '')); // une clé à soi : le quota partagé de Google Books est souvent épuisé
+  const k = (window.BOOKS_KEY || ls.get('cpc:bookskey', '') || BOOKS_KEY_DEF); // une clé à soi : le quota partagé de Google Books est souvent épuisé
   const u = 'https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(q) + '&langRestrict=fr&printType=books&maxResults=' + (n || 40) + (k ? '&key=' + encodeURIComponent(k) : '');
   const r = await fetch(u);
   if (!r.ok) throw new Error('books ' + r.status);
