@@ -41,3 +41,37 @@ const CT_EVENT_GUIDE = {
   'Siege': ['marvel-2004-2012', ['Siege']], 'Fear Itself': ['marvel-2004-2012', ['Fear Itself']],
   'Avengers vs X-Men': ['marvel-2004-2012', ['Avengers vs X-Men']], 'L’Âge des héros': ['marvel-2004-2012', ['L\'Âge des héros']]
 };
+
+/* La « version complète » d'un guide : le même ordre que Comics Tracker, numéro par numéro, avec tous les tie-ins de l'event
+   glissés entre les numéros principaux (ordre de parution, d'après comicbookreadingorders.com et les éditions Panini). */
+const I1 = (tag, ref) => [tag, ref, ref];
+const CT_FULL = {
+  'king-in-black': [
+    ["Le Venom de Donny Cates", "2018–2019", "", CT_GUIDES.find((g) => g[0] === 'king-in-black')[2][0][3]],
+    ["Absolute Carnage", "2019", "", CT_GUIDES.find((g) => g[0] === 'king-in-black')[2][1][3]],
+    ["Avant l'arrivée de Knull", "2020", "Le prélude direct : la fin d'Empyre et Atlantis Attacks, juste avant l'arrivée de Knull.", [
+      ["Venom", "Venom Tome 6: Venom Island", "Venom #21-25"], ["Venom", "Venom Tome 7: Ailleurs", "Venom #26-30"],
+      I1("Web of Venom", "Web of Venom: Empyre's End #1"), ["Atlantis Attacks", "Atlantis Attacks", "Atlantis Attacks #1-5"]]],
+    ["King in Black", "2020–2021", "Tout l'event dans l'ordre : la série principale, Venom et chaque tie-in à sa place.", [
+      I1("King in Black", "King in Black #1"), I1("King in Black", "King in Black: Immortal Hulk #1"),
+      ["The Union", "The Union #1-2", "Union #1-2"], I1("Black Cat", "Black Cat #1"), ["Spider-Woman", "Spider-Woman #7-8", "Spider-Woman #7-8"],
+      I1("Guardians of the Galaxy", "Guardians of the Galaxy #10"), I1("Venom", "Venom #31"),
+      I1("King in Black", "King in Black #2"), I1("King in Black", "King in Black: Return of the Valkyries #1"), I1("King in Black", "King in Black: Gwenom vs. Carnage #1"),
+      I1("King in Black", "King in Black: Planet of the Symbiotes #1"), I1("Venom", "Venom #32"), I1("King in Black", "King in Black: Iron Man/Doom #1"),
+      ["King in Black", "King in Black: Thunderbolts #1-3", "King in Black: Thunderbolts #1-3"], I1("King in Black", "King in Black: Gwenom vs. Carnage #2"),
+      ["S.W.O.R.D.", "S.W.O.R.D. #2-3", "S.W.O.R.D. #2-3"],
+      I1("King in Black", "King in Black #3"), I1("King in Black", "King in Black: Black Knight #1"), I1("King in Black", "King in Black: Marauders #1"),
+      I1("King in Black", "King in Black: Return of the Valkyries #2"), I1("King in Black", "King in Black: Black Panther #1"),
+      ["Daredevil", "Daredevil #26-27", "Daredevil #26-27"], I1("Deadpool", "Deadpool #10"), ["Savage Avengers", "Savage Avengers #17-19", "Savage Avengers #17-19"],
+      I1("Miles Morales", "Miles Morales: Spider-Man #23"), ["Black Cat", "Black Cat #2-3", "Black Cat #2-3"], I1("Venom", "Venom #33"),
+      I1("King in Black", "King in Black #4"), I1("King in Black", "King in Black: Captain America #1"), I1("King in Black", "King in Black: Gwenom vs. Carnage #3"),
+      I1("King in Black", "King in Black: Planet of the Symbiotes #2"), I1("King in Black", "King in Black: Scream #1"), I1("King in Black", "King in Black: Return of the Valkyries #3"),
+      I1("Fantastic Four", "Fantastic Four #29"), I1("Venom", "Venom #34"), I1("S.W.O.R.D.", "S.W.O.R.D. #4"), I1("Fantastic Four", "Fantastic Four #30"), I1("Avengers", "Avengers #45"),
+      I1("King in Black", "King in Black: Spider-Man #1"), I1("King in Black", "King in Black: Wiccan and Hulkling #1"), I1("King in Black", "King in Black: Return of the Valkyries #4"),
+      I1("King in Black", "King in Black: Ghost Rider #1"), I1("King in Black", "King in Black #5"), I1("King in Black", "King in Black: Planet of the Symbiotes #3"),
+      ["Venom", "Venom #35 (Venom #200)", "Venom #35"]]],
+    ["En marge de l'event", "2020–2021", "Se lit à part : Peter Parker croise Knull des années avant l'event, et Namor raconte sa propre guerre contre les symbiotes.", [
+      ["Symbiote Spider-Man", "Symbiote Spider-Man: King in Black", "Symbiote Spider-Man: King in Black #1-5"],
+      ["King in Black", "King in Black: Namor #1-5", "King in Black: Namor #1-5"]]]
+  ]
+};
