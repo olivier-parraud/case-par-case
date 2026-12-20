@@ -469,6 +469,24 @@ function pickEra(arr, yr, ofT, title) {
 }
 function matchItem(it, years) {
   const [tag, title, contents] = it, G = guideIndex(), r = parseRef(title), yr = yrRange(years);
+  const issueLevel = (only) => {
+    const iss = issuesOf(contents), list = []; let n = 0;
+    for (const [ser, num, lab] of iss) {
+      const exact = G.keys.get(ser + '|i|' + num) || [];
+      const near = (G.byNum.get('i|' + num) || []).filter(([fs]) => fs !== ser && (fs.endsWith(' ' + ser) || ser.endsWith(' ' + fs))).map((x) => x[1]);
+      let cand = exact.concat(near); if (only) cand = cand.filter((x) => only.has(x.id));
+      const t = pickEra(cand, yr, true); if (t) n++; list.push(t || { miss: lab });
+    }
+    if (!n) return null;
+    const t = list.find((x) => !x.miss);
+    return { t, st: n >= iss.length ? 'have' : 'part', list: n >= iss.length || iss.length <= 12 ? list : list.filter((x) => !x.miss) };
+  };
+  // 1. d'abord les fichiers de l'événement affiché : la même édition, puis les mêmes épisodes
+  if (PREFER) {
+    for (const id of PREFER) { const t = TOMES.get(id); if (!t) continue; const q = parseRef(t.title); if (q.ser && q.ser === r.ser && q.num === r.num && (!r.num || q.kind === r.kind || (q.kind === 'v' && r.kind === 'v'))) return { t, st: 'have', list: [t] }; }
+    const m = issueLevel(PREFER); if (m) return m;
+  }
+  // 2. ailleurs dans ta bibliothèque : la même édition (de la même époque), la série entière, puis les épisodes
   if (r.num) {
     const t = pickEra(G.keys.get(r.ser + '|' + r.kind + '|' + r.num), yr, true, title);
     if (t) return { t, st: 'have', list: [t] };
@@ -476,15 +494,7 @@ function matchItem(it, years) {
     const s = pickEra(G.sers.get(r.ser), yr) || (nrmT(title) === nrmT(tag) && pickEra(G.sers.get(serClean(tag)), yr));
     if (s) return { s, t: nextTome(s).t, st: 'have', list: s.tomes.slice() };
   }
-  // au numéro près : chaque épisode retrouvé prend sa place, les autres restent « non dispo »
-  const iss = issuesOf(contents), list = []; let n = 0;
-  for (const [ser, num, lab] of iss) {
-    const exact = G.keys.get(ser + '|i|' + num) || [];
-    const near = (G.byNum.get('i|' + num) || []).filter(([fs]) => fs !== ser && (fs.endsWith(' ' + ser) || ser.endsWith(' ' + fs))).map((x) => x[1]);
-    const t = pickEra(exact.concat(near), yr, true); if (t) n++; list.push(t || { miss: lab });
-  }
-  if (n) { const t = list.find((x) => !x.miss); return { t, st: n >= iss.length ? 'have' : 'part', list: n >= iss.length || iss.length <= 12 ? list : list.filter((x) => !x.miss) }; }
-  return { st: 'none' };
+  return issueLevel(null) || { st: 'none' };
 }
 // Un cadre : la couverture (ou un cadre vide « non dispo »), le numéro, la série, le titre et le contenu
 function frameCell(o) {
