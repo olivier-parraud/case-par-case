@@ -644,24 +644,25 @@ function runCredit(run) {
 }
 
 /* ---------- Les couvertures des albums « non dispo », trouvées dans Google Books ---------- */
-const NDQ = []; let ndBusy = 0, ndIO = null;
+const NDQ = []; let ndBusy = 0, ndIO = null, ndPause = 0;
+// Google Books limite le nombre de questions par minute : une à la fois, espacées, et on patiente s'il dit « trop »
 function ndCover(title) {
-  return cached('ndc:' + norm(title), 30 * 864e5, async () => {
+  return cached('ndc2:' + norm(title), 30 * 864e5, async () => {
     const want = volNum(title), base = baseTitle(title.replace(/\s*\(\d{4}\)\s*/, ' ')).replace(/[:–—]+\s*$/, '').trim();
     const score = (v) => { const full = v.title + (v.subtitle ? ' ' + v.subtitle : ''); const nb = norm(baseTitle(v.title)), wb = norm(base); if (!gbCover(v)) return -1; let sc = 0; if (nb === wb) sc += 3; else if (nb.includes(wb) || wb.includes(nb)) sc += 1.5; else return -1; const n = volNum(full); if (want < 999) { if (n === want) sc += 3; else if (n < 999) return -1; } return sc; };
-    for (const q of ['intitle:"' + base + '"' + (want < 999 ? ' ' + want : ''), base + ' comics']) {
-      const vols = await gbFetch(q, 20).catch(() => []);
-      const best = vols.map((v) => [score(v), v]).filter((x) => x[0] > 0).sort((a, b) => b[0] - a[0])[0];
-      if (best) return gbCover(best[1]);
-    }
-    return '';
+    const vols = await gbFetch('intitle:"' + base + '"' + (want < 999 ? ' ' + want : ''), 20); // une erreur (429…) n'est pas gardée : on réessaiera
+    const best = vols.map((v) => [score(v), v]).filter((x) => x[0] > 0).sort((a, b) => b[0] - a[0])[0];
+    return best ? gbCover(best[1]) : '';
   });
 }
 function pumpNd() {
-  while (ndBusy < 2 && NDQ.length) {
-    const el = NDQ.shift(); ndBusy++;
-    ndCover(el.dataset.ndt).then((u) => { if (u) { const img = $('.cov img', el); if (img) { setCovImg(img, u); el.classList.add('hascov'); } } }).catch(() => {}).finally(() => { ndBusy--; pumpNd(); });
-  }
+  if (ndBusy || !NDQ.length) return;
+  if (Date.now() < ndPause) { setTimeout(pumpNd, ndPause - Date.now() + 50); return; }
+  const el = NDQ.shift(); if (!el.isConnected) { pumpNd(); return; }
+  ndBusy = 1;
+  ndCover(el.dataset.ndt).then((u) => { if (u) { const img = $('.cov img', el); if (img) { setCovImg(img, u); el.classList.add('hascov'); } } })
+    .catch((e) => { if (/429|403/.test(String(e && e.message))) { ndPause = Date.now() + 90000; NDQ.unshift(el); } })
+    .finally(() => { ndBusy = 0; setTimeout(pumpNd, 900); });
 }
 function wantNdCovers(root) {
   if (!navigator.onLine) return;
