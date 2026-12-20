@@ -638,7 +638,13 @@ function runFor(s) {
   RUNFOR.set(key, best);
   return best;
 }
-const runSecs = (run) => run[3].map(([name, items]) => [name || 'Ordre de lecture', '', '', items.map((it) => ['', it, ''])]);
+// Les runs ne donnent que le titre des tomes : on reprend leur contenu (les numéros) dans les guides quand il y est
+let CONTENTS = null;
+function contentsOf(title) {
+  if (!CONTENTS) { CONTENTS = new Map(); for (const g of CT_GUIDES) for (const sec of g[2]) for (const [, t, c] of sec[3]) { if (!c) continue; const k = nrmT(t), a = CONTENTS.get(k); CONTENTS.set(k, a ? a + ', ' + c : c); } }
+  return CONTENTS.get(nrmT(title)) || '';
+}
+const runSecs = (run) => run[3].map(([name, items]) => [name || 'Ordre de lecture', '', '', items.map((it) => ['', it, contentsOf(it)])]);
 function runCredit(run) {
   return '<a class="gcred rise" href="https://comics-tracker.net/run/' + esc(run[0]) + '" target="_blank" rel="noopener">Ordre de lecture : ' + esc(run[1]) + ' · <b>Comics Tracker</b> ↗</a>';
 }
