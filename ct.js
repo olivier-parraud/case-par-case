@@ -203,6 +203,11 @@ renderAccueil = function () {
 };
 const BOOKI = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5z"/><path d="M12 6v13.5"/></svg>';
 // « Reprendre · King in Black #1 », comme le bouton de la maquette
+// « N° 18 » ou « Tome 3 » seuls ne disent rien hors de leur série : on y remet son nom (« Top BD n°18 »)
+function tomeName(t) {
+  const s = seriesOf(t.s), m = /^(?:n°|no\.?|tome|vol\.?|volume|#)?\s*(\d+)$/i.exec(String(t.title || '').trim());
+  return m && s ? s.title + (/^\d/.test(t.title.trim()) || /^n/i.test(t.title.trim()) ? ' n°' + +m[1] : ' ' + t.title.trim()) : t.title;
+}
 function goLabel(lr, t, name) {
   const base = { 'Continuer': 'Reprendre', 'Reprendre l’écoute': 'Reprendre', 'Tome suivant': 'Lire la suite', 'Chapitre suivant': 'Écouter la suite' }[lr.label] || lr.label || 'Reprendre';
   return t.title && t.title !== name ? base + ' · ' + t.title : base;
@@ -824,7 +829,7 @@ renderEventView = function (r) {
     (nd ? '<span><b class="on">' + nd + '</b>' + kick('non dispo') + '</span>' : '<span><b>' + st.done + '</b>' + kick('lus') + '</span>') + '</div>';
   // avec les deux choix, le bouton reprend là où tu en es dans la liste affichée
   const ct = two && gcur && gcur.t, cs = ct ? seriesOf(ct.s) || s : s;
-  const goTxt = ct ? (POS[ct.id] && !isDone(ct, POS[ct.id]) ? 'Reprendre · ' : Object.keys(POS).some((id) => eventFiles(ev).some((t) => t.id === id)) ? 'Lire la suite · ' : 'Commencer · ') + ct.title : goLabel(n, n.t, ev.name);
+  const goTxt = ct ? (POS[ct.id] && !isDone(ct, POS[ct.id]) ? 'Reprendre · ' : Object.keys(POS).some((id) => eventFiles(ev).some((t) => t.id === id)) ? 'Lire la suite · ' : 'Commencer · ') + tomeName(ct) : goLabel(n, n.t, ev.name);
   const acts = '<div class="ctacts"><button class="ctgo press" data-open="' + (ct ? ct.id : n.t.id) + '"' + (!ct && n.done ? ' data-at="start"' : '') + '><span class="gi">' + BOOKI + '</span><span class="bt">' + esc(goTxt) + '</span></button>' +
     '<button class="ctsq press" data-dlall="' + cs.id + '" aria-label="Tout télécharger sur cet appareil" title="Tout télécharger">' + IC.dl + '</button></div>';
   const hero = evHead(ev.year, kick(esc(kickTxt + (run ? ' · Run : ' + run[1] : ''))) + '<h1 class="pt evt">' + esc(ev.name) + '</h1>' + (info.by ? kick('<b>' + esc(info.by) + '</b>') : ''), stats + acts) + seg + (two ? gmodeSeg(g[0]) : '');
@@ -929,7 +934,7 @@ function renderGuide(r) {
   v.innerHTML = navbar({ back: r.from || 'Comics', title: g[1] }) + '<div class="page ctpage">' + (cur ? bgCover(cur, g[1], 'bn tp') : '') +
     evHead((span.match(/\d{4}/) || [''])[0], kick(esc(['Guide de lecture', span].filter(Boolean).join(' · '))) + '<h1 class="pt evt">' + esc(g[1]) + '</h1>',
       '<div class="evst"><span><b>' + (expanded ? res.nf : res.n) + '</b>' + kick(expanded ? 'numéros' : 'albums') + '</span><span><b>' + (expanded ? res.nf - res.ndf : res.n - res.nd) + '</b>' + kick('dans ton Drive') + '</span><span><b class="on">' + (expanded ? res.ndf : res.nd) + '</b>' + kick('non dispo') + '</span></div>' +
-      (cur ? '<div class="ctacts"><button class="ctgo press" data-open="' + cur.id + '"><span class="gi">' + BOOKI + '</span><span class="bt">Reprendre · ' + esc(cur.title) + '</span></button></div>' : '')) + (two ? gmodeSeg(g[0]) : '') +
+      (cur ? '<div class="ctacts"><button class="ctgo press" data-open="' + cur.id + '"><span class="gi">' + BOOKI + '</span><span class="bt">' + (POS[cur.id] ? 'Reprendre · ' : 'Lire · ') + esc(tomeName(cur)) + '</span></button></div>' : '')) + (two ? gmodeSeg(g[0]) : '') +
     res.h + '<div class="gfootrow rise">' + guideCredit(g[0], g[1]) + '</div></div>';
   hydrateCovers(v); fillSnakes(v); paintSegs(v);
 }

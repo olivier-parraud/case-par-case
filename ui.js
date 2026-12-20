@@ -915,6 +915,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['4.3.5', 'Le bouton d’un guide dit « Lire » tant que tu n’as pas ouvert l’album, et donne son vrai nom : « Top BD n°18 » plutôt que « N° 18 ».'],
   ['4.3.4', 'Nouveau guide de lecture : « Guide lecture Doom », repris de la page Avengers: Doomsday de Comics Tracker. Six étapes pour connaître Fatalis : Books of Doom, Triomphe et Tourment (Top BD n°18), les Fantastic Four puis les Avengers de Hickman jusqu’à Secret Wars, Infamous Iron Man et le Doctor Doom de Cantwell. Il est dans Comics › Guides de lecture, juste après la saga Secret Wars.'],
   ['4.3.3', 'Deux choix clairs sur les événements et les guides : « Histoire principale » et « Histoire complète », à la place des versions (« Hickman », « Épisodes »…). Pour Secret Wars, comme sur Comics Tracker : l’histoire principale, ce sont les 5 tomes du parcours Débutant (Avengers, New Avengers, Time Runs Out 1 et 2, Secret Wars) ; l’histoire complète, les 42 albums du guide. Tes différentes versions de l’event sont réunies : SuGoy prend dans chacune les fichiers dont il a besoin. Pour King in Black : l’histoire principale suit le guide de Comics Tracker, l’histoire complète range tous tes numéros.'],
   ['4.3.2', 'Les tuiles de la page Comics (collections, guides de lecture, tes runs) sont plus grandes : on voit mieux leur couverture, et leurs titres sont plus gros.'],
