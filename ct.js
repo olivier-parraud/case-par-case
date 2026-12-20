@@ -520,8 +520,22 @@ function collTiles() {
   }).join('');
 }
 // ces numéros, déjà dans ton Drive dans une autre édition ? (le titre factice force la recherche numéro par numéro)
+let EDYRS = null;
 function collAlready(it) {
   if (!it[3]) return null;
+  // d'abord une édition de ton Drive qui contient déjà tous ces numéros (son contenu vient des guides : « Secret Wars » = Secret Wars #0-9)
+  // (et de la même époque : les New Avengers #1-6 de Bendis ne sont pas ceux de Hickman)
+  const want = new Set(issuesOf(it[3]).map((x) => x[0] + '|' + x[1])), iy = yrRange(it[4]);
+  if (!EDYRS) { EDYRS = new Map(); for (const g of CT_GUIDES) for (const sec of g[2]) for (const x of sec[3]) if (sec[1] && !EDYRS.has(nrmT(x[1]))) EDYRS.set(nrmT(x[1]), yrRange(sec[1])); }
+  let best = null;
+  if (want.size) for (const s of partSeries('comics')) for (const t of s.tomes) {
+    const c = contentsOf(t.title); if (!c) continue;
+    const ey = EDYRS.get(nrmT(t.title)); if (iy && ey && (iy[1] < ey[0] - 2 || iy[0] > ey[1] + 1)) continue;
+    const has = new Set(issuesOf(c).map((x) => x[0] + '|' + x[1])); let n = 0; for (const k of want) if (has.has(k)) n++;
+    if (n === want.size) return { t, st: 'have', list: null };
+    if (n >= Math.max(2, want.size * .75) && (!best || n > best.n)) best = { t, st: 'most', n, of: want.size, list: null };
+  }
+  if (best) return best;
   const save = PREFER; PREFER = null;
   try { const m = matchItem(['', '#1-1', it[3]], it[4]); return m && m.st !== 'none' && m.t ? m : null; } catch (e) { return null; } finally { PREFER = save; SNK.length = 0; }
 }
@@ -572,7 +586,7 @@ function mhSheet(c, it) {
   let alr = '';
   if (al) {
     const have = al.list ? al.list.filter((x) => !x.miss).length : 1, tot = al.list ? al.list.length : 1, s = seriesOf(al.t.s);
-    alr = '<div class="mhalr"><span class="ck">' + (al.st === 'have' ? 'Ces numéros sont déjà dans ton Drive' : have + ' numéro' + (have > 1 ? 's' : '') + ' sur ' + tot + ' déjà dans ton Drive') + ', dans une autre édition</span>' +
+    alr = '<div class="mhalr"><span class="ck">' + (al.st === 'have' ? 'Ces numéros sont déjà dans ton Drive' : al.st === 'most' ? al.n + ' numéros sur ' + al.of + ' sont déjà dans ton Drive' : have + ' numéro' + (have > 1 ? 's' : '') + ' sur ' + tot + ' déjà dans ton Drive') + ', dans une autre édition</span>' +
       '<button class="ctgo sm press" data-open="' + al.t.id + '"><span class="gi">' + BOOKI + '</span><span class="bt">' + esc(tomeName(al.t) + (s && s.title !== al.t.title && !tomeName(al.t).startsWith(s.title) ? ' · ' + s.title : '')) + '</span></button></div>';
   }
   openSheet('<div class="panel mhsh"><div class="mhshh"><div class="mhshc">' + covHTML(null, it[1]) + '</div><div class="mhsht">' + kick(esc(c.name + ' · ' + c.ed)) + '<h2>' + esc(it[1]) + '</h2>' +
