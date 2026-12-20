@@ -276,15 +276,52 @@ function renderPart(p, r) {
   if (!list.length && !(p === 'comics' && cur === 'edit')) {
     h += '<div class="empty rise"><h2>Rien ici pour l’instant</h2><span>Range tes ' + (p === 'livre' ? 'livres' : p === 'manga' ? 'mangas' : 'comics') + ' dans Google Drive › <b>' + esc(ROOT.name) + '</b>, un dossier par série. Ils apparaîtront ici tout seuls.</span></div>';
   } else if (p === 'manga') h += mangaBody(list, cur);
-  else if (p === 'comics') h += cur === 'tout' ? gridSec('Toutes les séries', list) : '<section class="ctsec rise">' + secHead('Guides de lecture', '<span class="ck">Comics Tracker</span>') + '<div class="coltiles">' + guideTiles() + '</div></section>' + runTiles(list) + comicsBody(list);
+  else if (p === 'comics') h += cur === 'tout' ? gridSec('Toutes les séries', list) : comicsEditBody(list);
   else h += livresBody(list, cur);
   const key = p + '/' + cur, same = v.dataset.ctk === key; v.dataset.ctk = key;
   v.innerHTML = h + '</div>'; if (!same) v.scrollTop = 0; hydrateCovers(v); matchAll();
+  // la frise démarre juste avant le premier événement de ton Drive
+  const cs = $('.chstrip', v), f = cs && $('.chi.on', cs); if (cs && f && !same) cs.scrollLeft = Math.max(0, f.offsetLeft - f.offsetWidth - 28);
 }
-function gridSec(title, list, note) {
+/* La page Comics comme la maquette : Marvel en pleine largeur, les autres éditeurs côte à côte, les personnages en ronds,
+   la frise des grands événements Marvel, puis les guides de lecture et les runs de Comics Tracker. */
+function comicsEditBody(list) {
+  const pubs = comicsBody(list, true);
+  let h = (pubs[0] || '') + (pubs.length > 1 ? '<div class="pubcols">' + pubs.slice(1).join('') + '</div>' : '');
+  h += persoStrip() + chronoStrip();
+  h += '<section class="ctsec rise">' + secHead('Guides de lecture', '<span class="ck">Comics Tracker</span>') + '<div class="coltiles">' + guideTiles() + '</div></section>' + runTiles(list);
+  return h;
+}
+function persoStrip() {
+  const cx = buildComics(), hs = cx.heroes.slice().sort((a, b) => b.items.length - a.items.length || natural(a.name, b.name)).slice(0, 7);
+  if (!hs.length) return '';
+  return '<section class="ctsec rise">' + secHead('Par personnage', '<button class="ctlink ck press" data-persos="perso">Tout voir ›</button>') +
+    '<div class="persos">' + hs.map((x) => '<button class="perso press" data-hero="' + esc(x.name) + '">' + avatarHTML(x) + '<span>' + esc(x.name) + '</span></button>').join('') + '</div></section>';
+}
+function chronoStrip() {
+  const ents = chronoFil('marvel').filter((e) => e.kind === 'Événement');
+  if (!ents.length) return '';
+  return '<section class="ctsec rise">' + secHead('Chronologie Marvel', '<button class="ctlink ck press" data-tab="chrono">Voir toute la chronologie ›</button>') +
+    '<div class="chbox"><div class="chstrip">' + ents.map((e) => '<button class="chi press' + (e.absent ? '' : ' on') + '" ' + e.go + '><span class="y">' + e.year + '</span><span class="ln"><i></i></span>' +
+      '<b>' + esc(e.name) + '</b><span class="ck">' + (e.absent ? 'Absent de ton Drive' : 'Dans ton Drive') + '</span></button>').join('') + '</div></div></section>';
+}
+const MKPICK = {};
+function gridSec(title, list, note, cls) {
   if (!list.length) return '';
-  return '<section class="ctsec rise">' + secHead(title, '<span class="ck">' + esc(note || plural(list.length, 'série')) + '</span>') + '<div class="ctgrid">' +
+  return '<section class="ctsec rise">' + secHead(title, '<span class="ck">' + esc(note || plural(list.length, 'série')) + '</span>') + '<div class="ctgrid' + (cls ? ' ' + cls : '') + '">' +
     lastTouchedSeries(list).map((s) => { const st = seriesStats(s); return card(s, s.audio ? 'Livre audio' : plural(st.n, unitOf(s) || 'tome') + (st.done ? ' · ' + st.done + ' lu' + (st.done > 1 ? 's' : '') : ''), st.started && st.done < st.n ? Math.max(4, Math.round(100 * st.done / st.n)) : null); }).join('') + '</div></section>';
+}
+/* Livres : la grande carte « Reprendre l'écoute » de la maquette, pochette carrée à gauche */
+function livreHero(list) {
+  const s = lastTouchedSeries(list).find((x) => lastTouched(x)); if (!s) return '';
+  const n = nextTome(s); if (n.done) return '';
+  const au = !!s.audio, parts = s.title.split(/\s+[–—-]\s+/), title = parts[0], sub = parts.slice(1).join(' – ');
+  const info = [n.t.title !== s.title ? n.t.title : '', n.p ? (au ? 'Encore ' + fmtTime(n.p.n - n.p.p) : 'Page ' + (n.p.p + 1) + ' sur ' + n.p.n) : ''].filter(Boolean).join(' · ');
+  return '<div class="lhero rise"><button class="lhcov press' + (au ? ' sq' : '') + '" data-open="' + n.t.id + '">' + covHTML(coverTome(s), s.title) + (au ? '<span class="lhic">' + I.head + '</span>' : '') + '</button>' +
+    '<div class="lhtx">' + kick(au ? 'Reprendre l’écoute · livre audio' : 'Reprendre la lecture · roman') + '<button class="lht press" ' + seriesHref(s) + '>' + esc(title) + '</button>' +
+    (sub ? '<span class="lhs">' + esc(sub) + '</span>' : '') + (info ? kick(esc(info)) : '') + (n.p ? '<span class="ctbar2"><i style="width:' + pct(n.p) + '%"></i></span>' : '') +
+    '<span class="ctacts"><button class="ctgo press" data-open="' + n.t.id + '"><span class="gi">' + (au ? PLAY : BOOKI) + '</span><span class="bt">' + (au ? 'Écouter' : 'Lire') + '</span></button>' +
+    '<button class="ctout press" ' + seriesHref(s) + '>' + (au ? 'Les chapitres' : 'Le livre') + '</button></span></div></div>';
 }
 function bigCards(list) {
   const out = [];
@@ -292,7 +329,7 @@ function bigCards(list) {
     if (!lastTouched(s)) continue;
     const n = nextTome(s); if (n.done) continue;
     out.push('<div class="bigc">' + '<button class="bigcov press" data-open="' + n.t.id + '">' + covHTML(n.t, n.t.title) + '</button>' +
-      '<div class="bigtx">' + kick(esc(plural(s.tomes.length, unitOf(s) || 'tome'))) + '<button class="bigt press" ' + seriesHref(s) + '>' + esc(s.title) + '</button>' +
+      '<div class="bigtx">' + kick(esc([MATCH[s.id] && MATCH[s.id].who, plural(s.tomes.length, unitOf(s) || 'tome')].filter(Boolean).join(' · '))) + '<button class="bigt press" ' + seriesHref(s) + '>' + esc(s.title) + '</button>' +
       kick('<b>' + esc(n.t.title !== s.title ? n.t.title : '') + '</b>' + (n.p ? ' · ' + esc(progressInfo(n.t, n.p)) : '')) + (n.p ? '<span class="ctbar2"><i style="width:' + pct(n.p) + '%"></i></span>' : '') +
       '<button class="ctgo sm press" data-open="' + n.t.id + '"><span class="gi">' + (isAudio(n.t) ? PLAY : BOOKI) + '</span><span class="bt">' + esc(goLabel(n, n.t, s.title)) + '</span></button></div></div>');
     if (out.length >= 4) break;
@@ -305,14 +342,31 @@ function mangaBody(list, cur) {
   if (cur === 'fini') { const l = list.filter((s) => st(s).n && st(s).done >= st(s).n); return l.length ? gridSec('Terminés', l) : '<div class="empty rise">Aucune série terminée pour l’instant.</div>'; }
   const big = bigCards(list);
   return (big.length ? '<section class="ctsec rise">' + secHead('En cours', '<span class="ck">Reprends où tu t’es arrêté</span>') + '<div class="bigrow">' + big.join('') + '</div></section>' : '') +
-    gridSec('Mes séries', list, 'Dans ton Drive · ' + plural(list.length, 'série'));
+    gridSec('Mes séries', list, 'Dans ton Drive · Manga') + discoverSec('manga');
 }
+/* « À découvrir », comme la maquette : les tendances qui ne sont pas dans ton Drive, avec « + Ma liste » (rien n'est téléchargé) */
+let discWait = 0;
+function discoverSec(p) {
+  const d = DISC[p]; if (!d || !navigator.onLine) return '';
+  loadDiscover(p);
+  if (!d.top) { clearTimeout(discWait); discWait = setTimeout(function w() { if (d.loading) { discWait = setTimeout(w, 1200); return; } if (VIEW === 'lib' && LPART === p && d.top) renderLib(route()); }, 1200); return ''; }
+  const items = d.top.filter((it) => !ownedSid(it)).slice(0, 6).map(keep);
+  if (!items.length) return '';
+  return '<section class="ctsec rise">' + secHead('À découvrir', '<span class="ck">Tendances · pas dans ton Drive</span>') + '<div class="ctgrid sugg">' +
+    items.map((it) => '<div class="ctcard"><button class="press" data-item="' + esc(it.key) + '" aria-label="' + esc(it.title) + '">' + catCov(it) + '</button><span class="t">' + esc(it.title) + '</span><span class="s">' + esc(it.who || it.kind || '') + '</span>' + wishBtn(it, 'ml') + '</div>').join('') +
+    '</div></section>';
+}
+const _wishBtn = wishBtn;
+wishBtn = function (it, style) {
+  if (style !== 'ml') return _wishBtn(it, style);
+  return _wishBtn(it, 'soft').replace('class="pill soft', 'class="pill soft ml').replace('data-style="soft"', 'data-style="ml"').replace(/(\+ )?Ajouter<\/button>$/, '+ Ma liste</button>').replace(/Dans ma liste<\/button>$/, 'Ma liste</button>');
+};
 function livresBody(list, cur) {
   const audio = list.filter((s) => s.audio), romans = list.filter((s) => !s.audio);
   let h = '';
-  if (cur === 'tout') { const big = bigCards(list); if (big.length) h += '<section class="ctsec rise">' + secHead('Reprendre', '') + '<div class="bigrow">' + big.join('') + '</div></section>'; }
-  if (cur !== 'romans' && audio.length) h += gridSec('Livres audio', audio, audio.length + (audio.length > 1 ? ' livres audio' : ' livre audio'));
-  if (cur !== 'audio' && romans.length) h += gridSec('Romans', romans, plural(romans.length, 'livre'));
+  if (cur === 'tout') h += livreHero(list);
+  if (cur !== 'romans' && audio.length) h += gridSec('Livres audio', audio, audio.length + (audio.length > 1 ? ' livres audio' : ' livre audio'), 'sqg');
+  if (cur !== 'audio' && romans.length) h += gridSec('Romans', romans, 'PDF · mode texte');
   return h || '<div class="empty rise">Rien dans cette partie pour l’instant.</div>';
 }
 
@@ -344,13 +398,13 @@ function pubPath(s) {
   return { pub, col: pub.k === 'indes' && /invincible|walking dead|saga\b|spawn/i.test(s.title) ? 'Image Comics' : '', guessed: true };
 }
 const MKD = ls.get('cpc:mkdirs', {}); // dossiers créés depuis l'appli : chemin → id
-function comicsBody(list) {
+function comicsBody(list, asList) {
   const by = new Map(CTPUBS.map((p) => [p.k, new Map()]));
   for (const s of list) {
     const { pub, col } = pubPath(s), key = col || '';
     const m = by.get(pub.k); if (!m.has(key)) m.set(key, []); m.get(key).push(s);
   }
-  let h = '';
+  let h = ''; const secs = [];
   for (const pub of CTPUBS) {
     const m = by.get(pub.k), own = [...m.entries()].filter(([k]) => k), loose = m.get('') || [];
     const madeHere = Object.keys(MKD).filter((p) => p.startsWith(pub.folder + ' › ') && p.split(' › ').length === 2).map((p) => p.split(' › ')[1]);
@@ -365,13 +419,14 @@ function comicsBody(list) {
     const nS = own.reduce((x, [, l]) => x + l.length, 0) + loose.length;
     const todo = (arr) => arr.filter(([nm]) => !known.has(normC(nm))).map(([nm, yrs]) => '<button class="coladd press" data-mkcol="' + esc(nm) + '" data-pub="' + pub.k + '">' + ICX.plus + '<span><b>' + esc(nm) + '</b>' + (yrs ? '<small>' + esc(yrs) + '</small>' : '') + '</span></button>').join('');
     const todoMain = todo(pub.main), todoHors = todo(pub.hors);
-    h += '<section class="ctsec rise pub-' + pub.k + '">' + secHead(pub.name, '<span class="ck">' + (nS ? plural(nS, 'série') : 'Rien pour l’instant') + '</span>', 'ctpubh') +
-      (tiles.length ? '<div class="coltiles">' + tiles.join('') + '</div>' : '') +
-      ((todoMain || todoHors) ? '<details class="coltodo"' + (tiles.length ? '' : ' open') + '><summary>' + ICX.folder + '<span>Créer un dossier de collection, comme sur Comics Tracker</span>' + CHEV + '</summary>' +
-        '<div class="coladds">' + todoMain + '</div>' + (todoHors ? '<span class="ck colhors">Hors continuité</span><div class="coladds">' + todoHors + '</div>' : '') + '</details>' : '') +
-      '</section>';
+    MKPICK[pub.k] = (todoMain || todoHors) ? '<div class="coladds">' + todoMain + '</div>' + (todoHors ? '<span class="ck colhors">Hors continuité</span><div class="coladds">' + todoHors + '</div>' : '') : '';
+    const add = MKPICK[pub.k] ? '<button class="ctadd press" data-mkpick="' + pub.k + '" aria-label="Créer un dossier de collection ' + esc(pub.name) + '">' + ICX.plus + '<span>Collection</span></button>' : '';
+    if (!tiles.length && MKPICK[pub.k]) tiles.push('<button class="coltile empty press" data-mkpick="' + pub.k + '"><span class="ctn2"><b>Aucune collection</b></span><span class="voir">Créer un dossier, comme sur Comics Tracker ›</span></button>');
+    const sec = '<section class="ctsec rise pub-' + pub.k + '">' + secHead(pub.name, '<span class="cthr"><span class="ck">' + (nS ? plural(nS, 'série') : 'Rien pour l’instant') + '</span>' + add + '</span>', 'ctpubh') +
+      (tiles.length ? '<div class="coltiles">' + tiles.join('') + '</div>' : '') + '</section>';
+    secs.push(sec); h += sec;
   }
-  return h;
+  return asList ? secs : h;
 }
 function colTile(pub, name, yrs, items, folder, loose) {
   const s0 = items[0], n = items.length;
@@ -675,16 +730,20 @@ renderEventView = function (r) {
   if (ev.heroes.length) body += '<section class="ctsec rise">' + secHead('Les héros de l’événement', '') + '<div class="prow">' + ev.heroes.map((x) => { const hh = cx.heroes.find((y) => y.name === x); return '<button class="pitem press" data-hero="' + esc(x) + '">' + (hh ? avatarHTML(hh) : '<span class="av" style="background:' + heroGrad(x, 150) + '"></span>') + '<span>' + esc(x) + '</span></button>'; }).join('') + '</div></section>';
   const kickTxt = ['Événement', ev.pub !== 'Marvel' ? PUB_LABEL[ev.pub] || ev.pub : 'Marvel', ev.year].filter(Boolean).join(' · ');
   const seg = ev.versions.length > 1 ? '<div class="seg evseg" role="group" aria-label="Version"><span class="thumb"></span>' + ev.versions.map((x, i) => '<button data-evver="' + x.id + '" data-ev="' + ev.key + '" aria-pressed="' + (i === vi) + '">' + esc(ev.labels[i].replace(' · ' + x.title, '').replace('Magazines Panini', 'Magazines')) + '</button>').join('') + '</div>' : '';
-  const hero = '<div class="evh rise"><div class="evhc">' + covHTML(coverTome(s), ev.name) + '</div><div class="evht">' + kick(esc(kickTxt + (run ? ' · Run : ' + run[1] : ''))) + '<h1 class="pt evt">' + esc(ev.name) + '</h1>' +
-    (info.by ? kick('<b>' + esc(info.by) + '</b>') : '') +
-    '<div class="evst"><span><b>' + total + '</b>' + kick(run ? 'dans le run' : secs ? 'dans le guide' : 'numéros') + '</span><span><b>' + s.tomes.length + '</b>' + kick('dans ton Drive') + '</span>' +
-    (nd ? '<span><b class="on">' + nd + '</b>' + kick('non dispo') + '</span>' : '<span><b>' + st.done + '</b>' + kick('lus') + '</span>') + '</div>' +
-    '<div class="ctacts"><button class="ctgo press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '><span class="gi">' + BOOKI + '</span><span class="bt">' + esc(goLabel(n, n.t, ev.name)) + '</span></button>' +
-    '<button class="btn soft press" data-dlall="' + s.id + '">' + IC.dl + '<span class="bt">Tout télécharger</span></button></div>' + seg + '</div></div>';
+  const stats = '<div class="evst"><span><b>' + total + '</b>' + kick(run ? 'dans le run' : secs ? 'dans le guide' : 'numéros') + '</span><span><b>' + s.tomes.length + '</b>' + kick('dans ton Drive') + '</span>' +
+    (nd ? '<span><b class="on">' + nd + '</b>' + kick('non dispo') + '</span>' : '<span><b>' + st.done + '</b>' + kick('lus') + '</span>') + '</div>';
+  const acts = '<div class="ctacts"><button class="ctgo press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '><span class="gi">' + BOOKI + '</span><span class="bt">' + esc(goLabel(n, n.t, ev.name)) + '</span></button>' +
+    '<button class="ctsq press" data-dlall="' + s.id + '" aria-label="Tout télécharger sur cet appareil" title="Tout télécharger">' + IC.dl + '</button></div>';
+  const hero = evHead(ev.year, kick(esc(kickTxt + (run ? ' · Run : ' + run[1] : ''))) + '<h1 class="pt evt">' + esc(ev.name) + '</h1>' + (info.by ? kick('<b>' + esc(info.by) + '</b>') : ''), stats + acts) + seg;
   v.className = v.className.replace(/\bctev\b/, '') + ' ctev';
   v.innerHTML = navbar({ back: r.from || 'Comics', title: ev.name }) + '<div class="page ctpage">' + bgCover(coverTome(s), ev.name, 'bn tp') + hero + body + '</div>';
   hydrateCovers(v); paintSegs(v); fillSnakes(v);
 };
+
+// L'en-tête de la maquette « Secret Wars » : à gauche l'étiquette, le titre et l'auteur ; à droite les chiffres et les boutons ; l'année en filigrane
+function evHead(year, leftHTML, rightHTML) {
+  return '<div class="evh2 rise">' + (year ? '<span class="evwm" aria-hidden="true">' + esc(String(year)) + '</span>' : '') + '<div class="evl">' + leftHTML + '</div><div class="evr">' + rightHTML + '</div></div>';
+}
 
 /* ---------- Runs de Comics Tracker : une série ou une version d'événement qui suit un auteur ---------- */
 // « Secret Wars (2015) - Avengers par Hickman » → run « Avengers par Jonathan Hickman » ; « Venom (Cates) » → « Venom par Donny Cates »
@@ -759,8 +818,8 @@ renderAbsent = function (r) {
   SNK.length = 0;
   const res = guideSections(secs, []);
   const m = (typeof MARVEL_EVENTS !== 'undefined' && MARVEL_EVENTS.find((x) => x[0] === r.n)) || [r.n, ''];
-  v.innerHTML = navbar({ back: 'Chronologie', title: r.n }) + '<div class="page ctpage"><div class="evh rise"><div class="evht">' + kick(esc(['Événement', m[1], m[3]].filter(Boolean).join(' · '))) + '<h1 class="pt evt">' + esc(r.n) + '</h1>' +
-    '<div class="evst"><span><b>' + res.n + '</b>' + kick('dans le guide') + '</span><span><b>' + (res.n - res.nd) + '</b>' + kick('dans ton Drive') + '</span><span><b class="on">' + res.nd + '</b>' + kick('non dispo') + '</span></div></div></div>' +
+  v.innerHTML = navbar({ back: 'Chronologie', title: r.n }) + '<div class="page ctpage">' + evHead(m[1], kick(esc(['Événement', m[1], m[3]].filter(Boolean).join(' · '))) + '<h1 class="pt evt">' + esc(r.n) + '</h1>',
+    '<div class="evst"><span><b>' + res.n + '</b>' + kick('dans le guide') + '</span><span><b>' + (res.n - res.nd) + '</b>' + kick('dans ton Drive') + '</span><span><b class="on">' + res.nd + '</b>' + kick('non dispo') + '</span></div>') +
     res.h + '<div class="gfootrow rise">' + (gm[1] ? '<button class="ctlink press" data-guide="' + esc(g[0]) + '">Tout le guide · ' + esc(g[1]) + ' ›</button>' : '') + guideCredit(g[0], g[1]) + '</div></div>';
   hydrateCovers(v); fillSnakes(v);
 };
@@ -774,9 +833,9 @@ function renderGuide(r) {
   const res = guideSections(g[2], []), cur = res.cur && res.cur.t;
   const yrs = g[2].map((x) => x[1]).filter(Boolean), span = yrs.length ? yrs[0].split('–')[0] + '–' + (yrs[yrs.length - 1].split('–')[1] || yrs[yrs.length - 1]) : '';
   v.innerHTML = navbar({ back: r.from || 'Comics', title: g[1] }) + '<div class="page ctpage">' + (cur ? bgCover(cur, g[1], 'bn tp') : '') +
-    '<div class="evh rise"><div class="evht">' + kick(esc(['Guide de lecture', span].filter(Boolean).join(' · '))) + '<h1 class="pt evt">' + esc(g[1]) + '</h1>' +
-    '<div class="evst"><span><b>' + res.n + '</b>' + kick('albums') + '</span><span><b>' + (res.n - res.nd) + '</b>' + kick('dans ton Drive') + '</span><span><b class="on">' + res.nd + '</b>' + kick('non dispo') + '</span></div>' +
-    (cur ? '<div class="ctacts"><button class="ctgo press" data-open="' + cur.id + '"><span class="gi">' + BOOKI + '</span><span class="bt">Reprendre · ' + esc(cur.title) + '</span></button></div>' : '') + '</div></div>' +
+    evHead((span.match(/\d{4}/) || [''])[0], kick(esc(['Guide de lecture', span].filter(Boolean).join(' · '))) + '<h1 class="pt evt">' + esc(g[1]) + '</h1>',
+      '<div class="evst"><span><b>' + res.n + '</b>' + kick('albums') + '</span><span><b>' + (res.n - res.nd) + '</b>' + kick('dans ton Drive') + '</span><span><b class="on">' + res.nd + '</b>' + kick('non dispo') + '</span></div>' +
+      (cur ? '<div class="ctacts"><button class="ctgo press" data-open="' + cur.id + '"><span class="gi">' + BOOKI + '</span><span class="bt">Reprendre · ' + esc(cur.title) + '</span></button></div>' : '')) +
     res.h + '<div class="gfootrow rise">' + guideCredit(g[0], g[1]) + '</div></div>';
   hydrateCovers(v); fillSnakes(v);
 }
@@ -801,44 +860,106 @@ function guideTiles() {
   }).join('');
 }
 
-/* ---------- Série : la couverture en fond ---------- */
+/* ---------- Série, comme la maquette : grande couverture et compteur à gauche, titre et boutons à droite,
+   puis les tomes en couvertures (manga, livres) ou en cadres dans l'ordre de lecture (comics) ---------- */
 const _renderSeries = renderSeries;
 renderSeries = function (sid) {
-  _renderSeries(sid);
-  const s = seriesOf(sid), v = $('#v-series'); if (!s || !v) return;
-  v.classList.add('ctser');
-  const page = $('.page', v);
-  if (page && !$('.ctbg.bn', page)) { page.insertAdjacentHTML('afterbegin', bgCover(coverTome(s), s.title, 'bn tp')); hydrateCovers(page); }
-  // Comics : plus de liste, les tomes en cadres dans l'ordre, avec les numéros absents « non dispo »
+  const s = seriesOf(sid); if (!s) { go({ v: 'home' }, true); return; }
+  const v = $('#v-series'); v.classList.add('ctser');
+  if (s.audio) { // un livre audio garde sa liste de chapitres
+    _renderSeries(sid);
+    const page = $('.page', v); if (page && !$('.ctbg.bn', page)) { page.insertAdjacentHTML('afterbegin', bgCover(coverTome(s), s.title, 'bn tp')); hydrateCovers(page); }
+    return;
+  }
+  const type = seriesType(sid), st = seriesStats(s), m = MATCH[sid], n = nextTome(s);
+  const kind = s.event ? 'Événement' : s.mag ? 'Magazine' : m && m.kind && type === 'manga' ? m.kind : typeLabel(type);
+  const k1 = [kind, !s.mag && m && m.who, type === 'comics' ? yearsLabel(s) : m && m.year ? String(m.year) : ''].filter(Boolean).join(' · ');
+  const path = String(s.path || '').split('›').map((x) => x.trim()).filter(Boolean).join(' / ');
+  const k2 = [plural(st.n, unitOf(s) || 'tome'), 'Dans ton Drive', path].filter(Boolean).join(' · ');
+  const curTxt = n.done ? 'Tout est lu' : esc(n.t.title) + '<br>' + (n.p ? 'en cours' : 'à lire');
+  const done = st.n ? Math.round(100 * st.done / st.n) : 0;
+  const left = '<div class="shl"><button class="shcov press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + ' aria-label="' + esc(goLabel(n, n.t, s.title)) + '">' + covHTML(coverTome(s), s.title) + '</button>' +
+    '<div class="shstat"><span class="shn"><b>' + st.done + '</b><span class="ck">/ ' + st.n + ' lu' + (st.done > 1 ? 's' : '') + '</span></span><span class="ck shc">' + curTxt + '</span></div></div>';
+  const right = '<div class="shr">' + kick(esc(k1)) + '<h1 class="sht">' + esc(s.title) + '</h1>' + kick(esc(k2)) +
+    '<span class="ck shlus">' + st.done + ' sur ' + st.n + ' lu' + (st.done > 1 ? 's' : '') + '</span><span class="ctbar2 shbar"><i style="width:' + Math.max(done ? 2 : 0, done) + '%"></i></span>' +
+    '<div class="shacts" id="shActions">' + ctActions(s) + '</div>' + seriesLinks(s) +
+    (type === 'livre' ? '' : '<button class="ck shmove press" data-act="type">Ranger dans… · ' + esc(PART_LABEL[type] || '') + '</button>') +
+    '<div id="tomeList" class="shtomes"></div></div>';
+  v.innerHTML = navbar({ back: route().from || 'Bibliothèque', title: s.title }) + '<div class="page ctpage">' + bgCover(coverTome(s), s.title, 'bn tp') + '<div class="sh rise">' + left + right + '</div></div>';
   const box = $('#tomeList', v);
-  const run = seriesType(sid) === 'comics' ? runFor(s) : null;
-  if (box && run) {
+  const run = type === 'comics' ? runFor(s) : null;
+  if (run) {
     SNK.length = 0;
     const res = guideSections(runSecs(run), s.tomes);
     box.innerHTML = res.h + '<div class="gfootrow">' + runCredit(run) + '</div>'; box.classList.add('ctframes');
-    fillSnakes(box);
-  } else if (box && seriesType(sid) === 'comics' && s.tomes.length) {
+  } else if (type === 'comics' && s.tomes.length) {
     SNK.length = 0; let k = 0; const all = [];
     const ps = phasesOf(s), merged = [];
     for (const p of ps) { const last = merged[merged.length - 1]; if (last && last.title === p.title) last.rows.push(...p.rows); else merged.push({ title: p.title, rows: p.rows.slice() }); }
     let h = '';
     for (const p of merged) {
       const cells = p.rows.map((x) => { k++; const o = x.note ? { st: 'none', n: k, title: x.note.title, sub: x.sub || '' } : { t: x.t, st: 'have', n: k, title: x.t.title, sub: x.sub || '' }; all.push(o); return o; });
-      h += '<section class="ctsec gsect">' + secHead(esc(merged.length > 1 ? p.title : 'Ordre de lecture'), '<span class="ck">' + plural(cells.length, unitOf(s) || 'tome') + '</span>') + snakeSlot(cells) + '</section>';
+      h += '<section class="ctsec gsect">' + secHead(esc(merged.length > 1 ? p.title : 'Ordre de lecture'), '<span class="ck">' + (merged.length > 1 ? plural(cells.length, unitOf(s) || 'tome') : 'Suis les flèches') + '</span>') + snakeSlot(cells) + '</section>';
     }
     const cur = all.find((o) => o.t && POS[o.t.id] && !isDone(o.t, POS[o.t.id])) || all.find((o) => o.t && !(POS[o.t.id] && isDone(o.t, POS[o.t.id])));
     if (cur) cur.on = true;
     for (const sec of SNK) for (let i = 0; i < sec.length; i++) if (typeof sec[i] === 'object') sec[i] = frameCell(sec[i]);
     box.innerHTML = h; box.classList.add('ctframes');
-    fillSnakes(box);
+  } else {
+    box.innerHTML = '<section class="ctsec">' + secHead(type === 'livre' ? 'Le livre' : 'Les tomes', '<span class="ck">' + plural(st.n, unitOf(s) || 'tome') + ' · dans ton Drive</span>') +
+      '<div class="tgrid">' + s.tomes.map(tcellHTML).join('') + '</div></section>';
   }
+  hydrateCovers(v); fillSnakes(box);
+};
+// Les boutons de la maquette : « Reprendre · Tome 5 », télécharger la série (carré), le sens de lecture
+function ctActions(s) {
+  const st = seriesStats(s), missing = st.n - st.pinned, n = nextTome(s), rtl = seriesRtl(s.id), type = seriesType(s.id);
+  const main = '<button class="ctgo press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '><span class="gi">' + BOOKI + '</span><span class="bt">' + esc(goLabel(n, n.t, s.title)) + '</span></button>';
+  let dl;
+  if (dlAll === s.id) {
+    const got = s.tomes.filter((t) => LOCAL.has(t.id) && LOCAL.get(t.id).pinned).length, c = [...DL.values()][0], p = (got + (c ? c.pct : 0)) / s.tomes.length;
+    dl = '<button class="ctsq run press" data-act="stopall" aria-label="Arrêter le téléchargement · ' + Math.round(p * 100) + ' %" title="Arrêter · ' + Math.round(p * 100) + ' %">' + I.ring(p) + '</button>';
+  } else if (missing) dl = '<button class="ctsq press" data-dlall="' + s.id + '" aria-label="Télécharger ' + (st.pinned ? 'le reste de la série' : 'toute la série') + '" title="Télécharger sur cet appareil">' + IC.dl + '</button>';
+  else dl = '<button class="ctsq on" aria-label="Toute la série est sur cet appareil" title="Sur cet appareil">' + I.ok + '</button>';
+  const dir = type === 'livre' ? '' : '<button class="ctout press" data-act="dir" aria-label="Sens de lecture : ' + (rtl ? 'manga, de droite à gauche' : 'BD, de gauche à droite') + '">' + (rtl ? '← Sens manga' : 'Sens BD →') + '</button>';
+  return main + dl + dir;
+}
+// Un tome : sa couverture, coché s'il est lu, cerclé s'il est en cours ; le petit bouton pour le garder sur l'appareil
+function tcellHTML(t) {
+  const p = POS[t.id], m = LOCAL.get(t.id), d = DL.get(t.id), done = !!(p && isDone(t, p)), on = !!(p && !done);
+  const lab = done ? 'Lu' : on ? 'P. ' + (p.p + 1) + ' / ' + p.n : esc(t.title);
+  let dl;
+  if (d) dl = '<button class="tdl on" data-cancel="' + t.id + '" aria-label="Annuler le téléchargement">' + I.ring(d.pct) + '</button>';
+  else if (m && m.pinned) dl = armed === t.id ? '<button class="tdl armed" data-unpin="' + t.id + '">Retirer ?</button>' : '<button class="tdl ok" data-unpin="' + t.id + '" aria-label="Sur cet appareil. Toucher pour le retirer">' + I.ok + '</button>';
+  else dl = '<button class="tdl" data-dl="' + t.id + '" aria-label="Télécharger « ' + esc(t.title) + ' » sur cet appareil">' + I.down + '</button>';
+  return '<div class="tcell' + (done ? ' lu' : '') + (on ? ' on' : '') + '" data-cell="' + t.id + '"><span class="tcw"><button class="tcov press" data-open="' + t.id + '" aria-label="' + esc(t.title) + '">' + covHTML(t, t.title) +
+    (done ? '<span class="snok">' + ICX.check + '</span>' : '') + '</button>' + dl + '</span><span class="ck">' + lab + '</span></div>';
+}
+const _paintTome = paintTome;
+paintTome = function (id) {
+  if (VIEW !== 'series') return;
+  const c = $('[data-cell="' + id + '"]'), t = TOMES.get(id);
+  if (c && t) { const tmp = document.createElement('div'); tmp.innerHTML = tcellHTML(t); const nc = tmp.firstChild; c.replaceWith(nc); hydrateCovers(nc); return; }
+  _paintTome(id);
+};
+const _paintSeriesHead = paintSeriesHead;
+paintSeriesHead = function () {
+  if (VIEW !== 'series') return;
+  const s = seriesOf(route().s), el = $('#shActions');
+  if (s && el && el.classList.contains('shacts')) { el.innerHTML = ctActions(s); return; }
+  _paintSeriesHead();
 };
 
 /* ---------- Clics propres à ces vues ---------- */
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-evpick]'); if (b) { const ev = buildComics().events.find((x) => x.versions.some((v) => v.id === b.dataset.evpick)); if (ev) { EVVER[ev.key] = b.dataset.evpick; ls.set('cpc:evver', EVVER); } } }, true);
 document.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-ctsub],[data-ctdisc],[data-coll],[data-mkcol],[data-mkser],[data-opendrive],[data-guide],[data-ctnd]'); if (!b) return;
+  const b = e.target.closest('[data-ctsub],[data-ctdisc],[data-coll],[data-mkcol],[data-mkser],[data-opendrive],[data-guide],[data-ctnd],[data-mkpick]'); if (!b) return;
   const d = b.dataset;
+  if (d.mkpick) {
+    const pub = CTPUBS.find((x) => x.k === d.mkpick) || CTPUBS[0];
+    openSheet('<div class="panel ctask"><h2>Nouvelle collection · ' + esc(pub.name) + '</h2><span class="ck">Comme sur Comics Tracker : SuGoy crée le dossier Comics › ' + esc(pub.folder) + ' › … dans ton Google Drive.</span>' + (MKPICK[pub.k] || '') + '</div>');
+    return;
+  }
   if (d.ctsub) { go({ v: 'lib', p: d.p, sub: d.ctsub }, true); return; }
   if (d.guide) { go({ v: 'guide', g: d.guide, from: VIEW === 'event' ? 'Événement' : 'Comics' }); return; }
   if (d.ctnd) { toast('« ' + d.ctnd + ' » n’est pas dans ton Drive. Ajoute-le dans le dossier de l’événement : il prendra sa place ici.'); return; }
@@ -849,6 +970,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (d.mkcol) {
+    closeSheet(true);
     const pub = CTPUBS.find((p) => p.k === d.pub) || CTPUBS[0];
     const ok = await confirmBox('Créer « ' + d.mkcol + ' » ?', 'SuGoy crée le dossier Comics › ' + pub.folder + ' › ' + d.mkcol + ' dans ton Google Drive. Tu y ranges ensuite un dossier par série.', 'Créer');
     if (ok) { const res = await doMk({ pub: d.pub, col: d.mkcol }); if (res) go({ v: 'coll', pub: d.pub, c: d.mkcol, folder: d.mkcol, from: 'Comics' }); }

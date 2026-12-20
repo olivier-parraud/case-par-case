@@ -11,18 +11,18 @@
 
 /* ---------- Les quatre ambiances ---------- */
 html:root[data-amb="n"], .amb-n { --bg: #07070a; --bg2: #0c0c10; --surface: #17171b; --surface2: #26262b; --accent: #ffffff; --link: #ffffff; --accent-ink: #0b0b0f;
-  --accent-soft: rgba(255, 255, 255, .14); --logo: #ffffff; --star-o: .3; --hero: #111114; --ul: #ffffff; --btnk: rgba(0, 0, 0, .08);
+  --accent-soft: rgba(255, 255, 255, .14); --logo: #ffffff; --star-o: .3; --hero: #111114; --ul: #ffffff; --btnk: rgba(0, 0, 0, .08); --sec: #ffffff; --tabact: #ffffff; --tabsel: rgba(255, 255, 255, .1);
   --tint: #f7b538 0%, #e8562a 45%, #6a2bd9 100%; --bar: rgba(10, 10, 13, .78); --glass: rgba(30, 30, 34, .62); }
 html:root[data-amb="a"], .amb-a { --bg: #111827; --bg2: #0d1320; --surface: #1f2937; --surface2: #374151; --accent: #dc2626; --link: #f87171; --accent-ink: #ffffff;
-  --accent-soft: rgba(248, 113, 113, .16); --logo: #f6c445; --star-o: .6; --hero: #0a0b0b; --ul: #4ade80; --btnk: rgba(0, 0, 0, .22);
+  --accent-soft: rgba(248, 113, 113, .16); --logo: #f6c445; --star-o: .6; --hero: #0a0b0b; --ul: #4ade80; --btnk: rgba(0, 0, 0, .22); --sec: #fcd34d; --tabact: #f6c445; --tabsel: rgba(246, 196, 69, .14);
   --tint: #fde68a 0%, #f59e0b 45%, #1d4fae 100%; --muted: #9ca3af; --muted2: #8b93a1; --line: rgba(255, 255, 255, .09);
   --line2: rgba(255, 255, 255, .14); --fill: rgba(156, 163, 175, .18); --fill-on: #4b5563; --bar: rgba(17, 24, 39, .8); --glass: rgba(17, 24, 39, .74); --glass-strong: rgba(17, 24, 39, .86);
   --font: var(--cond); --rb: 8px; }
 html:root[data-amb="b"], .amb-b { --bg: #000000; --bg2: #0b0b0d; --surface: #1c1c1e; --surface2: #2c2c2e; --accent: #bf5af2; --link: #d0a3ff; --accent-ink: #1c0029;
-  --accent-soft: rgba(191, 90, 242, .18); --logo: #bf5af2; --star-o: .28; --hero: #141416; --rb: 25px; --ul: #bf5af2; --btnk: rgba(28, 0, 41, .16);
+  --accent-soft: rgba(191, 90, 242, .18); --logo: #bf5af2; --star-o: .28; --hero: #141416; --rb: 25px; --ul: #bf5af2; --btnk: rgba(28, 0, 41, .16); --sec: #f87171; --tabact: #d0a3ff; --tabsel: rgba(255, 255, 255, .1);
   --tint: #f7b538 0%, #e8562a 45%, #6a2bd9 100%; }
 html:root[data-amb="c"], .amb-c { --bg: #0e0f1f; --bg2: #121329; --surface: #1a1b32; --surface2: #2a2b4a; --accent: #bf5af2; --link: #d0a3ff; --accent-ink: #1c0029;
-  --accent-soft: rgba(191, 90, 242, .18); --logo: #f6c445; --star-o: .5; --hero: #07070f; --ul: #bf5af2; --btnk: rgba(28, 0, 41, .16);
+  --accent-soft: rgba(191, 90, 242, .18); --logo: #f6c445; --star-o: .5; --hero: #07070f; --ul: #bf5af2; --btnk: rgba(28, 0, 41, .16); --sec: #5eead4; --tabact: #d0a3ff; --tabsel: rgba(255, 255, 255, .1);
   --tint: #fde68a 0%, #b45309 50%, #4a0d0d 100%; --muted: #a5a7c6; --muted2: #8d8fb0; --line: rgba(255, 255, 255, .08);
   --line2: rgba(255, 255, 255, .13); --fill: rgba(165, 167, 198, .16); --fill-on: #45477a; --bar: rgba(14, 15, 31, .8); --glass: rgba(22, 23, 44, .72); --glass-strong: rgba(22, 23, 44, .86);
   --font: var(--cond); --rb: 25px; }
@@ -85,14 +85,16 @@ html[data-amb="b"] .ctbrand { color: var(--logo); }
   .ctbar { height: 100%; padding: env(safe-area-inset-top, 0px) max(28px, var(--sr)) 0 max(28px, var(--sl)); display: flex; align-items: center; gap: 22px;
     background: var(--bar); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); border-bottom: 1px solid var(--line); transition: background-color .45s ease; }
   .ctlogo { padding: 4px 2px; }
-  .ctnav { display: flex; gap: 4px; min-width: 0; }
-  .ctn { height: 40px; padding: 0 15px; border-radius: 20px; display: inline-flex; align-items: center; gap: 8px; font: 600 15px/1 var(--sys); color: var(--muted); white-space: nowrap; transition: background-color .2s, color .2s; }
+  .ctnav { display: flex; gap: 6px; min-width: 0; }
+  .ctn { height: 40px; padding: 0 16px; border-radius: 20px; display: inline-flex; align-items: center; gap: 8px; font: 600 16px/1 var(--font); color: var(--muted); white-space: nowrap; transition: background-color .2s, color .2s; }
   html[data-amb="a"] .ctn { border-radius: 8px; }
   .ctn svg { width: 19px; height: 19px; }
   .ctn .ci { display: flex; flex: none; width: 19px; height: 19px; }
   .ctn .ci-manga { color: #f6c445; } .ctn .ci-comics { color: #c48cf5; } .ctn .ci-livre { color: #a5a6ff; } .ctn .ci-home { color: currentColor; }
   .ctn:hover { color: var(--text); }
-  .ctn[aria-current="page"] { color: var(--text); background: rgba(255, 255, 255, .1); }
+  .ctn[aria-current="page"] { color: var(--tabact); background: var(--tabsel); }
+  /* dans un rayon, les icônes reprennent la couleur du texte (l'accueil garde une couleur par rayon) */
+  html[data-amb="a"] .ctn .ci, html[data-amb="b"] .ctn .ci, html[data-amb="c"] .ctn .ci { color: currentColor; }
   .ctsp { flex: 1; }
   .ctsearch { height: 42px; width: min(280px, 26vw); padding: 0 14px; border-radius: 21px; display: flex; align-items: center; gap: 10px; font: 400 15px/1 var(--sys); color: var(--muted);
     background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
@@ -116,7 +118,10 @@ html[data-amb="b"] .ctbrand { color: var(--logo); }
 @media (min-width: 700px) { .ctpage { gap: 38px; } }
 .cth { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .cth h2 { margin: 0; font: 400 30px/1 var(--title); letter-spacing: .02em; display: flex; gap: 8px; color: var(--text); }
-.cth h2 i, .bandh h2 i, .pt i { font-style: normal; color: var(--logo); }
+.cth h2 i, .pt i { font-style: normal; color: var(--link); }
+.bandh h2 i { font-style: normal; color: var(--logo); }
+#v-lib .ctpage .cth h2, #v-lib .ctpage .cth h2 i, #v-lib .ctpage .pt i { color: var(--sec); }
+#v-lib .ctpage .ctpubh h2, #v-lib .ctpage .ctpubh h2 i { color: var(--pubc); }
 @media (min-width: 700px) { .cth h2 { font-size: 36px; } }
 .ctsec { display: flex; flex-direction: column; gap: 16px; }
 .ctlink { font: 600 15px/1 var(--font); color: var(--link); white-space: nowrap; }
@@ -242,7 +247,7 @@ html[data-amb="a"] .ctcard .cov, .amb-a .ctcard .cov { border-radius: 5px; }
 .ctsub::-webkit-scrollbar { display: none; }
 .ctsub button { flex: none; padding: 2px 0 13px; font: 400 12px/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
 @media (max-width: 699px) { .ctsub { gap: 18px; margin-right: -20px; padding-right: 20px; } .ctsub button { font-size: 11.5px; } .ctsub.many { -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); mask-image: linear-gradient(90deg, #000 82%, transparent); } }
-.ctsub button[aria-selected="true"] { color: var(--text); font-weight: 600; box-shadow: inset 0 -3px 0 var(--logo); }
+.ctsub button[aria-selected="true"] { color: var(--text); font-weight: 600; box-shadow: inset 0 -3px 0 var(--sec, var(--logo)); }
 .ctgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 22px 14px; }
 .ctgrid .ctcard { width: auto; }
 @media (min-width: 700px) { .ctgrid { grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 30px 22px; } }
@@ -390,4 +395,171 @@ html[data-amb="a"] .ctcard .cov, .amb-a .ctcard .cov { border-radius: 5px; }
   .band .ctcard { width: 120px; }
   .band .ctcard .t { font-size: 14px; line-height: 18px; -webkit-line-clamp: 1; }
   .band .ctcard .s { -webkit-line-clamp: 1; }
+}
+
+/* ---------- Page Comics de la maquette ---------- */
+.cthr { display: inline-flex; align-items: center; gap: 14px; }
+.ctadd { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px 0 9px; border-radius: min(var(--rb), 15px); font: 600 13px/1 var(--font); color: var(--pubc, var(--link));
+  box-shadow: inset 0 0 0 1px var(--line2); }
+.ctadd svg { width: 14px; height: 14px; }
+.ctask .coladds { margin-top: 4px; }
+.coltiles { grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); }
+.coltile { min-height: 104px; padding: 12px; border-radius: 10px; }
+.coltile .ctbg::after { background: radial-gradient(rgba(0, 0, 0, .32) 1px, transparent 1.5px) 0 0 / 6px 6px, linear-gradient(90deg, rgba(10, 10, 14, .88), rgba(10, 10, 14, .55)); }
+.coltile.empty { background: transparent; box-shadow: none; border: 1.5px dashed rgba(255, 255, 255, .2); }
+.coltile.empty .ctn2 b { color: var(--muted); }
+.pubcols { display: grid; gap: 30px; }
+@media (min-width: 900px) { .pubcols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; } }
+/* les personnages en ronds */
+.persos { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 4px 20px 6px; }
+.persos::-webkit-scrollbar { display: none; }
+.perso { flex: none; width: 92px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.perso .av { width: 84px; height: 84px; box-shadow: 0 8px 22px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .14); transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+.perso > span:last-child { font: 700 14px/1.2 var(--font); color: var(--text); }
+@media (min-width: 700px) {
+  .persos { justify-content: space-between; margin: 0; padding: 4px 0 6px; }
+  .perso { width: 120px; } .perso .av { width: 112px; height: 112px; } .perso > span:last-child { font-size: 15px; }
+}
+@media (hover: hover) { .perso:hover .av { transform: translateY(-4px); } }
+/* la frise des événements Marvel */
+.chbox { border-radius: 16px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.chstrip { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; padding: 22px 20px 24px; scroll-behavior: auto;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+.chstrip::-webkit-scrollbar { display: none; }
+@media (min-width: 700px) { .chstrip { padding: 26px 28px; } }
+.chi { flex: 0 0 150px; display: flex; flex-direction: column; gap: 10px; min-width: 0; text-align: left; padding-right: 8px; }
+@media (min-width: 700px) { .chi { flex-basis: 165px; } }
+.chi .y { font: 400 30px/1 var(--title); letter-spacing: .02em; color: var(--muted); }
+.chi .ln { display: flex; align-items: center; margin-right: -8px; }
+.chi .ln::before { content: ""; flex: none; width: 14px; height: 14px; box-sizing: border-box; border-radius: 7px; border: 2px solid rgba(255, 255, 255, .35); }
+.chi .ln i { flex: 1; height: 2px; background: rgba(255, 255, 255, .14); }
+.chi b { font: 700 15px/1.25 var(--font); color: var(--muted); }
+.chi .ck { font-size: 10px; }
+.chi.on .y, .chi.on b { color: var(--text); }
+.chi.on .ln::before { border: 0; background: var(--accent); }
+.chi.on .ck { color: var(--link); }
+@media (hover: hover) { .chi:hover b { color: var(--text); } }
+
+/* ---------- Manga : « À découvrir » ---------- */
+.sugg .cov { filter: saturate(.7) brightness(.75); }
+.pill.ml { align-self: flex-start; height: 34px; padding: 0 12px; border-radius: min(var(--rb), 17px); display: inline-flex; align-items: center; gap: 6px; background: transparent;
+  font: 600 13px/1 var(--font); color: var(--link); box-shadow: inset 0 0 0 1px var(--line2); }
+.pill.ml.on { color: var(--text); }
+
+/* ---------- Livres : la carte « Reprendre l'écoute » ---------- */
+.lhero { position: relative; display: flex; flex-direction: column; gap: 18px; padding: 18px; border-radius: 20px; background: var(--hero); box-shadow: inset 0 0 0 1px var(--line), 0 24px 60px rgba(0, 0, 0, .4); }
+.lhcov { position: relative; flex: none; width: 132px; }
+.lhcov .cov { border-radius: 8px; }
+.lhcov.sq .cov { aspect-ratio: 1; }
+.lhic { position: absolute; right: 10px; bottom: 10px; z-index: 2; width: 22px; height: 22px; color: rgba(255, 255, 255, .85); }
+.lhtx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; justify-content: center; }
+.lht { font: 400 44px/.92 var(--title); letter-spacing: .01em; color: var(--text); text-align: left; overflow-wrap: anywhere; }
+.lhs { font: 400 19px/1.2 Georgia, "Times New Roman", serif; color: var(--text); }
+.lhero .ctbar2 { max-width: 460px; }
+.lhero .ctacts { margin-top: 6px; }
+@media (min-width: 700px) {
+  .lhero { flex-direction: row; align-items: center; gap: 34px; padding: 28px; }
+  .lhcov { width: 230px; }
+  .lht { font-size: 64px; }
+  .lhs { font-size: 22px; }
+}
+/* livres audio : pochettes carrées */
+.sqg .cov { aspect-ratio: 1; }
+.sqg { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+@media (min-width: 700px) { .sqg { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 26px 22px; } }
+
+/* ---------- Boutons de la maquette : carré (télécharger) et contour ---------- */
+.ctsq { flex: none; width: 46px; height: 46px; border-radius: var(--rb); display: grid; place-items: center; background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.ctsq svg { width: 22px; height: 22px; }
+.ctsq.on { color: var(--ok); }
+.ctsq.run { color: var(--link); }
+.ctout { height: 46px; padding: 0 18px; border-radius: var(--rb); display: inline-flex; align-items: center; gap: 8px; font: 600 16px/1 var(--font); color: var(--text); white-space: nowrap;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
+@media (min-width: 700px) { .ctsq { width: 52px; height: 52px; } .ctout { height: 52px; padding: 0 20px; } }
+@media (hover: hover) { .ctsq:hover, .ctout:hover { background: var(--surface2); } }
+
+/* ---------- Série (maquette « Dragon Ball ») ---------- */
+.sh { position: relative; z-index: 1; display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 16px; row-gap: 8px; align-items: start; }
+.shl { grid-row: 1 / span 5; }
+.shr { display: contents; }
+.shr > * { grid-column: 2; }
+.shr > .shacts, .shr > .glist, .shr > .shmove, .shr > .shtomes { grid-column: 1 / -1; }
+.shcov { display: block; width: 100%; }
+.shcov .cov { border-radius: 8px; box-shadow: 0 14px 34px rgba(0, 0, 0, .5); }
+html[data-amb="a"] .shcov .cov { border-radius: 6px; }
+.shstat { display: none; }
+.sht { margin: 2px 0; font: 400 40px/.9 var(--title); letter-spacing: .01em; overflow-wrap: anywhere; }
+.shbar { max-width: 520px; margin: 2px 0 4px; }
+.shacts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.shacts .ctgo { flex: 1 1 auto; justify-content: flex-start; }
+.shmove { justify-self: start; padding: 6px 0; color: var(--link); }
+.shtomes { display: flex; flex-direction: column; gap: 26px; margin-top: 18px; }
+@media (min-width: 700px) {
+  .sh { display: flex; gap: 48px; align-items: stretch; }
+  .shl { flex: none; width: clamp(220px, 26vw, 300px); display: flex; flex-direction: column; gap: 16px; }
+  .shcov .cov { border-radius: 10px; }
+  .shstat { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+  .shn { display: flex; align-items: baseline; gap: 6px; }
+  .shn b { font: 400 44px/1 var(--title); }
+  .shc { text-align: right; line-height: 1.5; }
+  .shr { display: flex; flex: 1 1 auto; min-width: 0; flex-direction: column; gap: 16px; padding-top: 8px; }
+  .shlus { display: none; }
+  .sht { font-size: clamp(72px, 8.4vw, 120px); }
+  .shacts { margin-top: 4px; }
+  .shacts .ctgo { flex: none; }
+  .shtomes { margin-top: 26px; }
+}
+/* les tomes en couvertures */
+.tgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; }
+@media (min-width: 700px) { .tgrid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 22px 18px; } }
+.tcell { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tcw { position: relative; display: block; }
+.tcov { display: block; width: 100%; position: relative; }
+.tcov .cov { border-radius: 6px; transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s ease; }
+.tcell.lu .cov { filter: saturate(.55) brightness(.8); }
+.tcell.on .cov { outline: 2px solid var(--ring, var(--logo)); outline-offset: 3px; }
+.tcell .snok { left: 7px; bottom: 7px; width: 22px; height: 22px; border-radius: 11px; background: var(--ok); }
+.tcell > .ck { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tcell.on > .ck { color: var(--ring, var(--logo)); }
+.tdl { position: absolute; right: 6px; top: 6px; z-index: 3; min-width: 26px; height: 26px; padding: 0; border-radius: 13px; display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, .62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+.tdl svg { width: 14px; height: 14px; }
+.tdl.ok { color: var(--ok); }
+.tdl.armed { padding: 0 9px; font: 600 11px/1 var(--font); }
+@media (hover: hover) {
+  .tdl { opacity: 0; transition: opacity .2s; }
+  .tcell:hover .tdl, .tdl:focus-visible, .tdl.on, .tdl.armed { opacity: 1; }
+  .tcell:hover .cov { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(0, 0, 0, .55); }
+}
+html[data-amb="a"] { --ring: #f6c445; }
+
+/* ---------- En-tête d'événement et de guide (maquette « Secret Wars ») ---------- */
+.evh2 { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 18px; }
+.evwm { position: absolute; right: -12px; top: -40px; z-index: -1; font: 400 150px/1 var(--title); color: rgba(255, 255, 255, .04); white-space: nowrap; pointer-events: none; }
+.evl { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.evr { display: flex; flex-direction: column; gap: 18px; }
+.evr .ctacts .ctgo { flex: 1 1 auto; }
+@media (min-width: 700px) { .evwm { right: -24px; top: -70px; font-size: 300px; } .evr .ctacts .ctgo { flex: none; } }
+@media (min-width: 1000px) {
+  .evh2 { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 40px; }
+  .evr { flex: none; align-items: flex-end; }
+  .evr .evst { justify-content: flex-end; gap: 8px 30px; }
+  .evr .evst span { align-items: flex-end; }
+}
+/* l'ordre de lecture dans un cadre sombre */
+.ctev .gsect, #v-guide .gsect, #v-arc .gsect, .ctframes .gsect { padding: 20px 16px 22px; border-radius: 18px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px var(--line); }
+@media (min-width: 700px) { .ctev .gsect, #v-guide .gsect, #v-arc .gsect, .ctframes .gsect { padding: 30px 36px 34px; border-radius: 20px; gap: 22px; } }
+/* Le bouton retour de l'ambiance Manga : cadre fin et lettres de machine à écrire, comme la maquette */
+html[data-amb="a"] .navbar .back { height: 38px; padding: 0 14px 0 10px; gap: 8px; border-radius: 6px; background: rgba(17, 24, 39, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22);
+  font: 400 12px/1 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
+html[data-amb="a"] .navbar .back svg { width: 16px; height: 16px; }
+
+.cth .ctlink.ck { font: 400 12px/1.55 var(--mono); letter-spacing: .09em; color: var(--muted); }
+@media (hover: hover) { .cth .ctlink.ck:hover { color: var(--text); } }
+.bigtx .ctgo { align-self: flex-start; margin-top: 4px; }
+.shmove { align-self: flex-start; color: var(--muted); }
+@media (hover: hover) { .shmove:hover { color: var(--link); } }
+@media (max-width: 699px) {
+  .cth { flex-wrap: wrap; row-gap: 6px; }
+  .ctpubh .cthr .ck { display: none; }
 }
