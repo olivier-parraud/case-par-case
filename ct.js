@@ -163,7 +163,7 @@ function bandHTML(p, lr) {
   }
   const nT = list.reduce((x, s) => x + s.tomes.length, 0);
   const cover = sorted[0] ? coverTome(sorted[0]) : null;
-  return '<section class="band amb-' + a + ' rise"><div class="stars"></div>' + bgCover(cover, sorted[0] && sorted[0].title, 'side') +
+  return '<section class="band amb-' + a + ' rise"><div class="stars"></div>' + bgCover(cover, sorted[0] && sorted[0].title, 'sd') +
     '<div class="bandin"><div class="bandh"><h2><i>*</i>' + PART_NAME[p] + '</h2>' + kick(plural(list.length, p === 'livre' ? 'livre' : 'série') + ' · ' + plural(nT, p === 'livre' ? 'volume' : p === 'comics' ? 'numéro' : 'tome')) +
     '<span style="flex:1"></span><button class="ctlink press" data-tab="' + p + '">Ouvrir ' + PART_NAME[p] + ' ›</button></div>' +
     '<div class="ctrow">' + cards.join('') + '</div></div></section>';
@@ -190,7 +190,7 @@ function subtabs(p, cur) {
 }
 function partHead(p, list, cur, extra) {
   const nT = list.reduce((x, s) => x + s.tomes.length, 0), recent = lastTouchedSeries(list)[0];
-  return '<div class="ctph">' + bgCover(recent ? coverTome(recent) : null, recent && recent.title, 'banner') +
+  return '<div class="ctph">' + bgCover(recent ? coverTome(recent) : null, recent && recent.title, 'bn') +
     '<div class="pheadtx">' + kick('Ta bibliothèque · ' + plural(list.length, p === 'livre' ? 'livre' : 'série') + ' · ' + plural(nT, p === 'livre' ? 'volume' : p === 'comics' ? 'numéro' : 'tome')) +
     '<h1 class="pt"><i>*</i>' + PART_NAME[p] + '</h1>' + (extra || '') + '</div>' + subtabs(p, cur) + '</div>';
 }
@@ -304,7 +304,7 @@ function colTile(pub, name, yrs, items, folder, loose) {
   const s0 = items[0], n = items.length;
   const meta = yrs || (n ? plural(n, 'série') : 'Vide');
   return '<button class="coltile press" data-coll="' + esc(name) + '" data-pub="' + pub.k + '" data-folder="' + esc(folder) + '"' + (loose ? ' data-loose="1"' : '') + '>' +
-    (s0 ? bgCover(coverTome(s0), s0.title, 'tile') : '') +
+    (s0 ? bgCover(coverTome(s0), s0.title, 'tl') : '') +
     '<span class="ctn2"><b>' + esc(name) + '</b>' + (yrs || n ? '<span class="ctchip">' + esc(yrs ? yrs : plural(n, 'série')) + '</span>' : '') + '</span>' +
     '<span class="voir">' + (n ? (yrs ? plural(n, 'série') + ' · ' : '') + 'Voir ›' : 'Dossier vide · Ajouter ›') + '</span></button>';
 }
@@ -330,7 +330,7 @@ function renderColl(r) {
   const list = collSeries(r), cm = colMatch(pub, r.c), yrs = cm ? cm.yrs : '';
   const s0 = lastTouchedSeries(list)[0];
   let h = navbar({ back: r.from || 'Comics', title: r.c }) + '<div class="page ctpage">' +
-    '<div class="ctph">' + bgCover(s0 ? coverTome(s0) : null, s0 && s0.title, 'banner') +
+    '<div class="ctph">' + bgCover(s0 ? coverTome(s0) : null, s0 && s0.title, 'bn') +
     '<div class="pheadtx">' + kick(esc(pub.name + (yrs ? ' · ' + yrs : '') + (list.length ? ' · ' + plural(list.length, 'série') : ''))) + '<h1 class="pt"><i>*</i>' + esc(r.c) + '</h1></div></div>';
   if (!r.loose) h += '<div class="ctacts rise"><button class="btn primary sm press" data-mkser="1" data-pub="' + pub.k + '" data-coll="' + esc(r.c) + '" data-folder="' + esc(r.folder || r.c) + '">' + ICX.plus + '<span class="bt">Nouvelle série dans ce dossier</span></button>' +
     '<button class="btn sm soft press" data-opendrive="' + esc([pub.folder, r.folder || r.c].join(' › ')) + '" data-pub="' + pub.k + '">' + ICX.folder + '<span class="bt">Ouvrir dans Google Drive</span></button></div>';
@@ -420,7 +420,7 @@ renderEventView = function (r) {
   const v = $('#v-event'), page = $('.page', v); if (!page) return;
   v.classList.add('ctev');
   const cov = coverTome(s);
-  if (!$('.ctbg.banner', v)) page.insertAdjacentHTML('afterbegin', bgCover(cov, ev.name, 'banner top'));
+  if (!$('.ctbg.bn', v)) page.insertAdjacentHTML('afterbegin', bgCover(cov, ev.name, 'bn tp'));
   const col = $('.scol', page) || page;
   const box = document.createElement('section'); box.className = 'ctsec snake rise';
   col.insertBefore(box, col.firstChild);
@@ -461,7 +461,7 @@ renderSeries = function (sid) {
   const s = seriesOf(sid), v = $('#v-series'); if (!s || !v) return;
   v.classList.add('ctser');
   const page = $('.page', v);
-  if (page && !$('.ctbg.banner', page)) { page.insertAdjacentHTML('afterbegin', bgCover(coverTome(s), s.title, 'banner top')); hydrateCovers(page); }
+  if (page && !$('.ctbg.bn', page)) { page.insertAdjacentHTML('afterbegin', bgCover(coverTome(s), s.title, 'bn tp')); hydrateCovers(page); }
 };
 
 /* ---------- Clics propres à ces vues ---------- */

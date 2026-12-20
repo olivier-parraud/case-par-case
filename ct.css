@@ -85,6 +85,7 @@ html[data-amb="b"] .ctbrand { color: var(--logo); }
   .ctn { height: 40px; padding: 0 15px; border-radius: 20px; display: inline-flex; align-items: center; gap: 8px; font: 600 15px/1 var(--sys); color: var(--muted); white-space: nowrap; transition: background-color .2s, color .2s; }
   html[data-amb="a"] .ctn { border-radius: 8px; }
   .ctn svg { width: 19px; height: 19px; }
+  .ctn .ci { display: flex; flex: none; width: 19px; height: 19px; }
   .ctn .ci-manga { color: #f6c445; } .ctn .ci-comics { color: #c48cf5; } .ctn .ci-livre { color: #a5a6ff; } .ctn .ci-home { color: currentColor; }
   .ctn:hover { color: var(--text); }
   .ctn[aria-current="page"] { color: var(--text); background: rgba(255, 255, 255, .1); }
@@ -191,13 +192,13 @@ html[data-amb="a"] .ctcard .cov, .amb-a .ctcard .cov { border-radius: 5px; }
 
 /* ---------- En-tête d'un rayon ---------- */
 .ctph { position: relative; display: flex; flex-direction: column; gap: 18px; }
-.ctbg.banner { top: calc(-1 * (var(--st) + 64px)); left: -20px; right: -20px; bottom: auto; height: 460px; }
-.ctbg.banner .cov { opacity: .5; }
-.ctbg.banner::after { background: linear-gradient(0deg, var(--bg) 6%, transparent 72%), linear-gradient(90deg, var(--bg) 10%, transparent 80%); }
+.ctbg.bn { top: calc(-1 * (var(--st) + 64px)); left: -20px; right: -20px; bottom: auto; height: 460px; }
+.ctbg.bn .cov { opacity: .5; }
+.ctbg.bn::after { background: linear-gradient(0deg, var(--bg) 6%, transparent 72%), linear-gradient(90deg, var(--bg) 10%, transparent 80%); }
 @media (min-width: 700px) {
-  .ctbg.banner { left: -40px; right: -40px; height: 520px; }
-  .ctbg.banner .cov { left: 36%; }
-  .ctbg.banner::after { background: linear-gradient(0deg, var(--bg) 6%, transparent 70%), linear-gradient(90deg, var(--bg) 40%, transparent 92%); }
+  .ctbg.bn { left: -40px; right: -40px; height: 520px; }
+  .ctbg.bn .cov { left: 36%; }
+  .ctbg.bn::after { background: linear-gradient(0deg, var(--bg) 6%, transparent 70%), linear-gradient(90deg, var(--bg) 40%, transparent 92%); }
 }
 .pheadtx { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
 .pt { margin: 0; font: 400 84px/.86 var(--title); letter-spacing: .01em; display: flex; gap: 10px; align-items: flex-start; }
@@ -285,4 +286,4 @@ html[data-amb="a"] .ctcard .cov, .amb-a .ctcard .cov { border-radius: 5px; }
 
 /* Série et événement : la couverture en fond, derrière l'en-tête */
 .ctser .page > :not(.ctbg), .ctev .page > :not(.ctbg) { position: relative; z-index: 1; }
-.ctbg.banner.top .cov { opacity: .42; }
+.ctbg.bn.tp .cov { opacity: .42; }
