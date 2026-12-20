@@ -238,7 +238,7 @@ function livresBody(list, cur) {
   const audio = list.filter((s) => s.audio), romans = list.filter((s) => !s.audio);
   let h = '';
   if (cur === 'tout') { const big = bigCards(list); if (big.length) h += '<section class="ctsec rise">' + secHead('Reprendre', '') + '<div class="bigrow">' + big.join('') + '</div></section>'; }
-  if (cur !== 'romans' && audio.length) h += gridSec('Livres audio', audio, plural(audio.length, 'livre audio').replace('audios', 'audio'));
+  if (cur !== 'romans' && audio.length) h += gridSec('Livres audio', audio, audio.length + (audio.length > 1 ? ' livres audio' : ' livre audio'));
   if (cur !== 'audio' && romans.length) h += gridSec('Romans', romans, plural(romans.length, 'livre'));
   return h || '<div class="empty rise">Rien dans cette partie pour l’instant.</div>';
 }
