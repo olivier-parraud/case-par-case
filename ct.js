@@ -31,7 +31,7 @@ curTab = function () {
   if (v === 'settings') return 'settings';
   if (/^(search|discover|fiche)$/.test(v)) return 'search';
   if (v === 'listen') return 'livre';
-  if (/^(persos|hero|event|chrono|arc|shelf|coll)$/.test(v)) return 'comics';
+  if (/^(persos|hero|event|chrono|arc|shelf|coll|guide)$/.test(v)) return 'comics';
   if (v === 'series' || v === 'read') { const sid = v === 'read' ? (S.tome && S.tome.s) : r.s; return sid ? seriesType(sid) : 'home'; }
   if (v === 'lib') { const p = r.p || LPART; return !r.f && AMB_OF[p] ? p : 'home'; }
   return 'home';
@@ -203,7 +203,7 @@ function renderPart(p, r) {
   if (!list.length && !(p === 'comics' && cur === 'edit')) {
     h += '<div class="empty rise"><h2>Rien ici pour l’instant</h2><span>Range tes ' + (p === 'livre' ? 'livres' : p === 'manga' ? 'mangas' : 'comics') + ' dans Google Drive › <b>' + esc(ROOT.name) + '</b>, un dossier par série. Ils apparaîtront ici tout seuls.</span></div>';
   } else if (p === 'manga') h += mangaBody(list, cur);
-  else if (p === 'comics') h += cur === 'tout' ? gridSec('Toutes les séries', list) : comicsBody(list);
+  else if (p === 'comics') h += cur === 'tout' ? gridSec('Toutes les séries', list) : '<section class="ctsec rise">' + secHead('Guides de lecture', '<span class="ck">Comics Tracker</span>') + '<div class="coltiles">' + guideTiles() + '</div></section>' + comicsBody(list);
   else h += livresBody(list, cur);
   const key = p + '/' + cur, same = v.dataset.ctk === key; v.dataset.ctk = key;
   v.innerHTML = h + '</div>'; if (!same) v.scrollTop = 0; hydrateCovers(v); matchAll();
@@ -315,6 +315,7 @@ Object.defineProperty(VNAME, 'lib', { get: () => PART_NAME[LPART] || 'Bibliothè
 (function () { const v = $('#v-coll'); if (v) v.addEventListener('scroll', () => { const on = v.scrollTop > 34; if (on !== v.classList.contains('scrolled')) v.classList.toggle('scrolled', on); }, { passive: true }); })();
 const _apply = apply;
 apply = function (r) {
+  if (r.v === 'guide') { if (VIEW === 'read') closeReader(); showView('guide'); renderGuide(r); requestAnimationFrame(() => paintSegs(document)); return; }
   if (r.v === 'coll') {
     if (VIEW === 'read') { closeReader(); }
     showView('coll'); renderColl(r); requestAnimationFrame(() => paintSegs(document)); return;
@@ -411,47 +412,199 @@ async function openDrive(path, pubK) {
   } catch (e) { window.open('https://drive.google.com/drive/folders/' + ROOT.id, '_blank', 'noopener'); }
 }
 
-/* ---------- Événements : l'ordre de lecture en serpent, comme sur Comics Tracker ---------- */
-const _renderEventView = renderEventView;
-renderEventView = function (r) {
-  _renderEventView(r);
-  const ev = buildComics().evByKey.get(r.e); if (!ev) return;
-  const s = evVersion(ev); if (!s || s.tomes.length < 2) return;
-  const v = $('#v-event'), page = $('.page', v); if (!page) return;
-  v.classList.add('ctev');
-  const cov = coverTome(s);
-  if (!$('.ctbg.bn', v)) page.insertAdjacentHTML('afterbegin', bgCover(cov, ev.name, 'bn tp'));
-  const col = $('.scol', page) || page;
-  const box = document.createElement('section'); box.className = 'ctsec snake rise';
-  col.insertBefore(box, col.firstChild);
-  const W = box.clientWidth || col.clientWidth || innerWidth, itemW = innerWidth >= 700 ? 118 : 92;
-  const per = Math.max(3, Math.min(8, Math.floor((W + 30) / (itemW + 30))));
-  box.innerHTML = secHead('Ordre de lecture', '<span class="ck">Suis les flèches</span>') + snakeHTML(s.tomes, per);
-  // la liste détaillée (téléchargements, manquants) reste dessous, sous un autre nom
-  for (const h2 of $$('h2.sect', page)) if (/ordre de lecture/i.test(h2.textContent)) h2.textContent = 'Tome par tome';
-  const bt = $('[data-evf="tout"]', page); if (bt) bt.textContent = 'Tome par tome';
-  hydrateCovers(box);
-};
-function snakeHTML(tomes, per) {
-  const rows = []; for (let i = 0; i < tomes.length; i += per) rows.push(tomes.slice(i, i + per));
-  let cur = -1; for (let i = 0; i < tomes.length; i++) { const p = POS[tomes[i].id]; if (p && !isDone(tomes[i], p)) { cur = i; break; } }
-  if (cur < 0) cur = tomes.findIndex((t) => !(POS[t.id] && isDone(t, POS[t.id])));
+/* ---------- Guides de lecture façon Comics Tracker : tout en cadres, dans l'ordre, flèches en serpent ---------- */
+const nrmT = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').replace(/\(\d{4}\)/g, ' ').replace(/[^a-z0-9#°.]+/g, ' ').replace(/\s+/g, ' ').trim();
+const serClean = (x) => nrmT(x).replace(/\b(par|by)\b.*$/, '').replace(/[#°.]/g, ' ').replace(/\b(the|le|la|les)\b/g, ' ').replace(/\s+/g, ' ').trim();
+// « Civil War Vol. 1 - Guerre civile » → { ser: 'civil war', kind: 'v', num: '1' } ; « King in Black #01 » → kind 'i'
+function parseRef(txt) {
+  const t = String(txt || '').replace(/\u2060/g, '');
+  const m = t.match(/^(.*?)(?:\b(tome|vol\.?|volume|t)\s*\.?\s*|\b(n°|no\.?|n)\s*|(#)\s*)0*(\d+(?:\.\d+)?)(?![\d])/i);
+  if (!m) return { ser: serClean(t), kind: '', num: '' };
+  return { ser: serClean(m[1]), kind: m[2] ? 'v' : m[3] ? 'n' : 'i', num: String(+m[5]) };
+}
+let GIDX = null;
+function guideIndex() {
+  if (GIDX && GIDX.at === (LIB && LIB.at)) return GIDX;
+  const keys = new Map(), sers = new Map();
+  const add = (k, t) => { if (!keys.has(k)) keys.set(k, t); };
+  for (const s of partSeries('comics')) {
+    const ss = serClean(s.title.replace(/\(magazine\)/i, ''));
+    if (ss && !sers.has(ss)) sers.set(ss, s);
+    for (const t of s.tomes) {
+      const own = parseRef(t.title), full = /^(n°|tome|#|hors|spécial)/i.test(t.title) ? parseRef(s.title + ' ' + t.title) : own;
+      for (const r of [own, full]) if (r.num && r.ser) { add(r.ser + '|' + r.kind + '|' + r.num, t); if (r.kind === 'n') add(r.ser + '|v|' + r.num, t); }
+    }
+  }
+  GIDX = { at: LIB && LIB.at, keys, sers };
+  return GIDX;
+}
+// Les numéros d'un contenu : « Venom #13-15, Web of Venom: Funeral Pyre » → [['venom','13'],['venom','14'],…]
+function issuesOf(c) {
+  const out = []; let last = '';
+  for (const part of String(c || '').split(',')) {
+    const m = part.match(/^(.*?)#\s*(\d+(?:\.\d+)?)(?:\s*-\s*(\d+))?/); if (!m) continue;
+    const ser = serClean(m[1]) || last; last = ser;
+    const a = +m[2], z = m[3] ? +m[3] : a;
+    for (let i = a; i <= Math.min(z, a + 30); i++) out.push([ser, String(i)]);
+  }
+  return out;
+}
+function matchItem(it) {
+  const [tag, title, contents] = it, G = guideIndex(), r = parseRef(title);
+  if (r.num) {
+    const t = G.keys.get(r.ser + '|' + r.kind + '|' + r.num) || (r.kind === 'v' && G.keys.get(r.ser + '|n|' + r.num));
+    if (t) return { t, st: 'have' };
+  } else {
+    const s = G.sers.get(r.ser) || (nrmT(title) === nrmT(tag) && G.sers.get(serClean(tag)));
+    if (s) return { s, t: nextTome(s).t, st: 'have' };
+  }
+  const iss = issuesOf(contents); let first = null, n = 0;
+  for (const [ser, num] of iss) { const t = G.keys.get(ser + '|i|' + num); if (t) { n++; if (!first) first = t; } }
+  if (first) return { t: first, st: n >= iss.length ? 'have' : 'part' };
+  return { st: 'none' };
+}
+// Un cadre : la couverture (ou un cadre vide « non dispo »), le numéro, la série, le titre et le contenu
+function frameCell(o) {
+  const t = o.t, p = t && POS[t.id], done = p && isDone(t, p), on = !!o.on, nd = o.st === 'none';
+  const attrs = nd ? 'data-ctnd="' + esc(o.title) + '"' : o.s && !t ? 'data-series="' + o.s.id + '"' : 'data-open="' + t.id + '"';
+  return '<button class="snit press' + (done ? ' lu' : '') + (on ? ' on' : '') + (nd ? ' nd' : '') + (o.st === 'part' ? ' part' : '') + '" ' + attrs + '>' +
+    '<span class="snc"><b class="snn">' + String(o.n).padStart(2, '0') + '</b>' + covHTML(nd ? null : t, o.title) +
+    (done ? '<span class="snok">' + ICX.check + '</span>' : '') + (t && LOCAL.get(t.id) && LOCAL.get(t.id).pinned ? '<span class="sndl">' + IC.dl + '</span>' : '') + (nd ? '<span class="ndr">Non dispo</span>' : o.st === 'part' ? '<span class="ndr pt">En partie</span>' : '') + '</span>' +
+    (o.tag ? '<span class="sntag">' + esc(o.tag) + '</span>' : '') + '<span class="snt">' + esc(o.title) + '</span>' +
+    (o.sub ? '<span class="snsub">' + esc(o.sub) + '</span>' : '') +
+    (on && p ? '<span class="ck snp">Page ' + (p.p + 1) + ' / ' + p.n + '</span>' : done ? '<span class="ck snp">Lu</span>' : '') + '</button>';
+}
+function snakeRows(cells, per) {
+  const rows = []; for (let i = 0; i < cells.length; i += per) rows.push(cells.slice(i, i + per));
   let h = '<div class="sn" style="--per:' + per + '">';
   rows.forEach((row, r) => {
     const rtl = r % 2 === 1;
     h += '<div class="snrow' + (rtl ? ' rtl' : '') + '">';
-    row.forEach((t, j) => {
-      const i = r * per + j, p = POS[t.id], done = p && isDone(t, p), on = i === cur;
-      h += '<button class="snit press' + (done ? ' lu' : '') + (on ? ' on' : '') + '" data-open="' + t.id + '"><span class="snc"><b class="snn">' + (i + 1) + '</b>' + covHTML(t, t.title) +
-        (done ? '<span class="snok">' + ICX.check + '</span>' : '') + '</span><span class="snt">' + esc(t.title) + '</span>' +
-        (on && p ? '<span class="ck snp">Page ' + (p.p + 1) + ' / ' + p.n + '</span>' : done ? '<span class="ck snp">Lu</span>' : '') + '</button>';
-      if (j < row.length - 1) h += '<span class="snar" aria-hidden="true">' + (rtl ? '«' : '»') + '</span>';
-    });
+    row.forEach((c, j) => { h += c; if (j < row.length - 1) h += '<span class="snar" aria-hidden="true">' + (rtl ? '«' : '»') + '</span>'; });
     for (let k = row.length; k < per; k++) h += (k ? '<span class="snar ghost"></span>' : '') + '<span class="snit ghost"></span>';
     h += '</div>';
     if (r < rows.length - 1) h += '<div class="sndown' + (rtl ? ' l' : ' r') + '" aria-hidden="true">⌄<br>⌄</div>';
   });
   return h + '</div>';
+}
+function snakeHTML(tomes, per) {
+  let cur = tomes.findIndex((t) => POS[t.id] && !isDone(t, POS[t.id])); if (cur < 0) cur = tomes.findIndex((t) => !(POS[t.id] && isDone(t, POS[t.id])));
+  return snakeRows(tomes.map((t, i) => frameCell({ t, n: i + 1, title: t.title, on: i === cur })), per);
+}
+// Les serpents sont dessinés une fois la largeur connue (le nombre de cadres par rangée en dépend)
+const SNK = [];
+function snakeSlot(cells) { SNK.push(cells); return '<div class="snk" data-snk="' + (SNK.length - 1) + '"></div>'; }
+function fillSnakes(root) {
+  const slots = $$('.snk[data-snk]', root); if (!slots.length) return;
+  const W = slots[0].clientWidth || root.clientWidth || innerWidth, itemW = innerWidth >= 700 ? 132 : 96;
+  const per = Math.max(3, Math.min(8, Math.floor((W + 30) / (itemW + 30))));
+  for (const el of slots) { const cells = SNK[+el.dataset.snk]; if (cells) el.innerHTML = snakeRows(cells, per); }
+  SNK.length = 0; hydrateCovers(root);
+}
+let snkW = innerWidth;
+addEventListener('resize', () => { if (Math.abs(innerWidth - snkW) < 60) return; snkW = innerWidth; if (VIEW === 'event') renderEventView(route()); else if (VIEW === 'guide') renderGuide(route()); else if (VIEW === 'arc') renderAbsent(route()); });
+// Les parties d'un guide, avec tes fichiers retrouvés, et ce qui reste de ton dossier
+function guideSections(secs, own) {
+  let h = '', n = 0, nd = 0; const used = new Set(), all = [];
+  for (const [name, years, note, items] of secs) {
+    const cells = items.map((it) => { const m = matchItem(it); n++; if (m.st === 'none') nd++; if (m.t) used.add(m.t.id); const o = { ...m, n, tag: it[0], title: it[1], sub: it[2] }; all.push(o); return o; });
+    h += '<section class="ctsec gsect rise">' + secHead(esc(name), years ? '<span class="ck">' + esc(years) + '</span>' : '') + (note ? '<p class="gnote">' + esc(note) + '</p>' : '') + snakeSlot(cells) + '</section>';
+  }
+  const cur = all.find((o) => o.t && POS[o.t.id] && !isDone(o.t, POS[o.t.id])) || all.find((o) => o.t && !(POS[o.t.id] && isDone(o.t, POS[o.t.id])));
+  if (cur) cur.on = true;
+  for (const sec of SNK) for (let i = 0; i < sec.length; i++) if (typeof sec[i] === 'object') sec[i] = frameCell(sec[i]);
+  const rest = (own || []).filter((t) => !used.has(t.id));
+  if (rest.length) h += '<section class="ctsec gsect rise">' + secHead('Aussi dans ton Drive', '<span class="ck">' + plural(rest.length, 'fichier') + ' hors du guide</span>') + snakeSlot(rest.map((t, i) => frameCell({ t, n: i + 1, title: t.title }))) + '</section>';
+  return { h, n, nd, cur };
+}
+function guideCredit(slug, title) {
+  return '<a class="gcred rise" href="https://comics-tracker.net/guide/' + esc(slug) + '" target="_blank" rel="noopener">Ordre de lecture : ' + esc(title) + ' · <b>Comics Tracker</b> ↗</a>';
+}
+const _renderEventView = renderEventView;
+renderEventView = function (r) {
+  const v = $('#v-event'), cx = buildComics(), ev = cx.evByKey.get(r.e);
+  if (!ev) { go({ v: 'home' }, true); return; }
+  const s = evVersion(ev), vi = ev.versions.indexOf(s), info = EVENT_INFO[ev.name] || {}, n = nextTome(s), st = seriesStats(s);
+  const gm = CT_EVENT_GUIDE[ev.name], g = gm && CT_GUIDES.find((x) => x[0] === gm[0]);
+  const secs = g ? g[2].filter((x) => !gm[1] || gm[1].includes(x[0])) : null;
+  let body = '', nd = 0, total = s.tomes.length;
+  SNK.length = 0;
+  if (secs) {
+    const res = guideSections(secs, s.tomes); body = res.h; nd = res.nd; total = res.n;
+    body += '<div class="gfootrow rise">' + (gm[1] ? '<button class="ctlink press" data-guide="' + esc(g[0]) + '">Tout le guide · ' + esc(g[1]) + ' ›</button>' : '') + guideCredit(g[0], g[1]) + '</div>';
+  } else {
+    // pas de guide : les parties de ton dossier, avec les numéros manquants (notes .txt) en cadres « non dispo »
+    let k = 0;
+    const ps = phasesOf(s), merged = [];
+    for (const p of ps) { const last = merged[merged.length - 1]; if (last && last.title === p.title) last.rows.push(...p.rows); else merged.push({ title: p.title, rows: p.rows.slice() }); }
+    const cells0 = [];
+    for (const p of merged) {
+      const cells = p.rows.map((x) => { k++; if (x.note) { nd++; return { st: 'none', n: k, title: x.note.title, sub: x.sub || '' }; } return { t: x.t, st: 'have', n: k, title: x.t.title, sub: x.sub || '' }; });
+      cells0.push(...cells);
+      body += '<section class="ctsec gsect rise">' + secHead(esc(merged.length > 1 ? p.title : 'Ordre de lecture'), '<span class="ck">' + plural(cells.length, 'numéro') + '</span>') + snakeSlot(cells) + '</section>';
+    }
+    total = k;
+    const cur = cells0.find((o) => o.t && POS[o.t.id] && !isDone(o.t, POS[o.t.id])) || cells0.find((o) => o.t && !(POS[o.t.id] && isDone(o.t, POS[o.t.id])));
+    if (cur) cur.on = true;
+    for (const sec of SNK) for (let i = 0; i < sec.length; i++) if (typeof sec[i] === 'object') sec[i] = frameCell(sec[i]);
+  }
+  const links = eventLinks(ev);
+  const linkCards = (arr, kind) => arr.map((x) => x.ev ? '<button class="ctcard press" data-event="' + esc(x.ev.key) + '">' + covHTML(coverTome(x.ev.versions[0]), x.ev.name) + '<span class="t">' + esc(x.ev.name) + '</span><span class="s">' + esc(kind + (x.ev.year ? ' · ' + x.ev.year : '')) + '</span></button>'
+    : '<button class="ctcard press" data-series="' + x.s.id + '">' + covHTML(coverTome(x.s), x.s.title) + '<span class="t">' + esc(x.s.title) + '</span><span class="s">' + esc(kind) + '</span></button>').join('');
+  if (links.before.length || links.after.length) body += '<section class="ctsec rise">' + secHead('Avant et après', '') + '<div class="ctrow">' + linkCards(links.before, 'À lire avant') + linkCards(links.after, 'Ensuite') + '</div></section>';
+  if (ev.heroes.length) body += '<section class="ctsec rise">' + secHead('Les héros de l’événement', '') + '<div class="prow">' + ev.heroes.map((x) => { const hh = cx.heroes.find((y) => y.name === x); return '<button class="pitem press" data-hero="' + esc(x) + '">' + (hh ? avatarHTML(hh) : '<span class="av" style="background:' + heroGrad(x, 150) + '"></span>') + '<span>' + esc(x) + '</span></button>'; }).join('') + '</div></section>';
+  const kickTxt = ['Événement', ev.pub !== 'Marvel' ? PUB_LABEL[ev.pub] || ev.pub : 'Marvel', ev.year].filter(Boolean).join(' · ');
+  const seg = ev.versions.length > 1 ? '<div class="seg evseg" role="group" aria-label="Version"><span class="thumb"></span>' + ev.versions.map((x, i) => '<button data-evver="' + x.id + '" data-ev="' + ev.key + '" aria-pressed="' + (i === vi) + '">' + esc(ev.labels[i].replace(' · ' + x.title, '').replace('Magazines Panini', 'Magazines')) + '</button>').join('') + '</div>' : '';
+  const hero = '<div class="evh rise"><div class="evhc">' + covHTML(coverTome(s), ev.name) + '</div><div class="evht">' + kick(esc(kickTxt)) + '<h1 class="pt evt">' + esc(ev.name) + '</h1>' +
+    (info.by ? kick('<b>' + esc(info.by) + '</b>') : '') +
+    '<div class="evst"><span><b>' + total + '</b>' + kick(secs ? 'dans le guide' : 'numéros') + '</span><span><b>' + s.tomes.length + '</b>' + kick('dans ton Drive') + '</span>' +
+    (nd ? '<span><b class="on">' + nd + '</b>' + kick('non dispo') + '</span>' : '<span><b>' + st.done + '</b>' + kick('lus') + '</span>') + '</div>' +
+    '<div class="ctacts"><button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + PLAY + '<span class="bt">' + esc(n.label + ' · ' + n.t.title) + '</span></button>' +
+    '<button class="btn soft press" data-dlall="' + s.id + '">' + IC.dl + '<span class="bt">Tout télécharger</span></button></div>' + seg + '</div></div>';
+  v.className = v.className.replace(/\bctev\b/, '') + ' ctev';
+  v.innerHTML = navbar({ back: r.from || 'Comics', title: ev.name }) + '<div class="page ctpage">' + bgCover(coverTome(s), ev.name, 'bn tp') + hero + body + '</div>';
+  hydrateCovers(v); paintSegs(v); fillSnakes(v);
+};
+
+/* Un événement absent de ton Drive, depuis la chronologie : son guide quand il existe, tout en cadres « non dispo » */
+const _renderAbsent = renderAbsent;
+renderAbsent = function (r) {
+  const gm = CT_EVENT_GUIDE[r.n], g = gm && CT_GUIDES.find((x) => x[0] === gm[0]);
+  if (!g) { _renderAbsent(r); return; }
+  const v = $('#v-arc'), secs = g[2].filter((x) => !gm[1] || gm[1].includes(x[0]));
+  SNK.length = 0;
+  const res = guideSections(secs, []);
+  const m = (typeof MARVEL_EVENTS !== 'undefined' && MARVEL_EVENTS.find((x) => x[0] === r.n)) || [r.n, ''];
+  v.innerHTML = navbar({ back: 'Chronologie', title: r.n }) + '<div class="page ctpage"><div class="evh rise"><div class="evht">' + kick(esc(['Événement', m[1], m[3]].filter(Boolean).join(' · '))) + '<h1 class="pt evt">' + esc(r.n) + '</h1>' +
+    '<div class="evst"><span><b>' + res.n + '</b>' + kick('dans le guide') + '</span><span><b>' + (res.n - res.nd) + '</b>' + kick('dans ton Drive') + '</span><span><b class="on">' + res.nd + '</b>' + kick('non dispo') + '</span></div></div></div>' +
+    res.h + '<div class="gfootrow rise">' + (gm[1] ? '<button class="ctlink press" data-guide="' + esc(g[0]) + '">Tout le guide · ' + esc(g[1]) + ' ›</button>' : '') + guideCredit(g[0], g[1]) + '</div></div>';
+  hydrateCovers(v); fillSnakes(v);
+};
+
+/* Un guide entier (comme une page de Comics Tracker) */
+VIEWS.push('guide'); LEVEL.guide = 1.6; VNAME.guide = 'Guide';
+(function () { const v = $('#v-guide'); if (v) v.addEventListener('scroll', () => { const on = v.scrollTop > 34; if (on !== v.classList.contains('scrolled')) v.classList.toggle('scrolled', on); }, { passive: true }); })();
+function renderGuide(r) {
+  const v = $('#v-guide'), g = CT_GUIDES.find((x) => x[0] === r.g); if (!g) { go({ v: 'home' }, true); return; }
+  SNK.length = 0;
+  const res = guideSections(g[2], []), cur = res.cur && res.cur.t;
+  const yrs = g[2].map((x) => x[1]).filter(Boolean), span = yrs.length ? yrs[0].split('–')[0] + '–' + (yrs[yrs.length - 1].split('–')[1] || yrs[yrs.length - 1]) : '';
+  v.innerHTML = navbar({ back: r.from || 'Comics', title: g[1] }) + '<div class="page ctpage">' + (cur ? bgCover(cur, g[1], 'bn tp') : '') +
+    '<div class="evh rise"><div class="evht">' + kick(esc(['Guide de lecture', span].filter(Boolean).join(' · '))) + '<h1 class="pt evt">' + esc(g[1]) + '</h1>' +
+    '<div class="evst"><span><b>' + res.n + '</b>' + kick('albums') + '</span><span><b>' + (res.n - res.nd) + '</b>' + kick('dans ton Drive') + '</span><span><b class="on">' + res.nd + '</b>' + kick('non dispo') + '</span></div>' +
+    (cur ? '<div class="ctacts"><button class="btn primary press" data-open="' + cur.id + '">' + PLAY + '<span class="bt">Reprendre · ' + esc(cur.title) + '</span></button></div>' : '') + '</div></div>' +
+    res.h + '<div class="gfootrow rise">' + guideCredit(g[0], g[1]) + '</div></div>';
+  hydrateCovers(v); fillSnakes(v);
+}
+function guideTiles() {
+  return CT_GUIDES.map(([slug, title, secs]) => {
+    SNK.length = 0; let n = 0, have = 0, cov = null;
+    for (const sec of secs) for (const it of sec[3]) { n++; const m = matchItem(it); if (m.st !== 'none') { have++; if (!cov && m.t) cov = m.t; } }
+    const yrs = secs.map((x) => x[1]).filter(Boolean);
+    return '<button class="coltile press" data-guide="' + esc(slug) + '">' + (cov ? bgCover(cov, title, 'tl') : '') +
+      '<span class="ctn2"><b>' + esc(title) + '</b><span class="ctchip">' + esc(yrs.length ? yrs[0].split('–')[0] + ' – ' + (yrs[yrs.length - 1].split('–')[1] || yrs[yrs.length - 1]) : '') + '</span></span>' +
+      '<span class="voir">' + have + ' sur ' + n + ' dans ton Drive · Voir ›</span></button>';
+  }).join('');
 }
 
 /* ---------- Série : la couverture en fond ---------- */
@@ -462,13 +615,32 @@ renderSeries = function (sid) {
   v.classList.add('ctser');
   const page = $('.page', v);
   if (page && !$('.ctbg.bn', page)) { page.insertAdjacentHTML('afterbegin', bgCover(coverTome(s), s.title, 'bn tp')); hydrateCovers(page); }
+  // Comics : plus de liste, les tomes en cadres dans l'ordre, avec les numéros absents « non dispo »
+  const box = $('#tomeList', v);
+  if (box && seriesType(sid) === 'comics' && s.tomes.length) {
+    SNK.length = 0; let k = 0; const all = [];
+    const ps = phasesOf(s), merged = [];
+    for (const p of ps) { const last = merged[merged.length - 1]; if (last && last.title === p.title) last.rows.push(...p.rows); else merged.push({ title: p.title, rows: p.rows.slice() }); }
+    let h = '';
+    for (const p of merged) {
+      const cells = p.rows.map((x) => { k++; const o = x.note ? { st: 'none', n: k, title: x.note.title, sub: x.sub || '' } : { t: x.t, st: 'have', n: k, title: x.t.title, sub: x.sub || '' }; all.push(o); return o; });
+      h += '<section class="ctsec gsect">' + secHead(esc(merged.length > 1 ? p.title : 'Ordre de lecture'), '<span class="ck">' + plural(cells.length, unitOf(s) || 'tome') + '</span>') + snakeSlot(cells) + '</section>';
+    }
+    const cur = all.find((o) => o.t && POS[o.t.id] && !isDone(o.t, POS[o.t.id])) || all.find((o) => o.t && !(POS[o.t.id] && isDone(o.t, POS[o.t.id])));
+    if (cur) cur.on = true;
+    for (const sec of SNK) for (let i = 0; i < sec.length; i++) if (typeof sec[i] === 'object') sec[i] = frameCell(sec[i]);
+    box.innerHTML = h; box.classList.add('ctframes');
+    fillSnakes(box);
+  }
 };
 
 /* ---------- Clics propres à ces vues ---------- */
 document.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-ctsub],[data-ctdisc],[data-coll],[data-mkcol],[data-mkser],[data-opendrive]'); if (!b) return;
+  const b = e.target.closest('[data-ctsub],[data-ctdisc],[data-coll],[data-mkcol],[data-mkser],[data-opendrive],[data-guide],[data-ctnd]'); if (!b) return;
   const d = b.dataset;
   if (d.ctsub) { go({ v: 'lib', p: d.p, sub: d.ctsub }, true); return; }
+  if (d.guide) { go({ v: 'guide', g: d.guide, from: VIEW === 'event' ? 'Événement' : 'Comics' }); return; }
+  if (d.ctnd) { toast('« ' + d.ctnd + ' » n’est pas dans ton Drive. Ajoute-le dans le dossier de l’événement : il prendra sa place ici.'); return; }
   if (d.ctdisc) { DPART = d.ctdisc; go({ v: 'discover', from: PART_NAME[d.ctdisc] || 'Retour' }); return; }
   if (d.mkser) {
     const name = await askName('Nouvelle série', 'Nom du dossier de la série, dans « ' + d.coll + ' »');

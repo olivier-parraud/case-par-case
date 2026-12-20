@@ -258,8 +258,8 @@ html[data-amb="a"] .ctcard .cov, .amb-a .ctcard .cov { border-radius: 5px; }
 .ctinput:focus { box-shadow: inset 0 0 0 2px var(--link); }
 
 /* ---------- L'ordre de lecture en serpent ---------- */
-.snake { --snw: 92px; }
-@media (min-width: 700px) { .snake { --snw: 118px; } }
+.sn, .snake { --snw: 96px; }
+@media (min-width: 700px) { .sn, .snake { --snw: 132px; } }
 .sn { display: flex; flex-direction: column; }
 .snrow { display: flex; align-items: flex-start; }
 .snrow.rtl { flex-direction: row-reverse; }
@@ -287,3 +287,58 @@ html[data-amb="a"] .ctcard .cov, .amb-a .ctcard .cov { border-radius: 5px; }
 /* Série et événement : la couverture en fond, derrière l'en-tête */
 .ctser .page > :not(.ctbg), .ctev .page > :not(.ctbg) { position: relative; z-index: 1; }
 .ctbg.bn.tp .cov { opacity: .42; }
+
+/* ---------- Événement façon Comics Tracker : en-tête, parties, cadres ---------- */
+.evh { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 18px; align-items: flex-start; }
+.evhc { flex: none; width: 128px; }
+.evhc .cov { border-radius: 8px; }
+.evht { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.pt.evt { font-size: clamp(50px, 13vw, 64px); overflow-wrap: anywhere; }
+.evst { display: flex; flex-wrap: wrap; gap: 8px 26px; margin-top: 4px; }
+.evst span { display: flex; flex-direction: column; }
+.evst b { font: 400 34px/1 var(--title); letter-spacing: .02em; color: var(--text); }
+.evst b.on { color: var(--link); }
+.evht .seg { margin-top: 6px; }
+@media (min-width: 700px) { .evh { flex-direction: row; align-items: flex-end; gap: 32px; } .evhc { width: 190px; } .pt.evt { font-size: clamp(72px, 8vw, 112px); } .evst b { font-size: 44px; } }
+.gsect { gap: 14px; }
+.gnote { margin: -4px 0 4px; font: italic 400 15px/1.45 var(--font); color: var(--muted); max-width: 680px; }
+.gfootrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.gcred { font: 400 11px/1.5 var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.gcred b { color: var(--text); font-weight: 600; }
+.sntag { align-self: flex-start; max-width: 100%; padding: 2px 6px; border: 1px solid var(--line2); font: 400 9.5px/1.4 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.snsub { font: 400 9.5px/1.45 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: -2px; }
+.snt { font-family: var(--title); font-weight: 400; font-size: 18px; line-height: 1; letter-spacing: .02em; text-transform: uppercase; }
+@media (min-width: 700px) { .snt { font-size: 21px; } .sntag, .snsub { font-size: 10px; } }
+/* les cadres absents : en pointillés, grisés, marqués « non dispo » */
+.snit.nd .cov { opacity: .38; filter: grayscale(1); box-shadow: none; outline: 1.5px dashed rgba(255, 255, 255, .35); outline-offset: -1.5px; }
+.snit.nd .snt { color: var(--muted); }
+.ndr { position: absolute; left: 50%; top: 50%; z-index: 3; transform: translate(-50%, -50%) rotate(-8deg); padding: 4px 8px; border-radius: 4px; white-space: nowrap;
+  font: 600 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #fff; background: rgba(0, 0, 0, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
+.ndr.pt { top: auto; bottom: 8px; transform: translateX(-50%); background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+/* animations, comme sur Comics Tracker : le cadre se soulève, la flèche avance */
+.snit .cov, .ctcard .cov, .coltile, .bigc { transition: transform .35s var(--ease-out, cubic-bezier(.2, .8, .2, 1)), box-shadow .35s ease, border-color .25s; }
+@media (hover: hover) {
+  .snit:not(.ghost):hover .cov, .ctcard:hover .cov { transform: translateY(-5px); box-shadow: 0 16px 34px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .22); }
+  .snit.nd:hover .cov { transform: translateY(-3px); opacity: .55; }
+  .snit:hover .snt { color: var(--text); }
+  .coltile:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25), 0 14px 30px rgba(0, 0, 0, .45); }
+  .snrow:hover .snar { animation: snnudge 1s ease-in-out infinite; }
+  .snrow.rtl:hover .snar { animation-name: snnudgel; }
+}
+@keyframes snnudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+@keyframes snnudgel { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-4px); } }
+.snit:active .cov { transform: scale(.97); }
+.sndown { animation: sndown 2.4s ease-in-out infinite; }
+@keyframes sndown { 0%, 100% { opacity: .7; } 50% { opacity: 1; transform: translateY(3px); } }
+.gsect .snit { animation: snin .5s both cubic-bezier(.2, .8, .2, 1); }
+.gsect .snrow:nth-child(n) .snit:nth-of-type(2) { animation-delay: .04s; } .gsect .snit:nth-of-type(3) { animation-delay: .08s; } .gsect .snit:nth-of-type(4) { animation-delay: .12s; }
+.gsect .snit:nth-of-type(5) { animation-delay: .16s; } .gsect .snit:nth-of-type(6) { animation-delay: .2s; } .gsect .snit:nth-of-type(7) { animation-delay: .24s; }
+@keyframes snin { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.snit.ghost { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .gsect .snit, .sndown, .snrow:hover .snar { animation: none !important; } .snit .cov, .ctcard .cov, .coltile { transition: none; } }
+
+.snit.nd .cov > .lab { display: none; }
+.sndl { position: absolute; right: 6px; bottom: 6px; z-index: 3; width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; background: rgba(0, 0, 0, .65); color: #fff; }
+.sndl svg { width: 13px; height: 13px; }
+.ctframes { gap: 30px !important; }
