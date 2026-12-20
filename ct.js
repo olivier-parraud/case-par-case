@@ -572,9 +572,16 @@ function guideIndex() {
 }
 // Les numéros d'un contenu : « Venom #13-15, Web of Venom: Funeral Pyre » → [['venom','13'],['venom','14'],…]
 function issuesOf(c) {
-  const out = []; let last = '', lastLab = '';
+  const out = []; let last = '', lastLab = '', pre = '';
   for (const part of String(c || '').split(',')) {
-    const m = part.match(/^(.*?)#\s*(\d+(?:\.\d+)?)(?:\s*-\s*(\d+))?/); if (!m) continue;
+    const m = part.match(/^(.*?)#\s*(\d+(?:\.\d+)?)(?:\s*-\s*(\d+))?/);
+    if (!m) { // un one-shot sans numéro : « Web of Venom: Ve'Nam, Carnage Born » → Web of Venom: Carnage Born #1
+      const p = part.trim(); if (!p || /^(etc|…)/i.test(p)) continue;
+      const lab = p.includes(':') ? p : pre ? pre + ': ' + p : p;
+      if (p.includes(':')) pre = p.split(':')[0].trim();
+      const ser = serClean(lab); if (ser) out.push([ser, '1', lab]);
+      continue;
+    }
     let ser = serClean(m[1]), lab = m[1].trim();
     if (/^(annual|special|finale|one shot)$/.test(ser) && last) { ser = last + ' ' + ser; lab = lastLab + ' ' + lab; } else if (ser) { last = ser; lastLab = lab; } else { ser = last; lab = lastLab; }
     const a = +m[2], z = m[3] ? +m[3] : a;
