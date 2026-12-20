@@ -158,6 +158,9 @@ html[data-amb="b"] .ctbrand { color: var(--logo); }
 .ctgo .gi svg { width: 18px; height: 18px; }
 .ctgo .bt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (hover: hover) { .ctgo:hover { filter: brightness(1.08); } }
+.ctgo.sm { height: 46px; padding: 0 20px 0 6px; font-size: 16px; }
+.ctgo.sm .gi { width: 34px; height: 34px; }
+.ctgo.sm .gi svg { width: 18px; height: 18px; }
 .unetx { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .unek { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .unet { margin: 2px 0 0; font: 400 52px/.9 var(--title); letter-spacing: .01em; text-wrap: balance; overflow-wrap: anywhere; }

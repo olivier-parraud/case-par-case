@@ -294,7 +294,7 @@ function bigCards(list) {
     out.push('<div class="bigc">' + '<button class="bigcov press" data-open="' + n.t.id + '">' + covHTML(n.t, n.t.title) + '</button>' +
       '<div class="bigtx">' + kick(esc(plural(s.tomes.length, unitOf(s) || 'tome'))) + '<button class="bigt press" ' + seriesHref(s) + '>' + esc(s.title) + '</button>' +
       kick('<b>' + esc(n.t.title !== s.title ? n.t.title : '') + '</b>' + (n.p ? ' · ' + esc(progressInfo(n.t, n.p)) : '')) + (n.p ? '<span class="ctbar2"><i style="width:' + pct(n.p) + '%"></i></span>' : '') +
-      '<button class="btn primary sm press" data-open="' + n.t.id + '">' + PLAY + '<span class="bt">' + esc(n.label) + '</span></button></div></div>');
+      '<button class="ctgo sm press" data-open="' + n.t.id + '"><span class="gi">' + (isAudio(n.t) ? PLAY : BOOKI) + '</span><span class="bt">' + esc(goLabel(n, n.t, s.title)) + '</span></button></div></div>');
     if (out.length >= 4) break;
   }
   return out;
@@ -679,7 +679,7 @@ renderEventView = function (r) {
     (info.by ? kick('<b>' + esc(info.by) + '</b>') : '') +
     '<div class="evst"><span><b>' + total + '</b>' + kick(run ? 'dans le run' : secs ? 'dans le guide' : 'numéros') + '</span><span><b>' + s.tomes.length + '</b>' + kick('dans ton Drive') + '</span>' +
     (nd ? '<span><b class="on">' + nd + '</b>' + kick('non dispo') + '</span>' : '<span><b>' + st.done + '</b>' + kick('lus') + '</span>') + '</div>' +
-    '<div class="ctacts"><button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + PLAY + '<span class="bt">' + esc(n.label + ' · ' + n.t.title) + '</span></button>' +
+    '<div class="ctacts"><button class="ctgo press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '><span class="gi">' + BOOKI + '</span><span class="bt">' + esc(goLabel(n, n.t, ev.name)) + '</span></button>' +
     '<button class="btn soft press" data-dlall="' + s.id + '">' + IC.dl + '<span class="bt">Tout télécharger</span></button></div>' + seg + '</div></div>';
   v.className = v.className.replace(/\bctev\b/, '') + ' ctev';
   v.innerHTML = navbar({ back: r.from || 'Comics', title: ev.name }) + '<div class="page ctpage">' + bgCover(coverTome(s), ev.name, 'bn tp') + hero + body + '</div>';
@@ -776,7 +776,7 @@ function renderGuide(r) {
   v.innerHTML = navbar({ back: r.from || 'Comics', title: g[1] }) + '<div class="page ctpage">' + (cur ? bgCover(cur, g[1], 'bn tp') : '') +
     '<div class="evh rise"><div class="evht">' + kick(esc(['Guide de lecture', span].filter(Boolean).join(' · '))) + '<h1 class="pt evt">' + esc(g[1]) + '</h1>' +
     '<div class="evst"><span><b>' + res.n + '</b>' + kick('albums') + '</span><span><b>' + (res.n - res.nd) + '</b>' + kick('dans ton Drive') + '</span><span><b class="on">' + res.nd + '</b>' + kick('non dispo') + '</span></div>' +
-    (cur ? '<div class="ctacts"><button class="btn primary press" data-open="' + cur.id + '">' + PLAY + '<span class="bt">Reprendre · ' + esc(cur.title) + '</span></button></div>' : '') + '</div></div>' +
+    (cur ? '<div class="ctacts"><button class="ctgo press" data-open="' + cur.id + '"><span class="gi">' + BOOKI + '</span><span class="bt">Reprendre · ' + esc(cur.title) + '</span></button></div>' : '') + '</div></div>' +
     res.h + '<div class="gfootrow rise">' + guideCredit(g[0], g[1]) + '</div></div>';
   hydrateCovers(v); fillSnakes(v);
 }
