@@ -454,7 +454,9 @@ function issuesOf(c) {
 // L'époque compte : « New Avengers Vol. 1 » (2005) n'est pas le « New Avengers Tome 1 » de Hickman (2013)
 function yrRange(y) { const m = String(y || '').match(/(\d{4})(?:\D+(\d{4}))?/); return m ? [+m[1], +(m[2] || m[1])] : null; }
 function sameEra(s, yr) { if (!yr || !s) return true; const y = seriesYear(s); return !y || (y >= yr[0] - 2 && y <= yr[1] + 2); }
-const pickEra = (arr, yr, ofT) => (arr || []).find((x) => sameEra(ofT ? seriesOf(x.s) : x, yr));
+// un numéro daté (« N° 15 · Mars 2013 ») se juge sur sa propre date, sinon sur celle de sa série
+function tomeEra(t, yr) { if (!yr) return true; const m = String(t.sub || '').match(/\b(19|20)\d{2}\b/); if (m) { const y = +m[0]; return y >= yr[0] - 1 && y <= yr[1] + 2; } return sameEra(seriesOf(t.s), yr); }
+const pickEra = (arr, yr, ofT) => (arr || []).find((x) => (ofT ? tomeEra(x, yr) : sameEra(x, yr)));
 function matchItem(it, years) {
   const [tag, title, contents] = it, G = guideIndex(), r = parseRef(title), yr = yrRange(years);
   if (r.num) {
