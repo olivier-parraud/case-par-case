@@ -237,12 +237,12 @@ function eventDetailHTML(ev, mode) {
     '<div class="stats3">' + stat(have + miss.length, 'numéros') + stat(have, 'dans ton Drive') + (miss.length ? stat(miss.length, 'manquant' + (miss.length > 1 ? 's' : ''), true) : stat(st.done, 'lu' + (st.done > 1 ? 's' : ''))) + '</div>' +
     '<div class="acts"><button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + PLAY + '<span class="bt">' + esc(n.label + ' · ' + n.t.title) + '</span></button></div>';
   if (ev.versions.length > 1) {
-    head += '<div class="seg evseg" role="group" aria-label="Version"><span class="thumb"></span>' + ev.versions.map((x, i) => '<button data-evver="' + x.id + '" data-ev="' + ev.key + '" aria-pressed="' + (i === vi) + '">' + esc(ev.labels[i].replace(' · ' + x.title, '').replace('Magazines Panini', 'Magazines')) + '</button>').join('') + '</div>' +
+    head += '<div class="seg ut evseg" role="group" aria-label="Version"><span class="thumb"></span>' + ev.versions.map((x, i) => '<button data-evver="' + x.id + '" data-ev="' + ev.key + '" aria-pressed="' + (i === vi) + '">' + esc(ev.labels[i].replace(' · ' + x.title, '').replace('Magazines Panini', 'Magazines')) + '</button>').join('') + '</div>' +
       (ev.labels[vi] !== ev.labels[vi].replace(' · ' + s.title, '') ? '<span class="by small">' + esc(ev.labels[vi]) + '</span>' : '');
   }
   head += '</div></div>';
   const f = miss.length ? EVF : 'tout';
-  let body = miss.length ? '<div class="seg" role="group" aria-label="Afficher"><span class="thumb"></span><button data-evf="tout" aria-pressed="' + (f === 'tout') + '">Ordre de lecture</button><button data-evf="miss" aria-pressed="' + (f === 'miss') + '">Manquants · ' + miss.length + '</button></div>' : '<h2 class="sect">Ordre de lecture</h2>';
+  let body = miss.length ? '<div class="seg ut" role="group" aria-label="Afficher"><span class="thumb"></span><button data-evf="tout" aria-pressed="' + (f === 'tout') + '">Ordre de lecture</button><button data-evf="miss" aria-pressed="' + (f === 'miss') + '">Manquants · ' + miss.length + '</button></div>' : '<h2 class="sect">Ordre de lecture</h2>';
   if (f === 'miss') {
     const parts = new Map(); for (const m of miss) { const k2 = (m.part || '').split(' · ')[0] || 'L’événement'; const t = PHASE_NAMES[k2.trim().toLowerCase()] || k2; if (!parts.has(t)) parts.set(t, []); parts.get(t).push(m); }
     for (const [t, ms] of parts) body += '<section class="gsec"><h2 class="ghead">' + esc(t) + ' · ' + ms.length + '</h2><div class="glist tomes">' + ms.map((m) => missRow(m.title)).join('') + '</div></section>';

@@ -299,15 +299,14 @@ function comicsEditBody(list) {
   return h;
 }
 function persoStrip() {
-  const cx = buildComics(), hs = cx.heroes.filter((x) => !/^autres?\b/i.test(x.name)).sort((a, b) => b.items.length - a.items.length || natural(a.name, b.name)).slice(0, 7);
-  if (!hs.length) return '';
-  return '<section class="ctsec rise">' + secHead('Par personnage', '<button class="ctlink ck press" data-persos="perso">Tout voir ›</button>') +
-    '<div class="persos">' + hs.map((x) => '<button class="perso press" data-hero="' + esc(x.name) + '">' + avatarHTML(x) + '<span>' + esc(x.name) + '</span></button>').join('') + '</div></section>';
+  const hs = myHeroes(); if (!hs.length) return '';
+  return '<section class="ctsec rise">' + secHead('Personnages', '<button class="ctlink lk press" data-persos="perso">Voir les ' + plural(hs.length, 'personnage') + '</button>') +
+    '<div class="pstrip">' + hs.slice(0, 6).map(pcardHTML).join('') + '</div></section>';
 }
 function chronoStrip() {
   const ents = chronoFil('marvel').filter((e) => e.kind === 'Événement');
   if (!ents.length) return '';
-  return '<section class="ctsec rise">' + secHead('Chronologie Marvel', '<button class="ctlink ck press" data-tab="chrono">Voir toute la chronologie ›</button>') +
+  return '<section class="ctsec rise">' + secHead('Chronologie Marvel', '<button class="ctlink lk press" data-tab="chrono">Voir toute la chronologie</button>') +
     '<div class="chbox"><div class="chstrip">' + ents.map((e) => '<button class="chi press' + (e.absent ? '' : ' on') + '" ' + e.go + '><span class="y">' + e.year + '</span><span class="ln"><i></i></span>' +
       '<b>' + esc(e.name) + '</b><span class="ck">' + (e.absent ? 'Absent de ton Drive' : 'Dans ton Drive') + '</span></button>').join('') + '</div></div></section>';
 }
@@ -545,20 +544,24 @@ function renderMColl(r) {
   if (!c) { go({ v: 'lib', p: 'comics' }, true); return; }
   const own = collOwned(c), pub = CTPUBS.find((p) => p.k === c.pub) || CTPUBS[0], n = c.items.length;
   const stats = '<div class="evst"><span><b>' + n + '</b>' + kick('albums') + '</span><span><b>' + own.size + '</b>' + kick('dans ton Drive') + '</span>' +
-    '<span><b class="on">' + (n - own.size) + '</b>' + kick('à acheter') + '</span></div>';
+    '<span><b class="on">' + (n - own.size) + '</b>' + kick('non dispo') + '</span></div>';
   const acts = '<div class="ctacts">' + (collHasFolder(c)
     ? '<button class="btn sm soft press" data-opendrive="' + esc(collFolder(c)) + '" data-pub="' + c.pub + '">' + ICX.folder + '<span class="bt">Ouvrir le dossier ' + esc(c.name) + '</span></button>'
     : '<button class="btn sm soft press" data-mkmc="' + esc(c.k) + '">' + ICX.plus + '<span class="bt">Créer le dossier ' + esc(c.name) + '</span></button>') + '</div>';
   const cnt = { all: n, own: own.size, buy: n - own.size };
-  const seg = '<div class="seg mhseg" role="group" aria-label="Afficher"><span class="thumb"></span>' +
-    [['all', 'Tous'], ['own', 'Dans ton Drive'], ['buy', 'À acheter']].map(([k, l]) => '<button data-mhf="' + k + '" aria-pressed="' + (MHF === k) + '">' + l + ' <small>' + cnt[k] + '</small></button>').join('') + '</div>';
-  const tiles = c.items.map((it) => {
+  const seg = '<div class="seg ut mhseg" role="group" aria-label="Afficher"><span class="thumb"></span>' +
+    [['all', 'Tous'], ['own', 'Dans ton Drive'], ['buy', 'Non dispo']].map(([k, l]) => '<button data-mhf="' + k + '" aria-pressed="' + (MHF === k) + '">' + l + ' <small>' + cnt[k] + '</small></button>').join('') + '</div>';
+  const tile = (it) => {
     const t = own.get(it[0]), p = t && POS[t.id], done = !!(t && p && isDone(t, p)), pr = t && p && !done ? pct(p) : null;
-    return '<button class="mhit press' + (t ? ' own' : '') + (done ? ' lu' : '') + '" data-mhi="' + esc(it[0]) + '" data-q="' + esc(ckey(it[1])) + '"' +
+    return '<button class="mhit press' + (t ? ' own' : ' nd') + (done ? ' lu' : '') + '" data-mhi="' + esc(it[0]) + '" data-q="' + esc(ckey(it[1])) + '"' +
       (t ? ' data-open="' + t.id + '"' : it[5] ? ' data-gb="' + esc(gbURL(it[5])) + '"' : '') + '>' +
-      covHTML(t || null, it[1], '', pr != null ? { prog: pr } : null) + (t ? '<i class="mhck" title="Dans ton Drive">' + ICX.check + '</i>' : '') +
+      (t ? covHTML(t, it[1], '', pr != null ? { prog: pr } : null) + '<i class="mhck" title="Dans ton Drive">' + ICX.check + '</i>' : covHTML(null, it[1]).slice(0, -6) + '<span class="ndr">Non dispo</span></div>') +
       '<span class="t">' + esc(it[1]) + '</span></button>';
-  }).join('');
+  };
+  // ceux que tu as d'abord, dans l'ordre de la collection ; les autres ensuite, marqués « Non dispo »
+  const mine = c.items.filter((it) => own.has(it[0])), rest = c.items.filter((it) => !own.has(it[0]));
+  const gh = (k, l, nb) => '<div class="mhgh ' + k + '"><span class="ck">' + l + '</span><i></i><span class="ck">' + nb + '</span></div>';
+  const tiles = (mine.length ? gh('own', 'Dans ton Drive', mine.length) + mine.map(tile).join('') : '') + (rest.length ? gh('nd', 'Non dispo', rest.length) + rest.map(tile).join('') : '');
   v.innerHTML = navbar({ back: r.from || 'Comics', title: c.name }) + '<div class="page ctpage mhpage">' +
     evHead('', kick(esc(['Collection', pub.name, c.ed].filter(Boolean).join(' · '))) + '<h1 class="pt evt">' + esc(c.name) + '</h1>', stats + acts) +
     '<div class="mhban big rise" role="img" aria-label="' + esc(c.name) + '"><b>' + esc(c.name) + '</b></div><div class="mhsep"></div>' +
@@ -574,10 +577,13 @@ function mhCovers(root) {
 }
 function mhFilter(v) {
   const q = ckey(($('#mhq', v) || {}).value || ''); let shown = 0;
-  for (const el of $$('.mhit', v)) {
+  let head = null, inHead = 0;
+  for (const el of $$('.mhit, .mhgh', v)) {
+    if (el.classList.contains('mhgh')) { if (head) head.hidden = !inHead; head = el; inHead = 0; continue; }
     const ok = (!q || el.dataset.q.includes(q)) && (MHF === 'all' || (MHF === 'own') === el.classList.contains('own'));
-    el.hidden = !ok; if (ok) shown++;
+    el.hidden = !ok; if (ok) { shown++; inHead++; }
   }
+  if (head) head.hidden = !inHead;
   const none = $('.mhnone', v); if (none) none.hidden = !!shown;
 }
 function mhSheet(c, it) {
@@ -704,7 +710,12 @@ function guideIndex() {
       const generic = /^(n°|tome|#|hors|sp[ée]cial|annual|finale|one-?shot)/i.test(t.title);
       const own = parseRef(t.title), full = generic ? parseRef(s.title.replace(/\(magazine\)/i, '') + ' ' + t.title) : own;
       for (const r of (generic ? [full] : [own])) {
-        if (r.num && r.ser) { add(r.ser + '|' + r.kind + '|' + r.num, t); if (r.kind === 'i') { const k = 'i|' + r.num; if (!byNum.has(k)) byNum.set(k, []); byNum.get(k).push([r.ser, t]); } }
+        if (r.num && r.ser) {
+          // « #01 » devient « N° 1 » à l'affichage : hors des magazines du kiosque, c'est bien le numéro américain
+          const kind = r.kind === 'n' && !s.mag ? 'i' : r.kind;
+          add(r.ser + '|' + r.kind + '|' + r.num, t); if (kind !== r.kind) add(r.ser + '|i|' + r.num, t);
+          if (kind === 'i') { const k = 'i|' + r.num; if (!byNum.has(k)) byNum.set(k, []); byNum.get(k).push([r.ser, t]); }
+        }
         else if (!r.num && r.ser && /\s-\s/.test(t.title)) { const k = 'i|1'; if (!byNum.has(k)) byNum.set(k, []); byNum.get(k).push([r.ser, t]); } // un one-shot : « King in Black - Marauders »
       }
     }
@@ -888,7 +899,7 @@ const GMODE = ls.get('cpc:gmode', {});
 const gmodeOf = (slug) => (GMODE[slug] === 'full' ? 'full' : 'main');
 function gmodeSeg(slug) {
   const m = gmodeOf(slug);
-  return '<div class="seg evseg gseg rise" role="group" aria-label="Ordre de lecture"><span class="thumb"></span>' +
+  return '<div class="seg ut evseg gseg rise" role="group" aria-label="Ordre de lecture"><span class="thumb"></span>' +
     '<button data-gmode="main" data-g="' + esc(slug) + '" aria-pressed="' + (m === 'main') + '">Histoire principale</button>' +
     '<button data-gmode="full" data-g="' + esc(slug) + '" aria-pressed="' + (m === 'full') + '">Histoire complète</button></div>';
 }
@@ -961,7 +972,7 @@ renderEventView = function (r) {
   if (links.before.length || links.after.length) body += '<section class="ctsec rise">' + secHead('Avant et après', '') + '<div class="ctrow">' + linkCards(links.before, 'À lire avant') + linkCards(links.after, 'Ensuite') + '</div></section>';
   if (ev.heroes.length) body += '<section class="ctsec rise">' + secHead('Les héros de l’événement', '') + '<div class="prow">' + ev.heroes.map((x) => { const hh = cx.heroes.find((y) => y.name === x); return '<button class="pitem press" data-hero="' + esc(x) + '">' + (hh ? avatarHTML(hh) : '<span class="av" style="background:' + heroGrad(x, 150) + '"></span>') + '<span>' + esc(x) + '</span></button>'; }).join('') + '</div></section>';
   const kickTxt = ['Événement', ev.pub !== 'Marvel' ? PUB_LABEL[ev.pub] || ev.pub : 'Marvel', ev.year].filter(Boolean).join(' · ');
-  const seg = ev.versions.length > 1 && !two ? '<div class="seg evseg" role="group" aria-label="Version"><span class="thumb"></span>' + ev.versions.map((x, i) => '<button data-evver="' + x.id + '" data-ev="' + ev.key + '" aria-pressed="' + (i === vi) + '">' + esc(ev.labels[i].replace(' · ' + x.title, '').replace('Magazines Panini', 'Magazines')) + '</button>').join('') + '</div>' : '';
+  const seg = ev.versions.length > 1 && !two ? '<div class="seg ut evseg" role="group" aria-label="Version"><span class="thumb"></span>' + ev.versions.map((x, i) => '<button data-evver="' + x.id + '" data-ev="' + ev.key + '" aria-pressed="' + (i === vi) + '">' + esc(ev.labels[i].replace(' · ' + x.title, '').replace('Magazines Panini', 'Magazines')) + '</button>').join('') + '</div>' : '';
   const stats = '<div class="evst"><span><b>' + total + '</b>' + kick(run ? 'dans le run' : secs ? (expanded ? 'numéros' : 'albums') : 'numéros') + '</span><span><b>' + have + '</b>' + kick('dans ton Drive') + '</span>' +
     (nd ? '<span><b class="on">' + nd + '</b>' + kick('non dispo') + '</span>' : '<span><b>' + st.done + '</b>' + kick('lus') + '</span>') + '</div>';
   // avec les deux choix, le bouton reprend là où tu en es dans la liste affichée
@@ -1039,7 +1050,7 @@ function pumpNd() {
 }
 function wantNdCovers(root) {
   if (!navigator.onLine) return;
-  const els = $$('.snit.nd[data-ndt]:not(.hascov)', root); if (!els.length) return;
+  const els = $$('[data-ndt]:not(.hascov)', root); if (!els.length) return;
   if (!ndIO) ndIO = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { ndIO.unobserve(e.target); NDQ.push(e.target); pumpNd(); } }, { rootMargin: '400px 200px' });
   for (const el of els) ndIO.observe(el);
 }
@@ -1221,6 +1232,189 @@ document.addEventListener('click', async (e) => {
   }
   if (d.opendrive) { openDrive(d.opendrive, d.pub); return; }
   if (d.coll) { go({ v: 'coll', pub: d.pub, c: d.coll, folder: d.folder || '', loose: d.loose ? 1 : 0, from: 'Comics' }); return; }
+});
+
+/* ---------- Les personnages, comme sur Comics Tracker : seulement ceux de ton Drive ---------- */
+// « Autres héros » n'est pas un personnage : il reste dans la bibliothèque, pas dans la liste
+const myHeroes = () => buildComics().heroes.filter((x) => !/^autres?\b/i.test(x.name)).sort((a, b) => b.items.length - a.items.length || natural(a.name, b.name));
+// La carte d'un personnage : la couverture de sa série en portrait, le nom en grand dessous, une bordure fine
+function pcardHTML(h) {
+  const face = heroFace(h);
+  return '<button class="pcard press" data-hero="' + esc(h.name) + '" data-q="' + esc(ckey(h.name)) + '">' +
+    '<span class="pim" style="background:' + heroGrad(h.name, 150) + '">' + (face ? covHTML(face, '', '', { cls: 'pface' }) : '') + '</span>' +
+    '<span class="pnm">' + esc(h.name) + '</span><span class="ck psub">' + plural(h.items.length, 'série') + '</span></button>';
+}
+const backName = (from, dflt) => (!from || (from === 'Bibliothèque' && PART === 'comics') ? dflt : from);
+
+// « Tous les personnages » : un très grand titre, un trait, une recherche et les cartes
+const _renderPersos = renderPersos;
+renderPersos = function (r) {
+  if ((r.c || 'perso') !== 'perso') { _renderPersos(r); return; }
+  const v = $('#v-persos'), hs = myHeroes();
+  v.innerHTML = navbar({ back: backName(r.from, 'Comics'), title: 'Personnages' }) + '<div class="page ctpage pxpage">' +
+    '<header class="pxh rise"><h1 class="pt pxt">Tous les personnages</h1>' + kick('Les plus présents dans ton Drive d’abord · ' + plural(hs.length, 'personnage')) + '</header>' +
+    '<label class="mhsrch pxsrch rise"><span class="sr">Rechercher un personnage</span>' + I.search + '<input type="search" id="pxq" placeholder="Rechercher un personnage…" autocomplete="off" spellcheck="false"></label>' +
+    '<div class="pgrid">' + hs.map(pcardHTML).join('') + '</div><p class="mhnone ck" hidden>Aucun personnage ne correspond.</p></div>';
+  hydrateCovers(v);
+  const q = $('#pxq', v);
+  if (q) q.addEventListener('input', () => {
+    const k = ckey(q.value); let n = 0;
+    for (const el of $$('.pcard', v)) { el.hidden = !!k && !el.dataset.q.includes(k); if (!el.hidden) n++; }
+    $('.mhnone', v).hidden = !!n;
+  });
+};
+
+/* Une œuvre de Comics Tracker face à ton Drive : le même titre (une série, un album Must-Have…), sinon les numéros qu'elle contient */
+let HXI = null;
+function heroIdx() {
+  if (HXI && HXI.at === (LIB && LIB.at)) return HXI;
+  const ser = new Map(), tom = new Map();
+  for (const s of partSeries('comics')) {
+    const k = ckey(s.title.replace(/\(magazine\)/i, '')); if (k) { const a = ser.get(k); if (a) a.push(s); else ser.set(k, [s]); }
+    for (const t of s.tomes) for (const x of [t.title, t.title + ' ' + (t.sub || '')]) { const kt = ckey(x); if (kt.length >= 8 && !tom.has(kt)) tom.set(kt, t); }
+  }
+  HXI = { at: LIB && LIB.at, ser, tom, memo: new Map() };
+  return HXI;
+}
+// « Amazing Spider-Man (2001) #30-58, #500-545|Sensational Spider-Man (2006) #41 » → ses séries, leurs années, et le sommaire sans les années
+function ctParts(contents) {
+  const ys = [], lines = String(contents || '').split('|').filter(Boolean);
+  for (const p of lines) { const m = p.match(/\((\d{4})\)/); if (m) ys.push(+m[1]); }
+  return { lines, ys, c: lines.map((p) => p.replace(/\s*\(\d{4}\)/, '')).join(', ') };
+}
+function hxMatch(title, contents, years) {
+  const X = heroIdx(), memo = title + '|' + contents + '|' + years; if (X.memo.has(memo)) return X.memo.get(memo);
+  const yr = yrRange(years), out = (m) => { X.memo.set(memo, m); return m; };
+  // 1. le même titre : une série de ton Drive, sinon un album rangé ailleurs (Must-Have…)
+  for (const kk of new Set([ckey(title), ckey(title.replace(/\s*\(\d{4}\)\s*$/, ''))])) {
+    if (!kk) continue;
+    // un titre long et précis suffit (l'édition française sort des années après) ; un titre court (« Venom ») doit être de la même époque
+    const s = pickEra(X.ser.get(kk), kk.length >= 12 ? null : yr); if (s) return out({ s, t: coverTome(s), st: 'have', how: 'ser' });
+    const t = X.tom.get(kk); if (t) return out({ t, s: seriesOf(t.s), st: 'have', how: 'tome' });
+  }
+  // 2. les numéros qu'elle contient, dans n'importe quelle édition de ton Drive
+  if (contents) {
+    const pf = PREFER; PREFER = null; let m;
+    try { m = matchItem(['', '#1-1', contents], years); } finally { PREFER = pf; }
+    if (m && m.st !== 'none' && m.t) {
+      const got = (m.list || [m.t]).filter((x) => !x.miss);
+      return out({ t: m.t, s: seriesOf(m.t.s), st: m.st, how: 'iss', n: new Set(got.map((x) => x.id)).size, sers: [...new Set(got.map((x) => x.s))] });
+    }
+  }
+  return out({ st: 'none' });
+}
+const hxYears = (y, ys) => { const a = [y, ...ys].filter(Boolean); return a.length ? Math.min(...a) + '–' + (Math.max(...a) + 4) : ''; };
+function hxStatus(m) {
+  if (m.st === 'none') return 'Non dispo';
+  if (m.how === 'ser') return 'Dans ton Drive · ' + plural(m.s.tomes.length, unitOf(m.s) || 'tome');
+  if (m.how === 'tome') return 'Dans ton Drive' + (m.s && /must[\s-]*have/i.test(m.s.title) ? ' · Must-Have' : '');
+  return (m.st === 'have' ? 'Dans ton Drive · ' : 'En partie · ') + plural(m.n, 'numéro') + (m.st === 'have' ? '' : ' dans ton Drive');
+}
+const hxAttrs = (m, title, c, y) => (m.st === 'none' ? 'data-hxnd="' + esc(title) + '" data-hxc="' + esc(c || '') + '" data-hxy="' + esc(String(y || '')) + '"' + (ndQuery(title) ? ' data-ndt="' + esc(ndQuery(title)) + '"' : '')
+  : m.how === 'ser' ? 'data-series="' + m.s.id + '"' : 'data-open="' + m.t.id + '"');
+// le titre d'un run (« Spider-Man par Dan Slott ») n'est pas celui d'un album : pas de couverture à chercher pour lui
+const ndQuery = (title) => (/\spar\s/i.test(title) || /\(\d{4}\)\s*$/.test(title) ? '' : title);
+function hxRow(i, row, m) {
+  const [y, title, contents] = row, P = ctParts(contents), k = m.st === 'none' ? 'nd' : m.st === 'have' ? 'have' : 'part';
+  const show = P.lines.slice(0, P.lines.length > 4 ? 3 : 4), more = P.lines.length - show.length;
+  const lines = show.map((x) => '<span>' + esc(x) + '</span>').join('') + (more ? '<span class="hxmore">+ ' + more + (more > 1 ? ' autres séries' : ' autre série') + '</span>' : '');
+  const cov = k === 'nd' ? covHTML(null, title).slice(0, -6) + '<span class="ndr">Non dispo</span></div>' : covHTML(m.t, title);
+  return '<button class="hxr ' + k + ' press" ' + hxAttrs(m, title, contents, y) + '>' +
+    '<span class="hxi">' + lines + '</span><span class="hxd"><i></i></span><span class="hxc">' + cov + '</span>' +
+    '<span class="hxt"><span class="ck hxn">' + String(i).padStart(2, '0') + ' <b>' + (y || '') + '</b></span><span class="hxtt">' + esc(title) + '</span><span class="ck hxs">' + esc(hxStatus(m)) + '</span></span></button>';
+}
+function hxMini(title, m, sub, extra, c, y) {
+  const k = m.st === 'none' ? 'nd' : m.st === 'have' ? 'have' : 'part';
+  const cov = k === 'nd' ? covHTML(null, title).slice(0, -6) + '<span class="ndr">Non dispo</span></div>' : covHTML(m.t, title);
+  return '<button class="hxm ' + k + ' press" ' + (extra || hxAttrs(m, title, c, y)) + '>' + cov + '<span class="hxtt">' + esc(title) + '</span><span class="ck hxs">' + esc(sub || hxStatus(m)) + '</span></button>';
+}
+const hxSec = (id, name, n, yrs) => '<div class="hxe rise" id="' + id + '">' + (yrs ? '<span class="ck">' + esc(yrs.replace(/–/, ' – ').replace(/aujourd'hui/, 'aujourd’hui')) + '</span>' : '') + '<h2>' + esc(name) + '</h2><i></i><span class="ck">' + n + '</span></div>';
+const SHORT_ERA = { 'Âge classique': 'Classique', 'Ère moderne': 'Moderne', 'Période actuelle': 'Actuelle', 'Hors continuité': 'Hors continuité', 'Aussi dans ton Drive': 'Ton Drive' };
+
+renderHeroView = function (r) {
+  const v = $('#v-hero'), cx = buildComics(), h = cx.heroes.find((x) => x.name === r.h);
+  if (!h) { go({ v: 'home' }, true); return; }
+  const ct = typeof CT_HEROES !== 'undefined' && CT_HEROES[h.name], used = new Set(), start = heroStart(h), face = heroFace(h);
+  const mark = (m) => { if (m.how === 'iss') for (const id of m.sers) used.add(id); else if (m.s) used.add(m.s.id); };
+  let tabs = [], body = '', owned = 0, i = 0;
+  if (ct) {
+    ct.e.forEach(([name, yrs, rows], ei) => {
+      const id = 'hx-e' + ei;
+      const html = rows.map((row) => { const P = ctParts(row[2]), m = hxMatch(row[1], P.c, hxYears(row[0], P.ys)); mark(m); if (m.st !== 'none') owned++; return hxRow(++i, row, m); }).join('');
+      tabs.push([id, name, rows.length]); body += '<section class="hxsec">' + hxSec(id, name, rows.length, yrs) + '<div class="hxrows">' + html + '</div></section>';
+    });
+    if (ct.h.length) {
+      const subs = new Map(); for (const [k, items] of ct.h) subs.set(k, (subs.get(k) || []).concat(items));
+      const n = [...subs.values()].reduce((a, x) => a + x.length, 0);
+      let html = '';
+      for (const [k, items] of subs) {
+        html += '<div class="hxsub"><span class="ck">' + esc(k) + ' <b>' + items.length + '</b></span><i></i></div><div class="hxgrid">' + items.map(([t, c, y]) => {
+          const m = hxMatch(t, c, hxYears(+(String(y).match(/\d{4}/) || [0])[0], [])); mark(m); if (m.st !== 'none') owned++;
+          return hxMini(t, m, '', '', c, y);
+        }).join('') + '</div>';
+      }
+      tabs.push(['hx-h', 'Hors continuité', n]); body += '<section class="hxsec">' + hxSec('hx-h', 'Hors continuité', n) + html + '</section>';
+    }
+  }
+  // ce que Comics Tracker ne range pas sous ce personnage : souvent les magazines du kiosque
+  const rest = h.items.filter((s) => !used.has(s.id)).sort(byYear);
+  if (rest.length) {
+    const title = ct ? 'Aussi dans ton Drive' : 'Dans ton Drive';
+    tabs.push(['hx-d', title, rest.length]);
+    body += '<section class="hxsec">' + hxSec('hx-d', title, rest.length) + '<p class="ck hxnote">' + (ct ? 'Ce que Comics Tracker ne range pas sous ' + esc(h.name) + ', surtout les magazines du kiosque' : 'Comics Tracker n’a pas encore de page pour ' + esc(h.name) + ' : voici ses séries de ton Drive') + '</p>' +
+      '<div class="hxgrid">' + rest.map((s) => hxMini(s.title, { st: 'have', s, t: coverTome(s) }, [yearsLabel(s), plural(s.tomes.length, unitOf(s) || 'tome')].filter(Boolean).join(' · '), 'data-series="' + s.id + '"')).join('') + '</div></section>';
+  }
+  const n = h.items.reduce((a, s) => a + s.tomes.length, 0), ys = h.items.map(seriesYear).filter(Boolean);
+  const stats = ct ? [[ct.st[0], 'Œuvres'], [owned, 'Dans ton Drive', 1], [ct.st[1], 'Runs'], [ct.st[2], 'Depuis']]
+    : [[h.items.length, 'Séries', 1], [n, 'Numéros'], ys.length ? [Math.min(...ys), 'Depuis'] : null].filter(Boolean);
+  const head = '<div class="hxh rise"><div class="hxhl"><span class="ck hxk">Personnage · ' + esc(PUB_LABEL[h.pub] || h.pub) + '</span><h1 class="pt hxname">' + esc(h.name) + '</h1>' +
+    '<div class="hxst">' + stats.map(([val, l, on]) => '<span' + (l === 'Runs' ? ' class="hxrun"' : '') + '><b' + (on ? ' class="on"' : '') + '>' + val + '</b>' + kick(l) + '</span>').join('') + '</div>' +
+    '</div><div class="hxp" style="background:' + heroGrad(h.name, 150) + '">' + (face ? covHTML(face, '', '', { cls: 'pface' }) : '') + '</div>' +
+    (start ? '<div class="ctacts hxb"><button class="ctgo press" data-open="' + start.t.id + '"><span class="gi">' + BOOKI + '</span><span class="bt">' + (start.k === 'Reprendre' ? 'Reprendre' : 'Commencer') + ' · ' + esc(start.note) + '</span></button></div>' : '') + '</div>';
+  const tabsHTML = tabs.length > 1 ? '<nav class="hxtabs" aria-label="Époques">' + tabs.map(([id, l, c], k) => '<button data-hxto="' + id + '"' + (k ? '' : ' aria-current="true"') + '><span class="lf">' + esc(l) + '</span><span class="ls">' + esc(SHORT_ERA[l] || l) + '</span> <small>' + c + '</small></button>').join('') + '</nav>' : '';
+  v.innerHTML = navbar({ back: backName(r.from, 'Comics'), title: h.name }) + '<div class="page ctpage hxpage">' + head + tabsHTML + body +
+    (ct ? '<div class="gfootrow rise"><a class="gcred" href="https://comics-tracker.net/character/' + esc(ct.s) + '" target="_blank" rel="noopener">Les œuvres de ' + esc(h.name) + ' · <b>Comics Tracker</b> ↗</a></div>' : '') + '</div>';
+  hydrateCovers(v); wantNdCovers(v); hxSpy(v);
+};
+// les onglets suivent la lecture : celui de l'époque affichée s'allume, et il reste visible dans la barre
+function hxSpy(v) {
+  const nav = $('.hxtabs', v); if (!nav) return;
+  const secs = $$('.hxe', v); let raf = 0;
+  if (v._hxs) v.removeEventListener('scroll', v._hxs);
+  const upd = () => {
+    raf = 0; const lim = nav.getBoundingClientRect().bottom + 24; let cur = secs[0];
+    for (const s of secs) if (s.getBoundingClientRect().top <= lim) cur = s;
+    if (v.scrollTop + v.clientHeight >= v.scrollHeight - 4) cur = secs[secs.length - 1]; // tout en bas : la dernière époque
+    for (const b of $$('button', nav)) {
+      const on = b.dataset.hxto === cur.id; if ((b.getAttribute('aria-current') === 'true') === on) continue;
+      if (on) { b.setAttribute('aria-current', 'true'); const x = b.offsetLeft - 20; if (x < nav.scrollLeft || b.offsetLeft + b.offsetWidth > nav.scrollLeft + nav.clientWidth) nav.scrollTo({ left: Math.max(0, x), behavior: 'smooth' }); } else b.removeAttribute('aria-current');
+    }
+  };
+  v._hxs = () => { if (!raf) raf = requestAnimationFrame(upd); };
+  v.addEventListener('scroll', v._hxs, { passive: true });
+}
+// une œuvre absente de ton Drive : sa fiche, avec son sommaire et le lien vers Comics Tracker
+function hxSheet(b) {
+  const h = route().h, ct = CT_HEROES[h], P = ctParts(b.dataset.hxc || ''), title = b.dataset.hxnd;
+  const sommaire = (b.dataset.hxc || '').includes('|') || P.lines.length < 1 ? P.lines : String(b.dataset.hxc).split(/,\s*(?=[^#\s])/).filter(Boolean);
+  openSheet('<div class="panel mhsh"><div class="mhshh"><div class="mhshc">' + covHTML(null, title) + '</div><div class="mhsht">' + kick(esc(h + (b.dataset.hxy ? ' · ' + b.dataset.hxy : ''))) + '<h2>' + esc(title) + '</h2>' +
+    '<span class="mhbuy ck">Pas encore dans ton Drive</span></div></div>' +
+    (sommaire.length ? '<h3 class="mhsub"><i>*</i>Sommaire</h3><ul class="mhsom">' + sommaire.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+    (ct ? '<div class="mhrow"><a class="btn soft press" href="https://comics-tracker.net/character/' + esc(ct.s) + '" target="_blank" rel="noopener">Voir sur Comics Tracker ↗</a></div>' : '') +
+    '<span class="ck mhwhere">Quand tu l’ajoutes à ton Drive, il s’allume ici.</span></div>');
+  const src = $('.cov img', b), img = $('.mhsh .mhshc .cov img');
+  if (img && src && src.src) setCovImg(img, src.src);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-hxto],[data-hxnd]'); if (!b) return;
+  if (b.dataset.hxto) {
+    const t = document.getElementById(b.dataset.hxto); if (!t) return;
+    const v = t.closest('.view'), nav = $('.hxtabs', v), stick = nav ? parseFloat(getComputedStyle(nav).top) + nav.offsetHeight : 0;
+    const top = t.getBoundingClientRect().top - v.getBoundingClientRect().top + v.scrollTop - stick - 14;
+    v.scrollTo({ top: Math.max(0, top), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    return;
+  }
+  hxSheet(b);
 });
 
 /* ---------- Démarrage ---------- */

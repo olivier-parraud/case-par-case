@@ -529,7 +529,7 @@ function renderSeries(sid) {
     '<div class="stx"><span class="kick">' + esc(kind) + '</span><h1>' + esc(s.title) + '</h1>' + (by ? '<span class="by">' + esc(by) + '</span>' : '') +
     '<div class="acts" id="shActions">' + seriesActions(s) + '</div>' + seriesLinks(s) +
     (s.audio || type === 'livre' ? '' : '<button class="link small press" data-act="type" style="color:var(--link);font-size:15px;min-height:36px">Ranger dans… (' + PART_LABEL[type] + ')</button>') + '</div></div>';
-  const seg = s.tomes.length < 2 ? '' : '<div class="seg" role="group" aria-label="Afficher"><span class="thumb"></span>' + [['all', 'Tous · ' + st.n], ['unread', s.audio ? 'À écouter' : 'À lire'], ['local', 'Téléchargés' + (st.pinned ? ' · ' + st.pinned : '')]]
+  const seg = s.tomes.length < 2 ? '' : '<div class="seg ut" role="group" aria-label="Afficher"><span class="thumb"></span>' + [['all', 'Tous · ' + st.n], ['unread', s.audio ? 'À écouter' : 'À lire'], ['local', 'Téléchargés' + (st.pinned ? ' · ' + st.pinned : '')]]
     .map(([k, l]) => '<button data-filter="' + k + '" aria-pressed="' + (FILTER === k) + '">' + l + '</button>').join('') + '</div>';
   // Un groupe par partie (Prérequis, Prélude, L'événement…) ; numéros absents du Drive à leur place
   const groups = []; let cur = null;
@@ -915,6 +915,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['4.5.0', 'Les personnages comme sur Comics Tracker, et seulement les tiens : sur la page Comics, des cartes en portrait (« Voir les 21 personnages »), puis une page « Tous les personnages » avec une recherche. La page d’un personnage montre maintenant toutes ses œuvres de Comics Tracker, époque par époque (Âge classique, Ère moderne, Période actuelle, Hors continuité), avec pour chacune ses numéros et si elle est dans ton Drive, en partie, ou « Non dispo ». Tout ce que tu as en plus (les magazines du kiosque…) est dans « Aussi dans ton Drive ». Must-Have : les albums que tu as sont en haut, les autres en bas, marqués « Non dispo ». Et partout : le bouton retour et les onglets soulignés du site.'],
   ['4.4.0', 'Nouvelle section « Collections » sur la page Comics, comme sur Comics Tracker, avec la collection Must-Have de Marvel : ses 109 albums en couvertures, une recherche « Rechercher un tome… », et un tri Tous / Dans ton Drive / À acheter. Touche un album pour voir son sommaire, son nombre de pages et si tu as déjà ces numéros ailleurs dans ton Drive. Quand tu en achètes un, range-le dans Comics › Marvel › Must-Have : sa couverture s’allume dans la collection.'],
   ['4.3.5', 'Le bouton d’un guide dit « Lire » tant que tu n’as pas ouvert l’album, et donne son vrai nom : « Top BD n°18 » plutôt que « N° 18 ».'],
   ['4.3.4', 'Nouveau guide de lecture : « Guide lecture Doom », repris de la page Avengers: Doomsday de Comics Tracker. Six étapes pour connaître Fatalis : Books of Doom, Triomphe et Tourment (Top BD n°18), les Fantastic Four puis les Avengers de Hickman jusqu’à Secret Wars, Infamous Iron Man et le Doctor Doom de Cantwell. Il est dans Comics › Guides de lecture, juste après la saga Secret Wars.'],
