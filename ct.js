@@ -1320,15 +1320,18 @@ function hxIssues(contents, yr, auth) {
   for (const line of String(contents).split('|')) {
     const ym = line.match(/\((\d{4})\)/), vy = ym ? +ym[1] : 0, c = line.replace(/\s*\(\d{4}\)/, ''), iss = issuesOf(c); let hit = 0;
     if (!iss.length) continue; lines++;
+    const evp = new Map(); // les fichiers rangés sous le nom d'un event (« King in Black - Symbiote Spider-Man #1 »)
     for (const [ser, num] of iss) {
       tot++;
       const exact = G.keys.get(ser + '|i|' + num) || [], pool = G.byNum.get('i|' + num) || [];
       let best = null, bd = 99;
-      // la même série écrite autrement, mais pas un numéro d'event (« King in Black - Spider-Man #1 » n'est pas « Spider-Man (2022) #1 »)
-      const near = pool.filter(([fs]) => fs !== ser && serClose(fs, ser) && !stripEvP(fs)[0]).map((x) => x[1]);
-      for (const t of new Set(exact.concat(near))) { const d = hxDist(t, vy, yr); if (d < bd) { bd = d; best = t; } }
-      if (best && bd <= 2) { got.set(best.id, best); hit++; fi++; }
+      const near = pool.filter(([fs]) => fs !== ser && serClose(fs, ser));
+      for (const t of new Set(exact.concat(near.filter(([fs]) => !stripEvP(fs)[0]).map((x) => x[1])))) { const d = hxDist(t, vy, yr); if (d < bd) { bd = d; best = t; } }
+      if (best && bd <= 2) { got.set(best.id, best); hit++; fi++; continue; }
+      for (const [fs, t] of near) if (stripEvP(fs)[0] && hxDist(t, vy, yr) <= 2) { const a = evp.get(fs) || []; if (!a.includes(t)) a.push(t); evp.set(fs, a); break; }
     }
+    // un numéro d'event seul est un one-shot à part (« King in Black - Spider-Man #1 » n'est pas « Spider-Man #1 ») ; une mini-série entière, si
+    for (const a of evp.values()) if (a.length >= 2) for (const t of a) { got.set(t.id, t); hit++; fi++; }
     // la série elle-même, rangée en albums dans ton Drive (hors magazines du kiosque)
     if (vy) {
       const name = c.replace(/\s*#.*$/, '').trim();
