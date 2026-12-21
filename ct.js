@@ -1282,7 +1282,7 @@ function ctParts(contents) {
   for (const p of lines) { const m = p.match(/\((\d{4})\)/); if (m) ys.push(+m[1]); }
   return { lines, ys, c: lines.map((p) => p.replace(/\s*\(\d{4}\)/, '')).join(', ') };
 }
-function hxMatch(title, contents, years) {
+function hxMatch(title, contents, years, y) {
   const X = heroIdx(), memo = title + '|' + contents + '|' + years; if (X.memo.has(memo)) return X.memo.get(memo);
   const yr = yrRange(years), out = (m) => { X.memo.set(memo, m); return m; };
   // 1. le même titre : une série de ton Drive, sinon un album rangé ailleurs (Must-Have…)
@@ -1292,26 +1292,70 @@ function hxMatch(title, contents, years) {
     const s = pickEra(X.ser.get(kk), kk.length >= 12 ? null : yr); if (s) return out({ s, t: coverTome(s), st: 'have', how: 'ser' });
     const t = X.tom.get(kk); if (t) return out({ t, s: seriesOf(t.s), st: 'have', how: 'tome' });
   }
-  // 2. les numéros qu'elle contient, dans n'importe quelle édition de ton Drive
-  if (contents) {
-    const pf = PREFER; PREFER = null; let m;
-    try { m = matchItem(['', '#1-1', contents], years); } finally { PREFER = pf; }
-    if (m && m.st !== 'none' && m.t) {
-      const got = (m.list || [m.t]).filter((x) => !x.miss);
-      return out({ t: m.t, s: seriesOf(m.t.s), st: m.st, how: 'iss', n: new Set(got.map((x) => x.id)).size, sers: [...new Set(got.map((x) => x.s))] });
-    }
+  // 2. un run : ton dossier « Série (Auteur) » (« Moon Knight par Jeff Lemire » → « Moon Knight (Lemire) »),
+  //    sinon le titre sans son auteur (« Ultimate Spider-Man par Bendis » → « Ultimate Spider-Man »), s'il est précis et de la même époque
+  const base = title.replace(/\s+par\s+.+$/i, ''), kb = ckey(base), auth = hxAuthors(title);
+  for (const a of auth) { const s = (X.ser.get(ckey(base + ' ' + a)) || []).find((x) => !x.mag); if (s) return out({ s, t: coverTome(s), st: 'have', how: 'ser' }); }
+  if (base !== title && kb.length >= 12) { const s = pickEra((X.ser.get(kb) || []).filter((x) => !x.mag), y ? [y, y + 6] : null); if (s) return out({ s, t: coverTome(s), st: 'have', how: 'ser' }); }
+  // 3. ses numéros, chacun dans l'édition de la bonne année ; sinon une de ses séries entière dans ton Drive
+  return out((contents && hxIssues(contents, yr, auth)) || { st: 'none' });
+}
+// « par Al Ewing et Ram V » → ['Ewing', 'Ram V'] : le nom de famille, ou le nom entier s'il est trop court
+const hxAuthors = (title) => { const m = String(title).match(/\s+par\s+(.+)$/i); return m ? m[1].split(/\s+et\s+|\s*[\/,&]\s*/).map((a) => { const w = a.trim().split(/\s+/), l = w[w.length - 1]; return l.length >= 3 ? l : a.trim(); }).filter(Boolean) : []; };
+// l'écart entre un fichier et le volume cherché : l'année dans le nom du dossier, la date du numéro, sinon l'année de la série
+function hxDist(t, vy, yr) {
+  const s = seriesOf(t.s), m = s && s.title.match(/\((\d{4})\)/), ds = String(t.sub || '').match(/\b(19|20)\d{2}\b/);
+  const y = m ? +m[1] : s ? seriesYear(s) : 0;
+  if (vy) {
+    if (m) { const d = Math.abs(y - vy); return d === 0 ? 0 : d === 1 ? 2 : 9; } // « Moon Knight (2014) » n'est pas le volume de 2016
+    if (ds) { const d = +ds[0]; return d >= vy - 1 && d <= vy + 8 ? 0 : 9; }
+    // un dossier d'event porte l'année de l'event : il peut venir après le début du volume, jamais avant
+    if (!y) return 1; const d = y - vy; return d >= -1 && d <= 1 ? Math.abs(d) : d >= 2 && d <= 8 ? 2 : 9;
   }
-  return out({ st: 'none' });
+  if (!yr) return 0;
+  const z = !m && ds ? +ds[0] : y; return !z || (z >= yr[0] - 2 && z <= yr[1] + 2) ? 0 : 9;
+}
+function hxIssues(contents, yr, auth) {
+  const G = guideIndex(), X = heroIdx(), got = new Map(), sers = new Map(); let tot = 0, fi = 0, lines = 0, covered = 0;
+  for (const line of String(contents).split('|')) {
+    const ym = line.match(/\((\d{4})\)/), vy = ym ? +ym[1] : 0, c = line.replace(/\s*\(\d{4}\)/, ''), iss = issuesOf(c); let hit = 0;
+    if (!iss.length) continue; lines++;
+    for (const [ser, num] of iss) {
+      tot++;
+      const exact = G.keys.get(ser + '|i|' + num) || [], pool = G.byNum.get('i|' + num) || [];
+      let best = null, bd = 99;
+      // la même série écrite autrement, mais pas un numéro d'event (« King in Black - Spider-Man #1 » n'est pas « Spider-Man (2022) #1 »)
+      const near = pool.filter(([fs]) => fs !== ser && serClose(fs, ser) && !stripEvP(fs)[0]).map((x) => x[1]);
+      for (const t of new Set(exact.concat(near))) { const d = hxDist(t, vy, yr); if (d < bd) { bd = d; best = t; } }
+      if (best && bd <= 2) { got.set(best.id, best); hit++; fi++; }
+    }
+    // la série elle-même, rangée en albums dans ton Drive (hors magazines du kiosque)
+    if (vy) {
+      const name = c.replace(/\s*#.*$/, '').trim();
+      for (const k of [...(auth || []).map((a) => ckey(name + ' ' + a)), ckey(name + ' ' + vy), ckey(name)]) {
+        const byAuth = k !== ckey(name + ' ' + vy) && k !== ckey(name);
+        const s = (X.ser.get(k) || []).find((x) => !x.mag && (byAuth || Math.abs((+(x.title.match(/\((\d{4})\)/) || [])[1] || seriesYear(x) || 0) - vy) <= 2));
+        if (s) { if (![...got.values()].some((t) => t.s === s.id)) sers.set(s.id, s); hit = 1; break; }
+      }
+    }
+    if (hit) covered++;
+  }
+  if (!got.size && !sers.size) return null;
+  const all = covered === lines && (fi === tot || !got.size), first = got.values().next().value;
+  const ss = [...sers.values()];
+  return { t: first || coverTome(ss[0]), s: first ? seriesOf(first.s) : ss[0], st: all ? 'have' : 'part', how: first ? 'iss' : 'sers', n: got.size, names: ss.map((x) => x.title),
+    sers: [...new Set([...got.values()].map((x) => x.s).concat(ss.map((x) => x.id)))] };
 }
 const hxYears = (y, ys) => { const a = [y, ...ys].filter(Boolean); return a.length ? Math.min(...a) + '–' + (Math.max(...a) + 4) : ''; };
 function hxStatus(m) {
   if (m.st === 'none') return 'Non dispo';
   if (m.how === 'ser') return 'Dans ton Drive · ' + plural(m.s.tomes.length, unitOf(m.s) || 'tome');
   if (m.how === 'tome') return 'Dans ton Drive' + (m.s && /must[\s-]*have/i.test(m.s.title) ? ' · Must-Have' : '');
-  return (m.st === 'have' ? 'Dans ton Drive · ' : 'En partie · ') + plural(m.n, 'numéro') + (m.st === 'have' ? '' : ' dans ton Drive');
+  const what = [m.n ? plural(m.n, 'numéro') : '', ...m.names.slice(0, 2)].filter(Boolean).join(' · ') + (m.names.length > 2 ? '…' : '');
+  return (m.st === 'have' ? 'Dans ton Drive · ' : 'En partie · ') + what + (m.st === 'have' || m.names.length ? '' : ' dans ton Drive');
 }
 const hxAttrs = (m, title, c, y) => (m.st === 'none' ? 'data-hxnd="' + esc(title) + '" data-hxc="' + esc(c || '') + '" data-hxy="' + esc(String(y || '')) + '"' + (ndQuery(title) ? ' data-ndt="' + esc(ndQuery(title)) + '"' : '')
-  : m.how === 'ser' ? 'data-series="' + m.s.id + '"' : 'data-open="' + m.t.id + '"');
+  : m.how === 'ser' || m.how === 'sers' ? 'data-series="' + m.s.id + '"' : 'data-open="' + m.t.id + '"');
 // le titre d'un run (« Spider-Man par Dan Slott ») n'est pas celui d'un album : pas de couverture à chercher pour lui
 const ndQuery = (title) => (/\spar\s/i.test(title) || /\(\d{4}\)\s*$/.test(title) ? '' : title);
 function hxRow(i, row, m) {
@@ -1335,12 +1379,12 @@ renderHeroView = function (r) {
   const v = $('#v-hero'), cx = buildComics(), h = cx.heroes.find((x) => x.name === r.h);
   if (!h) { go({ v: 'home' }, true); return; }
   const ct = typeof CT_HEROES !== 'undefined' && CT_HEROES[h.name], used = new Set(), start = heroStart(h), face = heroFace(h);
-  const mark = (m) => { if (m.how === 'iss') for (const id of m.sers) used.add(id); else if (m.s) used.add(m.s.id); };
+  const mark = (m) => { if (m.sers) for (const id of m.sers) used.add(id); else if (m.s) used.add(m.s.id); };
   let tabs = [], body = '', owned = 0, i = 0;
   if (ct) {
     ct.e.forEach(([name, yrs, rows], ei) => {
       const id = 'hx-e' + ei;
-      const html = rows.map((row) => { const P = ctParts(row[2]), m = hxMatch(row[1], P.c, hxYears(row[0], P.ys)); mark(m); if (m.st !== 'none') owned++; return hxRow(++i, row, m); }).join('');
+      const html = rows.map((row) => { const P = ctParts(row[2]), m = hxMatch(row[1], row[2], hxYears(row[0], P.ys), row[0]); mark(m); if (m.st !== 'none') owned++; return hxRow(++i, row, m); }).join('');
       tabs.push([id, name, rows.length]); body += '<section class="hxsec">' + hxSec(id, name, rows.length, yrs) + '<div class="hxrows">' + html + '</div></section>';
     });
     if (ct.h.length) {
@@ -1349,7 +1393,8 @@ renderHeroView = function (r) {
       let html = '';
       for (const [k, items] of subs) {
         html += '<div class="hxsub"><span class="ck">' + esc(k) + ' <b>' + items.length + '</b></span><i></i></div><div class="hxgrid">' + items.map(([t, c, y]) => {
-          const m = hxMatch(t, c, hxYears(+(String(y).match(/\d{4}/) || [0])[0], [])); mark(m); if (m.st !== 'none') owned++;
+          const y0 = +(String(y).match(/\d{4}/) || [0])[0], ys = (String(y).match(/\d{4}/g) || []).map(Number);
+          const m = hxMatch(t, c, ys.length ? Math.min(...ys) + '–' + (Math.max(...ys) + 4) : '', y0); mark(m); if (m.st !== 'none') owned++;
           return hxMini(t, m, '', '', c, y);
         }).join('') + '</div>';
       }
