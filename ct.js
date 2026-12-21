@@ -292,7 +292,7 @@ function renderPart(p, r) {
    la frise des grands événements Marvel, puis les guides de lecture et les runs de Comics Tracker. */
 function comicsEditBody(list) {
   const pubs = comicsBody(list, true);
-  let h = (pubs[0] || '') + (pubs.length > 1 ? '<div class="pubcols">' + pubs.slice(1).join('') + '</div>' : '');
+  let h = pubs.join(''); // Marvel, puis DC, puis les indés, puis Star Wars : l'un sous l'autre, tous comme Marvel
   h += persoStrip() + chronoStrip();
   h += '<section class="ctsec rise">' + secHead('Collections', '<span class="ck">Comics Tracker</span>') + '<div class="coltiles colls">' + collTiles() + '</div></section>';
   h += '<section class="ctsec rise">' + secHead('Guides de lecture', '<span class="ck">Comics Tracker</span>') + '<div class="coltiles">' + guideTiles() + '</div></section>' + runTiles(list);
@@ -379,12 +379,15 @@ function livresBody(list, cur) {
 const CTPUBS = [
   { k: 'marvel', name: 'Marvel', re: /^marvel\b/i, folder: 'Marvel', main: [['Marvel Classics', '', ['classics', 'classiques']], ['Revues Lug & Semic', '1969 – 1998', ['lug', 'semic']], ['Marvel Now', '2012 – 2015', ['now']],
     ['All-New, All-Different', '2015 – 2018', ['allnewalldifferent', 'anad']], ['Fresh Start', '2018 – 2021'], ['Timeless', '2022 – 2026']],
-    hors: [['Ultimate Marvel', '2000 – 2015'], ['Star Wars (Marvel)', '2015 – 2026', ['starwars']], ['Ultimate Universe', '2024 – 2025']] },
+    hors: [['Ultimate Marvel', '2000 – 2015'], ['Ultimate Universe', '2024 – 2025']] },
   { k: 'dc', name: 'DC Comics', re: /^dc( comics)?$/i, folder: 'DC', main: [['DC Classics', '', ['classics', 'classiques']], ['New 52', '2011 – 2016', ['new52', 'renaissance']], ['DC Rebirth', '2016 – 2020', ['rebirth']],
     ['Infinite Frontier', '2021 – 2023'], ['Dawn of DC', '2023 – 2024'], ['DC All-In', '2024 – 2026', ['allin']]],
     hors: [['Vertigo', ''], ['Injustice', '2013 – 2021'], ['DC Absolute', '2024 – 2026', ['absolute']]] },
   { k: 'indes', name: 'Indés', re: /^ind[ée]s?$|^ind[ée]pendants?$/i, folder: 'Indés', main: [['Image Comics', '', ['image']], ['Dark Horse', ''], ['BOOM! Studios', '', ['boom']], ['IDW Publishing', '', ['idw']],
-    ['Oni Press', ''], ['Titan Comics', '', ['titan']], ['Dynamite', ''], ['Valiant', ''], ['Autres éditeurs', '', ['autres']]], hors: [] }
+    ['Oni Press', ''], ['Titan Comics', '', ['titan']], ['Dynamite', ''], ['Valiant', ''], ['Autres éditeurs', '', ['autres']]], hors: [] },
+  // Star Wars à part, plus rangé chez Marvel : Comics › Star Wars › …
+  { k: 'starwars', name: 'Star Wars', re: /^star ?wars$/i, folder: 'Star Wars', main: [['Star Wars (Marvel)', '2015 – 2026', ['marvel', 'starwarsmarvel']],
+    ['Star Wars Legends', '1977 – 2014', ['legends', 'legendes', 'darkhorse']], ['The High Republic', '2021 – 2024', ['highrepublic']]], hors: [] }
 ];
 const normC = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(dc|marvel)\s+/, '').replace(/[^a-z0-9]/g, '');
 function colMatch(pub, name) {
@@ -397,8 +400,13 @@ function colMatch(pub, name) {
 function pubPath(s) {
   const segs = String(s.path || '').split('›').map((x) => x.trim()).filter(Boolean);
   const i = segs.findIndex((x) => CTPUBS.some((p) => p.re.test(x)));
-  if (i >= 0) { const pub = CTPUBS.find((p) => p.re.test(segs[i])); return { pub, col: segs[i + 1] || '' }; }
+  if (i >= 0) {
+    const pub = CTPUBS.find((p) => p.re.test(segs[i])), col = segs[i + 1] || '';
+    if (pub.k === 'marvel' && /^star ?wars/i.test(col)) return { pub: CTPUBS[3], col }; // un ancien dossier Marvel › Star Wars (Marvel)
+    return { pub, col };
+  }
   // pas de dossier d'éditeur : on devine (Invincible → Indés › Image Comics)
+  if (/\bstar ?wars\b/i.test(s.title)) return { pub: CTPUBS[3], col: '', guessed: true };
   const g = pubOf(s), pub = g === 'DC' ? CTPUBS[1] : g === 'Marvel' || g === 'Marvel × DC' ? CTPUBS[0] : CTPUBS[2];
   return { pub, col: pub.k === 'indes' && /invincible|walking dead|saga\b|spawn/i.test(s.title) ? 'Image Comics' : '', guessed: true };
 }
