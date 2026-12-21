@@ -554,7 +554,7 @@ function renderMColl(r) {
   const tile = (it) => {
     const t = own.get(it[0]), p = t && POS[t.id], done = !!(t && p && isDone(t, p)), pr = t && p && !done ? pct(p) : null;
     return '<button class="mhit press' + (t ? ' own' : ' nd') + (done ? ' lu' : '') + '" data-mhi="' + esc(it[0]) + '" data-q="' + esc(ckey(it[1])) + '"' +
-      (t ? ' data-open="' + t.id + '"' : it[5] ? ' data-gb="' + esc(gbURL(it[5])) + '"' : '') + '>' +
+      (t ? ' data-open="' + t.id + '"' + (it[5] ? ' data-gbf="' + esc(gbURL(it[5])) + '"' : '') : it[5] ? ' data-gb="' + esc(gbURL(it[5])) + '"' : '') + '>' +
       (t ? covHTML(t, it[1], '', pr != null ? { prog: pr } : null) + '<i class="mhck" title="Dans ton Drive">' + ICX.check + '</i>' : covHTML(null, it[1]).slice(0, -6) + '<span class="ndr">Non dispo</span></div>') +
       '<span class="t">' + esc(it[1]) + '</span></button>';
   };
@@ -574,6 +574,17 @@ function renderMColl(r) {
 }
 function mhCovers(root) {
   for (const el of $$('[data-gb]', root)) { const img = $('.cov img', el); if (img && !img.src) { img.loading = 'lazy'; img.decoding = 'async'; setCovImg(img, el.dataset.gb); } }
+  gbFallback(root);
+}
+// un album Must-Have tout juste rangé n'a pas encore sa couverture tirée du fichier : celle de Google Books en attendant
+function gbFallback(root) {
+  setTimeout(() => { for (const el of $$('[data-gbf]', root)) { const img = $('.cov img', el); if (img && !img.getAttribute('src')) { img.loading = 'lazy'; setCovImg(img, el.dataset.gbf); } } }, 400);
+}
+// la couverture Google Books d'un fichier de ton Drive, quand c'est un album d'une collection
+function collGB(t) {
+  if (!t || typeof CT_COLLS === 'undefined') return '';
+  for (const c of CT_COLLS) for (const [slug, x] of collOwned(c)) if (x === t) { const it = c.items.find((i) => i[0] === slug); return it && it[5] ? gbURL(it[5]) : ''; }
+  return '';
 }
 function mhFilter(v) {
   const q = ckey(($('#mhq', v) || {}).value || ''); let shown = 0;
@@ -1366,14 +1377,16 @@ function hxRow(i, row, m) {
   const show = P.lines.slice(0, P.lines.length > 4 ? 3 : 4), more = P.lines.length - show.length;
   const lines = show.map((x) => '<span>' + esc(x) + '</span>').join('') + (more ? '<span class="hxmore">+ ' + more + (more > 1 ? ' autres séries' : ' autre série') + '</span>' : '');
   const cov = k === 'nd' ? covHTML(null, title).slice(0, -6) + '<span class="ndr">Non dispo</span></div>' : covHTML(m.t, title);
-  return '<button class="hxr ' + k + ' press" ' + hxAttrs(m, title, contents, y) + '>' +
+  const gbf = k !== 'nd' && m.how === 'tome' ? collGB(m.t) : '';
+  return '<button class="hxr ' + k + ' press" ' + hxAttrs(m, title, contents, y) + (gbf ? ' data-gbf="' + esc(gbf) + '"' : '') + '>' +
     '<span class="hxi">' + lines + '</span><span class="hxd"><i></i></span><span class="hxc">' + cov + '</span>' +
     '<span class="hxt"><span class="ck hxn">' + String(i).padStart(2, '0') + ' <b>' + (y || '') + '</b></span><span class="hxtt">' + esc(title) + '</span><span class="ck hxs">' + esc(hxStatus(m)) + '</span></span></button>';
 }
 function hxMini(title, m, sub, extra, c, y) {
   const k = m.st === 'none' ? 'nd' : m.st === 'have' ? 'have' : 'part';
   const cov = k === 'nd' ? covHTML(null, title).slice(0, -6) + '<span class="ndr">Non dispo</span></div>' : covHTML(m.t, title);
-  return '<button class="hxm ' + k + ' press" ' + (extra || hxAttrs(m, title, c, y)) + '>' + cov + '<span class="hxtt">' + esc(title) + '</span><span class="ck hxs">' + esc(sub || hxStatus(m)) + '</span></button>';
+  const gbf = k !== 'nd' && m.how === 'tome' ? collGB(m.t) : '';
+  return '<button class="hxm ' + k + ' press" ' + (extra || hxAttrs(m, title, c, y)) + (gbf ? ' data-gbf="' + esc(gbf) + '"' : '') + '>' + cov + '<span class="hxtt">' + esc(title) + '</span><span class="ck hxs">' + esc(sub || hxStatus(m)) + '</span></button>';
 }
 const hxSec = (id, name, n, yrs) => '<div class="hxe rise" id="' + id + '">' + (yrs ? '<span class="ck">' + esc(yrs.replace(/–/, ' – ').replace(/aujourd'hui/, 'aujourd’hui')) + '</span>' : '') + '<h2>' + esc(name) + '</h2><i></i><span class="ck">' + n + '</span></div>';
 const SHORT_ERA = { 'Âge classique': 'Classique', 'Ère moderne': 'Moderne', 'Période actuelle': 'Actuelle', 'Hors continuité': 'Hors continuité', 'Aussi dans ton Drive': 'Ton Drive' };
@@ -1422,7 +1435,7 @@ renderHeroView = function (r) {
   const tabsHTML = tabs.length > 1 ? '<nav class="hxtabs" aria-label="Époques">' + tabs.map(([id, l, c], k) => '<button data-hxto="' + id + '"' + (k ? '' : ' aria-current="true"') + '><span class="lf">' + esc(l) + '</span><span class="ls">' + esc(SHORT_ERA[l] || l) + '</span> <small>' + c + '</small></button>').join('') + '</nav>' : '';
   v.innerHTML = navbar({ back: backName(r.from, 'Comics'), title: h.name }) + '<div class="page ctpage hxpage">' + head + tabsHTML + body +
     (ct ? '<div class="gfootrow rise"><a class="gcred" href="https://comics-tracker.net/character/' + esc(ct.s) + '" target="_blank" rel="noopener">Les œuvres de ' + esc(h.name) + ' · <b>Comics Tracker</b> ↗</a></div>' : '') + '</div>';
-  hydrateCovers(v); wantNdCovers(v); hxSpy(v);
+  hydrateCovers(v); gbFallback(v); wantNdCovers(v); hxSpy(v);
 };
 // les onglets suivent la lecture : celui de l'époque affichée s'allume, et il reste visible dans la barre
 function hxSpy(v) {
