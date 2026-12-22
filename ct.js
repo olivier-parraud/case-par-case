@@ -1451,7 +1451,7 @@ function hxSpy(v) {
   const secs = $$('.hxe', v); let raf = 0;
   if (v._hxs) v.removeEventListener('scroll', v._hxs);
   const upd = () => {
-    raf = 0; const lim = nav.getBoundingClientRect().bottom + 24; let cur = secs[0];
+    raf = 0; const lim = nav.getBoundingClientRect().bottom + 90; let cur = secs[0];
     for (const s of secs) if (s.getBoundingClientRect().top <= lim) cur = s;
     if (v.scrollTop + v.clientHeight >= v.scrollHeight - 4) cur = secs[secs.length - 1]; // tout en bas : la dernière époque
     for (const b of $$('button', nav)) {
@@ -1609,6 +1609,12 @@ guideTiles = function () { if (GTM.k !== LIBSIG) GTM = { k: LIBSIG, h: _guideTil
 function warmUp() {
   if (!LIB || !LIB.series || !LIB.series.length) return;
   const jobs = [() => buildComics(), () => guideIndex(), () => guideTiles(), () => chronoFil('marvel'), () => heroIdx(), () => { for (const c of CT_COLLS) collOwned(c); }];
+  // les œuvres de chaque personnage face à ton Drive, une époque à la fois
+  for (const h of myHeroes()) {
+    const ct = typeof CT_HEROES !== 'undefined' && CT_HEROES[h.name]; if (!ct) continue;
+    for (const [, , rows] of ct.e) jobs.push(() => { for (const row of rows) { const P = ctParts(row[2]); hxMatch(row[1], row[2], hxYears(row[0], P.ys), row[0]); } });
+    jobs.push(() => { for (const [, items] of ct.h) for (const [t, c, y] of items) { const ys = (String(y).match(/\d{4}/g) || []).map(Number); hxMatch(t, c, ys.length ? Math.min(...ys) + '–' + (Math.max(...ys) + 4) : '', ys[0] || 0); } });
+  }
   const idle = window.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 120));
   const step = (d) => { while (jobs.length && d.timeRemaining() > 4) { try { jobs.shift()(); } catch (e) {} } if (jobs.length) idle(step); };
   idle(step);
