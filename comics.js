@@ -83,7 +83,7 @@ const pubTag = (p) => '<span class="pub p-' + pubCls(p) + '">' + esc(PUB_LABEL[p
 let CXC = null;
 function buildComics() {
   const series = partSeries('comics');
-  const key = (LIB && LIB.at) + ':' + series.length + ':' + Object.keys(MATCH).length;
+  const key = LIBSIG + ':' + series.length + ':' + Object.keys(MATCH).length;
   if (CXC && CXC.key === key) return CXC;
   const cx = comicsIndex(series), cat = (k) => (cx.cats.find((c) => c.k === k) || { shelves: [] }).shelves;
   // versions réunies : la seconde disparaît des listes, la première l'annonce

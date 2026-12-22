@@ -500,7 +500,7 @@ function collSeriesOf(c) {
 // album de la collection → fichier de ton Drive : par le titre, dans le dossier de la collection (ou un fichier nommé « Must-Have … » ailleurs)
 const COWN = new Map();
 function collOwned(c) {
-  const at = (LIB && LIB.at) || 0, hit = COWN.get(c.k); if (hit && hit.at === at) return hit.m;
+  const at = LIBSIG, hit = COWN.get(c.k); if (hit && hit.at === at) return hit.m;
   const full = new Map(), mains = new Map();
   for (const it of c.items) { full.set(ckey(it[1]), it[0]); const m = ckey(collMain(it[1])); if (m) mains.set(m, mains.has(m) ? null : it[0]); }
   const m = new Map();
@@ -719,7 +719,7 @@ function parseRef(txt) {
 }
 let GIDX = null;
 function guideIndex() {
-  if (GIDX && GIDX.at === (LIB && LIB.at)) return GIDX;
+  if (GIDX && GIDX.at === LIBSIG) return GIDX;
   const keys = new Map(), sers = new Map(), byNum = new Map();
   const add = (k, t) => { const a = keys.get(k); if (a) a.push(t); else keys.set(k, [t]); };
   for (const s of partSeries('comics')) {
@@ -739,7 +739,7 @@ function guideIndex() {
       }
     }
   }
-  GIDX = { at: LIB && LIB.at, keys, sers, byNum };
+  GIDX = { at: LIBSIG, keys, sers, byNum };
   return GIDX;
 }
 // Les numéros d'un contenu : « Venom #13-15, Web of Venom: Funeral Pyre » → [['venom','13'],['venom','14'],…]
@@ -777,13 +777,13 @@ function pickEra(arr, yr, ofT, title) {
 // Les noms d'events (« king in black », « absolute carnage »…) : un fichier « King in Black - Spider-Man #01 » est le « Spider-Man #1 » du guide
 let EVN = null;
 function evNames() {
-  if (EVN && EVN.at === (LIB && LIB.at)) return EVN.set;
+  if (EVN && EVN.at === LIBSIG) return EVN.set;
   const set = new Set();
   const add = (x) => { const k = serClean(x); if (k && k.includes(' ')) set.add(k); };
   for (const k of Object.keys(CT_EVENT_GUIDE)) add(k);
   if (typeof MARVEL_EVENTS !== 'undefined') for (const m of MARVEL_EVENTS) add(m[0]);
   if (LIB) for (const e of buildComics().events) add(e.name);
-  EVN = { at: LIB && LIB.at, set: new Set([...set].sort((a, b) => b.length - a.length)) };
+  EVN = { at: LIBSIG, set: new Set([...set].sort((a, b) => b.length - a.length)) };
   return EVN.set;
 }
 const stripEvP = (x) => { for (const e of evNames()) if (x.startsWith(e + ' ')) return [e, x.slice(e.length + 1)]; return ['', x]; };
@@ -1016,7 +1016,7 @@ const runParts = (title) => { const m = String(title).match(/^(.*?)\s+par\s+(.+)
 const RUNFOR = new Map();
 function runFor(s) {
   if (!s || typeof CT_RUNS === 'undefined') return null;
-  const key = s.id + '|' + (LIB && LIB.at); if (RUNFOR.has(key)) return RUNFOR.get(key);
+  const key = s.id + '|' + LIBSIG; if (RUNFOR.has(key)) return RUNFOR.get(key);
   let t = s.title.trim(), ser = '', au = '';
   const seg = t.split(/\s+-\s+/).reverse().find((x) => /\spar\s/i.test(x));
   if (seg) { [ser, au] = runParts(seg); }
@@ -1286,13 +1286,13 @@ renderPersos = function (r) {
 /* Une œuvre de Comics Tracker face à ton Drive : le même titre (une série, un album Must-Have…), sinon les numéros qu'elle contient */
 let HXI = null;
 function heroIdx() {
-  if (HXI && HXI.at === (LIB && LIB.at)) return HXI;
+  if (HXI && HXI.at === LIBSIG) return HXI;
   const ser = new Map(), tom = new Map();
   for (const s of partSeries('comics')) {
     const k = ckey(s.title.replace(/\(magazine\)/i, '')); if (k) { const a = ser.get(k); if (a) a.push(s); else ser.set(k, [s]); }
     for (const t of s.tomes) for (const x of [t.title, t.title + ' ' + (t.sub || '')]) { const kt = ckey(x); if (kt.length >= 8 && !tom.has(kt)) tom.set(kt, t); }
   }
-  HXI = { at: LIB && LIB.at, ser, tom, memo: new Map() };
+  HXI = { at: LIBSIG, ser, tom, memo: new Map() };
   return HXI;
 }
 // « Amazing Spider-Man (2001) #30-58, #500-545|Sensational Spider-Man (2006) #41 » → ses séries, leurs années, et le sommaire sans les années
@@ -1486,12 +1486,143 @@ document.addEventListener('click', (e) => {
   hxSheet(b);
 });
 
+/* ---------- La chronologie, comme Comics Tracker (piste A) : les périodes du site, une frise en couvertures ---------- */
+const CH_PER = {
+  marvel: [['Classics', 'jusqu’en 2011', 0, 2011], ['Marvel Now', '2012 – 2015', 2012, 2015], ['All-New, All-Different', '2016 – 2017', 2016, 2017], ['Fresh Start', '2018 – 2021', 2018, 2021], ['Timeless', '2022 – 2026', 2022, 9999]],
+  dc: [['DC Classics', 'jusqu’en 2010', 0, 2010], ['New 52', '2011 – 2015', 2011, 2015], ['DC Rebirth', '2016 – 2020', 2016, 2020], ['Infinite Frontier', '2021 – 2022', 2021, 2022], ['Dawn of DC', '2023', 2023, 2023], ['DC All-In', '2024 – 2026', 2024, 9999]]
+};
+const chPerOf = (pers, y) => pers.findIndex((p) => y >= p[2] && y <= p[3]);
+function chState(e) {
+  if (e.absent) return ['nd', 'Non dispo' + (e.core ? ' · ' + plural(e.core, 'numéro') : '')];
+  if (e.st.state === 'lu') return ['lu', 'Lu · ' + plural(e.st.n, 'numéro')];
+  if (e.st.state === 'cours') return ['part', 'En cours · ' + e.st.done + ' lu' + (e.st.done > 1 ? 's' : '') + ' sur ' + e.st.n + (e.miss ? ' · ' + e.miss + ' manquant' + (e.miss > 1 ? 's' : '') : '')];
+  return ['have', 'Dans ton Drive · ' + plural(e.have, 'numéro') + (e.miss ? ' · ' + e.miss + ' manquant' + (e.miss > 1 ? 's' : '') : '')];
+}
+const chTarget = (e) => (e.ev ? evVersion(e.ev) : e.series || null);
+function chCov(e, k) {
+  const tgt = chTarget(e);
+  if (k === 'nd') return '<span class="czcov" data-ndt="' + esc(e.name.replace(/\s*\(\d{4}\)$/, '')) + '">' + covHTML(null, e.name).slice(0, -6) + '<span class="ndr">Non dispo</span></div></span>';
+  const p = tgt ? seriesStats(tgt) : null;
+  return '<span class="czcov">' + covHTML(tgt ? coverTome(tgt) : null, e.name, '', k === 'part' && p && p.n ? { prog: Math.max(4, Math.round(100 * p.done / p.n)) } : null) +
+    (k === 'lu' ? '<i class="mhck" title="Lu">' + ICX.check + '</i>' : '') + '</span>';
+}
+const _renderChronoOld = renderChrono;
+renderChrono = function () {
+  const v = $('#v-chrono');
+  if (!LIB || !partSeries('comics').length) { _renderChronoOld(); return; }
+  const cx = buildComics(), hs = myHeroes();
+  if (CHFIL !== 'marvel' && !cx.heroes.some((x) => x.name === CHFIL)) CHFIL = 'marvel';
+  const list = chronoFil(CHFIL), hero = CHFIL !== 'marvel' && cx.heroes.find((x) => x.name === CHFIL);
+  const pers = CH_PER[hero && /dc/i.test(hero.pub || '') ? 'dc' : 'marvel'];
+  // où tu en es : la dernière entrée lue, sinon la première de ton Drive pas encore lue
+  const owned = list.filter((e) => !e.absent), last = owned.slice().sort((a, b) => b.st.last - a.st.last)[0];
+  const cur = last && last.st.last ? last : owned.find((e) => e.st.state !== 'lu') || owned[0];
+  const nIn = owned.length, nCours = owned.filter((e) => e.st.state === 'cours').length, ys = list.map((e) => e.year);
+  const unit = CHFIL === 'marvel' ? 'Événements' : 'Titres';
+  const stats = [[list.length, unit], [nIn, 'Dans ton Drive', 1], [nCours, 'En cours'], [list.length - nIn, 'Non dispo']];
+  let h = navbar({ title: 'Chronologie', right: settingsBtn() }) + '<div class="page ctpage czpage">';
+  h += '<div class="czh rise"><div class="czhl"><span class="ck hxk">' + esc(filLabel(CHFIL)) + (ys.length ? ' · ' + Math.min(...ys) + ' – ' + Math.max(...ys) : '') + '</span><h1 class="pt czt">Chronologie</h1></div>' +
+    '<div class="hxst">' + stats.map(([val, l, on]) => '<span><b' + (on ? ' class="on"' : '') + '>' + val + '</b>' + kick(l) + '</span>').join('') + '</div></div>';
+  // le fil : tout l'univers Marvel, ou un de tes personnages
+  h += '<nav class="czfils" aria-label="Le fil">' + [['marvel', 'Univers Marvel', chronoFil('marvel').length]].concat(hs.map((x) => [x.name, x.name, x.items.length])).map(([k, l, n]) =>
+    '<button data-chfil="' + esc(k) + '"' + (k === CHFIL ? ' aria-current="true"' : '') + '>' + esc(l) + ' <small>' + n + '</small></button>').join('') + '</nav>';
+  // « Tu en es à » : la grande carte
+  if (cur) {
+    const tgt = chTarget(cur), n = tgt ? nextTome(tgt) : null, st = tgt ? seriesStats(tgt) : { n: 0, done: 0 }, pi = chPerOf(pers, cur.year), gm = CT_EVENT_GUIDE[cur.name];
+    h += '<div class="czhere rise"><span class="czwm" aria-hidden="true">' + cur.year + '</span><button class="czhc press" ' + cur.go + '>' + covHTML(tgt ? coverTome(tgt) : null, cur.name) + '</button>' +
+      '<div class="czht"><span class="ck hxk">' + esc([cur.st.last ? 'Tu en es à' : 'Pour commencer', cur.kind, pi >= 0 ? pers[pi][0] : '', cur.year].filter(Boolean).join(' · ')) + '</span>' +
+      '<button class="czhn press" ' + cur.go + '>' + esc(cur.name) + '</button>' + (cur.by ? '<span class="czby">' + esc(cur.by) + '</span>' : '') +
+      '<span class="czprog"><span class="ctbar2"><i style="width:' + (st.n ? Math.max(2, Math.round(100 * st.done / st.n)) : 0) + '%"></i></span><span class="ck">' + st.done + ' lu' + (st.done > 1 ? 's' : '') + ' sur ' + st.n +
+      (cur.miss ? ' · <em>' + cur.miss + ' manquant' + (cur.miss > 1 ? 's' : '') + '</em>' : '') + '</span></span></div>' +
+      '<span class="ctacts czact">' + (n && !n.done ? '<button class="ctgo press" data-open="' + n.t.id + '"><span class="gi">' + BOOKI + '</span><span class="bt">' + esc((n.p ? 'Continuer' : 'Commencer') + ' · ' + n.t.title) + '</span></button>' : '') +
+      (gm ? '<button class="czlk press" data-guide="' + esc(gm[0]) + '">Guide de lecture ›</button>' : '') + '<button class="czlk mut press" ' + cur.go + '>Voir ' + (cur.ev ? 'l’événement' : 'la série') + ' ›</button></span></div>';
+  }
+  // les périodes en onglets, puis la frise de chacune
+  const groups = pers.map(() => []); for (const e of list) { const i = chPerOf(pers, e.year); if (i >= 0) groups[i].push(e); }
+  const curP = cur ? chPerOf(pers, cur.year) : -1;
+  h += '<nav class="hxtabs cztabs" aria-label="Périodes">' + pers.map((p, i) => '<button data-hxto="cz-p' + i + '"' + (i ? '' : ' aria-current="true"') + (groups[i].length ? '' : ' class="off"') + '><span class="lf">' + esc(p[0]) + '</span><span class="ls">' + esc(p[0].replace(/^All-New, All-Different$/, 'All-New')) + '</span> <small>' + groups[i].length + '</small>' + (i === curP ? '<i class="czme" title="Ta période"></i>' : '') + '</button>').join('') + '</nav>';
+  h += '<div class="czleg"><span><i class="czd have"></i>Dans ton Drive</span><span><i class="czd part"></i>En cours</span><span><i class="czd nd"></i>Non dispo</span><span class="mut">Lu : une coche sur la couverture</span></div>';
+  pers.forEach((p, i) => {
+    const es = groups[i];
+    h += '<section class="hxsec czsec">' + hxSec('cz-p' + i, p[0], es.length, p[1]);
+    if (!es.length) { h += '<div class="czempty"><span>Rien de ' + esc(p[0]) + ' dans ton Drive pour l’instant.</span></div></section>'; return; }
+    let prev = 0;
+    h += '<div class="czgrid">' + es.map((e) => {
+      const [k, txt] = chState(e), here = cur && e.key === cur.key, same = e.year === prev; prev = e.year;
+      return '<button class="czc ' + k + (here ? ' here' : '') + ' press" ' + e.go + '>' + (here ? '<span class="ck czme2">' + (cur.st.last ? 'Tu en es à' : 'Pour commencer') + '</span>' : '') +
+        '<span class="czy' + (same ? ' same' : '') + '">' + e.year + '</span><span class="czl"><i class="czd ' + k + '"></i></span>' + chCov(e, k) +
+        '<span class="czx"><span class="hxtt">' + esc(e.name) + '</span><span class="ck hxs">' + esc(txt) + '</span></span></button>';
+    }).join('') + '</div></section>';
+  });
+  h += '<div class="gfootrow"><a class="gcred" href="https://comics-tracker.net/" target="_blank" rel="noopener">Les périodes : <b>Comics Tracker</b> ↗</a></div></div>';
+  v.innerHTML = h; hydrateCovers(v); wantNdCovers(v); hxSpy(v);
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.czfils [data-chfil]'); if (!b) return;
+  CHFIL = b.dataset.chfil; ls.set('cpc:chfil', CHFIL); renderChrono(); $('#v-chrono').scrollTop = 0;
+  const v = $('#v-chrono'); v._key = viewKey(route());
+});
+
+// « Ajouter à Ma liste » sur un événement absent : la page se refait dans son style une fois le choix enregistré
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-absentwish]') && VIEW === 'arc' && !CT_EVENT_GUIDE[route().n]) setTimeout(() => { renderAbsent(route()); $('#v-arc')._key = viewKey(route()); });
+}, true);
+/* Un événement absent de ton Drive, sans guide : le même style, ses numéros en cases « Non dispo » */
+const _renderAbsentCT = renderAbsent;
+renderAbsent = function (r) {
+  const gm = CT_EVENT_GUIDE[r.n]; if (gm) { _renderAbsentCT(r); return; }
+  const m = typeof MARVEL_EVENTS !== 'undefined' && MARVEL_EVENTS.find((x) => x[0] === r.n); if (!m) { _renderAbsentCT(r); return; }
+  const [name, year, core, by] = m, key = 'miss:' + nrmKey(name), on = wishOn(key), base = name.replace(/\s*\(\d{4}\)$/, ''), v = $('#v-arc');
+  const pi = chPerOf(CH_PER.marvel, year);
+  SNK.length = 0;
+  const res = core ? guideSections([['Série principale', String(year), '', Array.from({ length: core }, (_, i) => [base, base + ' #' + (i + 1), base + ' #' + (i + 1)])]], []) : { h: '', n: 0, nd: 0 };
+  v.innerHTML = navbar({ back: 'Chronologie', title: name }) + '<div class="page ctpage">' + evHead(year, kick(esc(['Événement', pi >= 0 ? CH_PER.marvel[pi][0] : '', year].filter(Boolean).join(' · '))) + '<h1 class="pt evt">' + esc(name) + '</h1>' + (by ? '<span class="czby">' + esc(by) + '</span>' : ''),
+    '<div class="evst"><span><b>' + (core || '—') + '</b>' + kick('numéros') + '</span><span><b>0</b>' + kick('dans ton Drive') + '</span><span><b class="on">' + (core || '—') + '</b>' + kick('non dispo') + '</span></div>' +
+    '<div class="ctacts"><button class="ctgo press" data-absentwish="' + esc(name) + '"><span class="gi">' + (on ? ICX.check : ICX.plus) + '</span><span class="bt">' + (on ? 'Dans Ma liste' : 'Ajouter à Ma liste') + '</span></button>' +
+    '<button class="czlk press" data-opendrive="Marvel › Event" data-pub="marvel">' + ICX.folder + ' Ouvrir le dossier Event</button></div>') +
+    res.h + '<div class="czempty"><span>Range les fichiers dans ton Drive, dans <b>Comics › Marvel › Event › ' + esc(base) + '</b> : chaque numéro prend sa place ici et l’événement s’allume dans la chronologie.</span></div></div>';
+  hydrateCovers(v); fillSnakes(v); wantNdCovers(v);
+};
+
+/* ---------- Fluidité ----------
+   Une page déjà construite n'est pas refaite si rien n'a changé depuis (même page demandée, même bibliothèque,
+   aucun changement enregistré) : le retour en arrière est immédiat, la position et les couvertures restent. */
+const VKEEP = new Set(['home', 'lib', 'persos', 'chrono', 'arc', 'shelf', 'hero', 'event', 'series', 'coll', 'guide']);
+const viewKey = (r) => JSON.stringify(r) + '|' + LIBSIG + '|' + LSV + '|' + (r.v === 'lib' || r.v === 'home' ? PART : '') + '|' + (r.v === 'chrono' ? CHFIL : '') + '|' + (wide() ? 1 : 0) + '|' + (tokenOk() ? 1 : 0) + '|' + (navigator.onLine ? 1 : 0);
+const _applyKeep = apply;
+apply = function (r) {
+  const v = VKEEP.has(r.v) && VIEW !== 'read' && $('#v-' + r.v);
+  if (!v) { _applyKeep(r); return; }
+  if (v._key && v._key === viewKey(r) && v.childElementCount) {
+    showView(r.v); hydrateCovers(v); wantNdCovers(v);
+    requestAnimationFrame(() => paintSegs(document)); return;
+  }
+  const rk = JSON.stringify(r), other = v._rk !== undefined && v._rk !== rk;
+  _applyKeep(r); v._key = viewKey(r); v._rk = rk;
+  if (other) v.scrollTop = 0; // une autre page dans la même vue (un autre personnage…) : en haut ; la même, mise à jour : on reste où on était
+};
+// les tuiles des guides demandent de chercher chaque numéro de chaque guide : faites une fois par état de la bibliothèque
+let GTM = { k: '', h: '' };
+const _guideTiles = guideTiles;
+guideTiles = function () { if (GTM.k !== LIBSIG) GTM = { k: LIBSIG, h: _guideTiles() }; return GTM.h; };
+// ce qui prend du temps est préparé quand l'appli ne fait rien, pour que la première ouverture de chaque page soit immédiate
+function warmUp() {
+  if (!LIB || !LIB.series || !LIB.series.length) return;
+  const jobs = [() => buildComics(), () => guideIndex(), () => guideTiles(), () => chronoFil('marvel'), () => heroIdx(), () => { for (const c of CT_COLLS) collOwned(c); }];
+  const idle = window.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 120));
+  const step = (d) => { while (jobs.length && d.timeRemaining() > 4) { try { jobs.shift()(); } catch (e) {} } if (jobs.length) idle(step); };
+  idle(step);
+}
+let warmSig = '';
+setInterval(() => { if (LIBSIG && LIBSIG !== warmSig && !document.hidden) { warmSig = LIBSIG; warmUp(); } }, 1500);
+
 /* ---------- Démarrage ---------- */
 document.getElementById('app').classList.remove('railed');
 document.documentElement.classList.remove('rail-start');
 const _boot = boot;
 _boot().then(() => {
   paintAmb();
+  setTimeout(() => document.documentElement.classList.add('booted'), 900); // les entrées douces : à l'ouverture seulement
   // une création de dossier demandée avant de passer chez Google pour l'autorisation
   const a = ls.get('cpc:pending', null);
   if (a) { ls.del('cpc:pending'); if (canWrite()) setTimeout(() => runMk(a).then((res) => { if (res && a.ser) openDrive(res.path, a.pub); }), 600); else toast('L’autorisation n’a pas été donnée : rien n’a été créé.'); }

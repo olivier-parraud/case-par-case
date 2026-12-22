@@ -160,6 +160,7 @@ section.block { display: flex; flex-direction: column; gap: 12px; }
   font: 800 15px/1.05 var(--display); text-transform: uppercase; letter-spacing: .005em; text-shadow: 0 1px 3px rgba(0, 0, 0, .5); overflow-wrap: anywhere; }
 .cov > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .45s ease; background: #fff; }
 .cov > img.in { opacity: 1; }
+.cov > img.now { transition: none; }
 .cov > canvas.bgc { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
 .cov.sq > canvas.bgc { display: block; }
 .cov.sq > .lab { visibility: hidden; }
@@ -559,14 +560,23 @@ body.reading #toast { bottom: calc(var(--sb) + 120px); }
 .tapzones div { position: absolute; display: grid; place-items: center; }
 
 /* ---------- Transitions entre écrans ---------- */
-::view-transition-group(*) { animation-duration: .42s; animation-timing-function: var(--ease); }
+::view-transition-group(*) { animation-duration: .3s; animation-timing-function: var(--ease); }
 ::view-transition-old(side), ::view-transition-new(side), ::view-transition-old(tabs), ::view-transition-new(tabs) { animation: none; }
-:root.vt-push::view-transition-old(main) { animation: vt-out-left .42s var(--ease) both; }
-:root.vt-push::view-transition-new(main) { animation: vt-in-right .42s var(--ease) both; }
-:root.vt-pop::view-transition-old(main) { animation: vt-out-right .42s var(--ease) both; z-index: 2; }
-:root.vt-pop::view-transition-new(main) { animation: vt-in-left .42s var(--ease) both; }
-:root.vt-fade::view-transition-old(main) { animation: vt-fade-out .2s ease both; }
-:root.vt-fade::view-transition-new(main) { animation: vt-fade-in .28s ease .05s both; }
+/* Sur téléphone : la page arrive de la droite, comme sur iPhone, mais vite */
+:root.vt-push::view-transition-old(main) { animation: vt-out-left .32s var(--ease) both; }
+:root.vt-push::view-transition-new(main) { animation: vt-in-right .32s var(--ease) both; }
+:root.vt-pop::view-transition-old(main) { animation: vt-out-right .3s var(--ease) both; z-index: 2; }
+:root.vt-pop::view-transition-new(main) { animation: vt-in-left .3s var(--ease) both; }
+:root.vt-fade::view-transition-old(main) { animation: vt-fade-out .14s ease both; }
+:root.vt-fade::view-transition-new(main) { animation: vt-fade-in .18s ease both; }
+/* Sur grand écran : un fondu court avec un léger glissement, sans balayer tout l'écran */
+@media (min-width: 900px) {
+  :root.vt-push::view-transition-old(main), :root.vt-pop::view-transition-old(main) { animation: vt-fade-out .12s ease both; }
+  :root.vt-push::view-transition-new(main) { animation: vt-nudge-l .22s var(--ease) both; }
+  :root.vt-pop::view-transition-new(main) { animation: vt-nudge-r .22s var(--ease) both; }
+}
+@keyframes vt-nudge-l { from { opacity: 0; transform: translateX(18px); } }
+@keyframes vt-nudge-r { from { opacity: 0; transform: translateX(-18px); } }
 :root.vt-open::view-transition-new(reader) { animation: vt-zoom-in .45s var(--ease) both; }
 :root.vt-close::view-transition-old(reader) { animation: vt-zoom-out .35s var(--ease) both; }
 :root.vt-open::view-transition-old(main), :root.vt-close::view-transition-new(main) { animation: none; }
@@ -579,8 +589,9 @@ body.reading #toast { bottom: calc(var(--sb) + 120px); }
 @keyframes vt-zoom-in { from { opacity: 0; transform: scale(.94); } }
 @keyframes vt-zoom-out { to { opacity: 0; transform: scale(.96); } }
 
-/* Entrées douces des contenus */
-.rise { animation: rise .5s var(--ease) both; }
+/* Entrées douces des contenus : seulement à l'ouverture de l'appli. Ensuite, les pages s'affichent d'un coup
+   (le glissement entre les pages suffit ; rejouer les entrées à chaque page la faisait clignoter) */
+:root:not(.booted) .rise { animation: rise .45s var(--ease) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 
 @media (prefers-reduced-motion: reduce) {

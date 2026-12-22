@@ -13,14 +13,23 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '4.5.1';
+const VERSION = '4.6.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+// LSV compte les changements enregistrés qui peuvent changer une page (pas les jetons, les files d'attente, l'heure de la dernière synchro…)
+let LSV = 0;
+const LS_QUIET = /^cpc:(tok|dirty|syncId|lastSync|state|return|silentFail|prepq|prepRelog|pending|hintSeen2|hintDone|email|tint|trOn|asrlive|lfStyle|lfSize|smode|lastRtl|part|lpart|chfil|cat:.*)$/;
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
-  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  set(k, v) {
+    try {
+      const j = JSON.stringify(v);
+      if (!LS_QUIET.test(k)) { if (localStorage.getItem(k) === j) return; LSV++; } // la même valeur : rien ne change
+      localStorage.setItem(k, j);
+    } catch (e) {}
+  },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} if (!LS_QUIET.test(k)) LSV++; }
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const natural = (a, b) => a.localeCompare(b, 'fr', { numeric: true, sensitivity: 'base' });
@@ -234,7 +243,16 @@ const fullTitle = (t) => t.title + (t.sub ? ' · ' + t.sub : '');
 let LIB = ls.get('cpc:lib', null); // { series: [{ id, title, tomes: [{ id, title, kind, size, thumb, s }] }], at }
 const TOMES = new Map();
 const SIDX = new Map();
-function indexLib() { TOMES.clear(); SIDX.clear(); for (const s of (LIB && LIB.series) || []) { SIDX.set(s.id, s); for (const t of s.tomes) TOMES.set(t.id, t); } }
+let LIBSIG = '';
+function indexLib() {
+  TOMES.clear(); SIDX.clear(); let h = 0;
+  const mix = (x) => { x = String(x); for (let i = 0; i < x.length; i++) h = (h * 31 + x.charCodeAt(i)) | 0; };
+  for (const s of (LIB && LIB.series) || []) {
+    SIDX.set(s.id, s); mix(s.id); mix(s.title); mix(s.path || '');
+    for (const t of s.tomes) { TOMES.set(t.id, t); mix(t.id); mix(t.title); mix(t.sub || ''); }
+  }
+  LIBSIG = (LIB ? LIB.series.length : 0) + ':' + h;
+}
 const seriesOf = (id) => SIDX.get(id) || null;
 async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); })); }
 
@@ -607,7 +625,8 @@ async function findBookRoots() {
 async function refreshLibrary(manual) {
   if (refreshing) return;
   if (!tokenOk()) { if (manual) login(false); return; }
-  refreshing = true; statusMsg = ''; render();
+  const hadLib = !!LIB, sig0 = LIBSIG, msg0 = statusMsg;
+  refreshing = true; statusMsg = ''; if (!hadLib || VIEW === 'settings') render(); else renderSide();
   try {
     const series = await scanTree(ROOT.id);
     if ((!AROOT && !ls.get('cpc:aroot-off', false)) || (!BROOT && !ls.get('cpc:broot-off', false))) await findBookRoots().catch(() => {});
@@ -626,7 +645,11 @@ async function refreshLibrary(manual) {
     statusMsg = e instanceof NeedAuth ? '' : e.status === 404
       ? 'Le dossier « ' + ROOT.name + ' » est introuvable dans ton Google Drive.'
       : 'Google Drive ne répond pas. La bibliothèque affichée peut ne pas être à jour.';
-  } finally { refreshing = false; render(); }
+  } finally {
+    refreshing = false;
+    // rien n'a changé dans le Drive : on ne refait pas la page (pas de clignotement, la position reste)
+    if (!hadLib || LIBSIG !== sig0 || statusMsg !== msg0 || VIEW === 'settings') render(); else { renderSide(); renderTabs(); }
+  }
 }
 
 /* ---------- Progression (synchronisée dans l'espace privé de l'appli sur le Drive) ---------- */
@@ -751,17 +774,29 @@ async function coverURL(id) {
 const PALETTE = [['#ffb23e', '#c2361b'], ['#ffd84a', '#2457c5'], ['#6ec6ff', '#2b4fd8'], ['#2fbfa7', '#1c3a4a'], ['#ff4d6d', '#1d3557'], ['#b5e48c', '#1e6091'],
   ['#f9c74f', '#2d6a4f'], ['#ff9f1c', '#3d348b'], ['#caf0f8', '#4f6d7a'], ['#e63946', '#1d1d2b'], ['#90e0ef', '#023047'], ['#ffafcc', '#7b2cbf']];
 function hue(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+// La couverture qu'on a déjà (dans l'appareil, ou une image déjà affichée) : posée dans la page même, sans attente ni fondu
+const SEENSRC = new Set();
+function quickCov(t) {
+  if (!t) return '';
+  const lv = t.kind === 'audio' || (window.seriesType && seriesType(t.s) === 'livre'), on = lv && window.ACOV_ && ACOV_()[t.s];
+  if (on) return SEENSRC.has(on) ? on : '';
+  const u = COVURL.get(t.id); if (u) return u;
+  return t.thumb && SEENSRC.has(t.thumb) ? t.thumb : '';
+}
 function covHTML(t, label, badge, extra) {
-  const [c1, c2] = hue(label);
-  return '<div class="cov' + (extra && extra.cls ? ' ' + extra.cls : '') + '" style="--c1:' + c1 + ';--c2:' + c2 + '" data-c="' + (t ? t.id : '') + '"><span class="lab">' + esc(label) + '</span><img alt="" draggable="false">' +
+  const [c1, c2] = hue(label), q = quickCov(t);
+  return '<div class="cov' + (extra && extra.cls ? ' ' + extra.cls : '') + '" style="--c1:' + c1 + ';--c2:' + c2 + '" data-c="' + (t ? t.id : '') + '"><span class="lab">' + esc(label) + '</span>' +
+    (q ? '<img alt="" draggable="false" referrerpolicy="no-referrer" decoding="sync" class="in now" src="' + esc(q) + '">' : '<img alt="" draggable="false">') +
     (badge ? '<b class="badge">' + esc(badge) + '</b>' : '') + (extra && extra.prog != null ? '<span class="prog"><i style="width:' + extra.prog + '%"></i></span>' : '') + '</div>';
 }
 // Pose une image de couverture ; une pochette carrée (livre audio) est centrée sur un fond fait de ses propres couleurs.
 // Le fond est une toile de 12×18 points étirée (aucun filtre flou : sur iPhone, les flous en série font planter Safari).
 function setCovImg(img, src) {
-  if (!img) return;
+  if (!img || !src) return;
   const el = img.parentElement;
+  if (img.getAttribute('src') === src && img.classList.contains('in')) return; // déjà là
   img.referrerPolicy = 'no-referrer';
+  if (SEENSRC.has(src)) img.classList.add('in', 'now'); // déjà vue : pas de fondu
   img.onload = () => {
     const sq = img.naturalWidth / Math.max(1, img.naturalHeight) > 0.85;
     if (el) {
@@ -772,7 +807,7 @@ function setCovImg(img, src) {
         try { const x = c.getContext('2d'); x.drawImage(img, -3, 0, 18, 18); x.fillStyle = 'rgba(0,0,0,.32)'; x.fillRect(0, 0, 12, 18); } catch (e) {}
       }
     }
-    img.classList.add('in');
+    img.classList.add('in'); SEENSRC.add(src);
   };
   img.onerror = () => { img.classList.remove('in'); };
   img.src = src;
@@ -780,7 +815,7 @@ function setCovImg(img, src) {
 // Les couvertures se chargent quand elles arrivent à l'écran : une bibliothèque de centaines de séries reste fluide
 let covIO = null;
 function hydrateCovers(root) {
-  const els = $$('.cov[data-c]', root);
+  const els = $$('.cov[data-c]', root).filter((el) => { const i = el.querySelector('img'); return !(i && i.getAttribute('src') && i.classList.contains('in')); });
   if (els.length < 30 || !('IntersectionObserver' in window)) { for (const el of els) hydrateCover(el); return; }
   if (!covIO) covIO = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { covIO.unobserve(e.target); hydrateCover(e.target); } }, { rootMargin: '500px 300px' });
   else covIO.disconnect(); // une seule grande page à l'écran à la fois : les anciennes cases sont parties avec elle
