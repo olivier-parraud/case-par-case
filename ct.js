@@ -989,12 +989,13 @@ renderEventView = function (r) {
   const s = evVersion(ev), vi = ev.versions.indexOf(s), info = EVENT_INFO[ev.name] || {}, n = nextTome(s), st = seriesStats(s);
   const gm = CT_EVENT_GUIDE[ev.name], g = gm && CT_GUIDES.find((x) => x[0] === gm[0]);
   let gmo = g ? guideModes(g[0], gm[1], ev.name) : null;
-  // un guide à une seule liste, mais des tie-ins dans ton dossier : le guide d'un côté, tout ton dossier de l'autre
-  if (gmo && gmo.single && phasesOf(s).some((p) => p.title === 'Tie-ins')) gmo = { main: gmo.single, comp: gmo.single, expanded: true };
-  const split = g ? null : ownSplit(ev), gkey = split ? 'ev:' + ev.key : g ? g[0] : '';
+  // un guide à une seule liste, mais un dossier déjà rangé avec ses tie-ins (Dark Reign en magazine) : c'est ton dossier qui fait foi
+  const ownFirst = !!(gmo && gmo.single && phasesOf(s).some((p) => p.title === 'Tie-ins')), split = !g || ownFirst ? ownSplit(ev) : null;
+  if (split) gmo = null;
+  const gkey = split ? 'ev:' + ev.key : g ? g[0] : '';
   const two = !!split || !!(gmo && !gmo.single), mode = two ? gmodeOf(gkey) : 'main';
   const run = two ? null : runFor(s), expanded = two && mode === 'full' && !!gmo && gmo.expanded;
-  const secs = run ? runSecs(run) : g ? (two ? (mode === 'full' ? gmo.comp : gmo.main) : gmo.single) : null;
+  const secs = run ? runSecs(run) : g && !split ? (two ? (mode === 'full' ? gmo.comp : gmo.main) : gmo.single) : null;
   let body = '', nd = 0, total = s.tomes.length, have = s.tomes.length, gcur = null;
   SNK.length = 0;
   if (run) {
@@ -1021,6 +1022,7 @@ renderEventView = function (r) {
       cells0.push(...cells);
       body += '<section class="ctsec gsect rise">' + secHead(esc(merged.length > 1 ? p.title : 'Ordre de lecture'), '<span class="ck">' + plural(cells.length, 'numéro') + '</span>') + snakeSlot(cells) + '</section>';
     }
+    if (split && g) body += '<div class="gfootrow rise"><button class="ctlink press" data-guide="' + esc(g[0]) + '">Le guide · ' + esc(g[1]) + ' ›</button></div>';
     total = k; if (split) have = k - nd;
     const cur = cells0.find((o) => o.t && POS[o.t.id] && !isDone(o.t, POS[o.t.id])) || cells0.find((o) => o.t && !(POS[o.t.id] && isDone(o.t, POS[o.t.id])));
     if (cur) cur.on = true; if (split) gcur = cur;
