@@ -67,7 +67,7 @@ function evmSerie(e) {
   const put = (part, spec, main) => {
     for (const x of evmPick(spec)) {
       const p = x.alb ? 'En album' : part, id = x.t ? x.t.id : x.miss; if (seen.has(id)) continue; seen.add(id);
-      if (x.t) { tomes.push({ ...x.t, title: x.nm, part: x.t.sub ? p + ' · ' + x.t.sub : p, vs: 1 }); prev = x.t.id; if (main) have++; }
+      if (x.t) { tomes.push({ ...x.t, title: x.nm, part: x.t.sub ? p + ' · ' + x.t.sub.replace(/^extra · /i, '') : p, vs: 1 }); prev = x.t.id; if (main) have++; }
       else notes.push({ title: x.miss, part: p, ...(prev ? { after: prev } : {}) });
     }
   };

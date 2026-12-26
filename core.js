@@ -354,7 +354,7 @@ const EVENTS = [
   [/house of m\b/i, 'House of M', 2005], [/civil war (ii|2)\b/i, 'Civil War II', 2016], [/civil war/i, 'Civil War', 2006],
   [/world war hulk/i, 'World War Hulk', 2007], [/secret invasion/i, 'Secret Invasion', 2008], [/dark reign/i, 'Dark Reign', 2009],
   [/^siege\b|\bsiege$/i, 'Siege', 2010], [/fear itself/i, 'Fear Itself', 2011], [/avengers\s*(vs\.?|versus|contre)\s*x-?men|x-sanction|\bavx\b/i, 'Avengers vs X-Men', 2012],
-  [/age of ultron/i, 'Age of Ultron', 2013], [/infinity wars/i, 'Infinity Wars', 2018], [/^infinity\b(?! gauntlet| crusade)/i, 'Infinity', 2013],
+  [/age of ultron/i, 'Age of Ultron', 2013], [/infinity wars/i, 'Infinity Wars', 2018], [/^infinity\b(?! gauntlet| crusade| war)/i, 'Infinity', 2013],
   [/original sin/i, 'Original Sin', 2014], [/spider-?verse/i, 'Spider-Verse', 2014], [/secret wars?\b/i, 'Secret Wars', 2015],
   [/clone conspiracy|conspiration des clones/i, 'The Clone Conspiracy', 2016], [/inhumans?\s*(vs\.?|versus|contre)\s*x-?men/i, 'Inhumans vs X-Men', 2016],
   [/monsters unleashed|monstres attaquent/i, 'Monsters Unleashed', 2017], [/secret empire/i, 'Secret Empire', 2017], [/\bgenerations\b/i, 'Generations', 2017],
