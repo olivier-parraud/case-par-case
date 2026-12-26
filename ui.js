@@ -58,7 +58,7 @@ function seriesRtl(sid) {
 const allSeries = () => (LIB && LIB.series) || [];
 const isAudio = (t) => !!(t && t.kind === 'audio');
 const isDone = (t, p) => !!p && (isAudio(t) ? p.p >= p.n - 30 : p.p >= p.n - 1);
-const partSeries = (p) => allSeries().filter((s) => seriesType(s.id) === p);
+let partSeries = (p) => allSeries().filter((s) => seriesType(s.id) === p);
 function ownedSid(item) {
   if (!item) return null;
   const ks = new Set([item.title, ...(item.alt || [])].map(norm));
@@ -915,6 +915,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['4.7.1', '« Histoire principale » et « Histoire complète » sont de nouveau bien visibles sur les événements et les guides : deux grands boutons, avec le choix en cours allumé. Spider-Geddon, The Clone Conspiracy, Civil War II, War of the Realms et Dark Reign les ont aussi. Et il n’y a plus qu’un seul Secret Wars, celui de Hickman : ceux de 1984 et 1985 ne sont plus dans la chronologie, et tes épisodes à l’unité et tes magazines s’ouvrent en bas de son « Histoire complète ».'],
   ['4.7.0', 'Plus facile à utiliser : sur la page Comics, un sommaire apparaît en haut quand tu descends (Marvel, DC, Personnages, Guides…) et t’amène directement à la section. Sur les longues pages, un bouton ramène en haut. Les petits textes sont agrandis, les onglets et les petits liens sont plus faciles à toucher, et une rangée d’onglets qui dépasse se fond sur le côté. Le retour en arrière retombe où tu étais, même d’un personnage à l’autre. Tu peux toucher un autre bouton sans attendre la fin d’une transition, et la barre du haut ne saute plus. Au clavier : ⌘K (ou /) pour chercher, Échap pour revenir.'],
   ['4.6.0', 'La chronologie prend le style de Comics Tracker : un grand titre avec tes chiffres, le fil en onglets (Univers Marvel ou un de tes personnages), une grande carte « Tu en es à » avec Continuer et le guide de lecture, puis les événements rangés dans les périodes du site (Classics, Marvel Now, All-New All-Different, Fresh Start, Timeless) en frise de couvertures. Point plein : dans ton Drive ; à moitié : en cours ; vide : non dispo. Un événement absent a aussi sa nouvelle page, avec ses numéros en cases « Non dispo ». Et l’appli est plus fluide : une page déjà ouverte revient tout de suite quand rien n’a changé, les couvertures déjà vues s’affichent sans fondu, la page Comics se prépare en avance, les transitions sont plus courtes et plus rien ne clignote quand la bibliothèque se met à jour.'],
   ['4.5.1', 'Page Comics : DC Comics s’affiche comme Marvel, en dessous, puis les Indés, chacun en pleine largeur avec des tuiles de la même taille. Star Wars a maintenant sa propre section, à part de Marvel (ses dossiers vont dans Comics › Star Wars).'],

@@ -176,8 +176,6 @@ function renderPersos(r) {
 // Ceux qui ne sont pas dans le Drive apparaissent quand même, pour savoir ce qui manque.
 const MARVEL_EVENTS = [
   ['Contest of Champions', 1982, 3, 'Mark Gruenwald, Steven Grant, Bill Mantlo, John Romita Jr.'],
-  ['Secret Wars (1984)', 1984, 12, 'Jim Shooter, Mike Zeck'],
-  ['Secret Wars II', 1985, 9, 'Jim Shooter, Al Milgrom'],
   ['Infinity Gauntlet', 1991, 6, 'Jim Starlin, George Pérez, Ron Lim'],
   ['Infinity War', 1992, 6, 'Jim Starlin, Ron Lim'],
   ['Croisade cosmique', 1993, 6, 'Jim Starlin, Ron Lim'],

@@ -725,12 +725,30 @@ function parseRef(txt) {
   if (!m) { const e = t.match(/^(.*?\S)\s+0*(\d{1,3})(?:\s*v\d+)?$/); if (e && serClean(e[1])) return { ser: serClean(e[1]), kind: 'i', num: String(+e[2]) }; return { ser: serClean(t), kind: '', num: '' }; }
   return { ser: serClean(m[1]), kind: m[2] ? 'v' : m[3] ? 'n' : 'i', num: String(+m[5]) };
 }
+/* Un seul Secret Wars : celui de Hickman. Les autres dossiers du même event (épisodes à l'unité, magazines) ne s'affichent plus
+   dans les listes ; leurs fichiers restent dans le Drive, servent aux guides, et s'ouvrent depuis « Histoire complète ». */
+const EV_KEEP = [{ key: 'secretwars', re: /^secret wars\b/i, keep: /hickman/i, all: /^secret wars?(\s*\((2015|magazine)\))?(\s*[-–].*)?$/i }];
+const _partAll = partSeries;
+let EVK = { k: null };
+function evKeep() {
+  if (EVK.k === LIBSIG) return EVK;
+  const hide = new Map(), go1 = new Map(), list = LIB ? _partAll('comics') : [];
+  for (const e of EV_KEEP) {
+    const vs = list.filter((s) => e.all.test(s.title.trim())), k = vs.find((s) => e.keep.test(s.title)); if (!k) continue;
+    go1.set(k.id, e.key); for (const s of vs) if (s !== k) hide.set(s.id, e.key);
+  }
+  return (EVK = { k: LIBSIG, hide, go1 });
+}
+partSeries = function (p) { const l = _partAll(p); if (p !== 'comics' || !LIB) return l; const h = evKeep().hide; return h.size ? l.filter((s) => !h.has(s.id)) : l; };
+const evOthers = (key) => (LIB ? _partAll('comics').filter((s) => evKeep().hide.get(s.id) === key) : []);
+const _goKeep = go;
+go = function (r, replace) { const k = r && r.v === 'series' && LIB && evKeep().go1.get(r.s); _goKeep(k ? { v: 'event', e: k, from: r.from || VNAME[VIEW] } : r, replace); };
 let GIDX = null;
 function guideIndex() {
   if (GIDX && GIDX.at === LIBSIG) return GIDX;
   const keys = new Map(), sers = new Map(), byNum = new Map();
   const add = (k, t) => { const a = keys.get(k); if (a) a.push(t); else keys.set(k, [t]); };
-  for (const s of partSeries('comics')) {
+  for (const s of _partAll('comics')) {
     const ss = serClean(s.title.replace(/\(magazine\)/i, ''));
     if (ss) { const a = sers.get(ss); if (a) a.push(s); else sers.set(ss, [s]); }
     for (const t of s.tomes) {
@@ -926,9 +944,9 @@ const GMODE = ls.get('cpc:gmode', {});
 const gmodeOf = (slug) => (GMODE[slug] === 'full' ? 'full' : 'main');
 function gmodeSeg(slug) {
   const m = gmodeOf(slug);
-  return '<div class="seg ut evseg gseg rise" role="group" aria-label="Ordre de lecture"><span class="thumb"></span>' +
-    '<button data-gmode="main" data-g="' + esc(slug) + '" aria-pressed="' + (m === 'main') + '">Histoire principale</button>' +
-    '<button data-gmode="full" data-g="' + esc(slug) + '" aria-pressed="' + (m === 'full') + '">Histoire complète</button></div>';
+  // deux grands boutons, bien visibles : c'est le premier choix de la page
+  const one = (k, l, d) => '<button class="hch press" data-gmode="' + k + '" data-g="' + esc(slug) + '" aria-pressed="' + (m === k) + '"><i></i><span><b>' + l + '</b><small>' + d + '</small></span></button>';
+  return '<div class="hchoice rise" role="group" aria-label="Que veux-tu lire ?">' + one('main', 'Histoire principale', 'L’essentiel, dans l’ordre') + one('full', 'Histoire complète', 'Tout, avec les récits liés') + '</div>';
 }
 /* Les deux listes d'un guide, comme les boutons « Débutant » et « Complet » de Comics Tracker :
    - Histoire principale : le parcours Débutant du site (sinon le guide lui-même, ou la série de l'event seule) ;
@@ -948,6 +966,13 @@ function guideModes(slug, names, evName) {
   }
   return main ? { main, comp: guide, expanded: false } : { single: guide };
 }
+// Un event sans guide : sa série principale (« Spider-Geddon #0-5 », les magazines hors tie-ins) face à tout ton dossier
+function ownSplit(ev) {
+  const s = ev.versions.find((x) => !x.mag) || ev.versions[0], ps = phasesOf(s), all = ps.flatMap((p) => p.rows), k = serClean(ev.name);
+  const tie = new Set(ps.filter((p) => p.title === 'Tie-ins').flatMap((p) => p.rows.map((x) => (x.t ? x.t.id : x.note))));
+  const main = all.filter((x) => (tie.size ? !tie.has(x.t ? x.t.id : x.note) : serClean(x.t ? x.t.title : x.note.title).startsWith(k))), others = ev.versions.filter((x) => x !== s);
+  return main.length >= 2 && main.length < all.length + others.length ? { s, keep: new Set(main.map((x) => (x.t ? x.t.id : x.note))), others } : null;
+}
 // Tous les fichiers d'un event, ses différentes versions réunies (les éditions d'un run d'abord, puis les épisodes, puis les magazines)
 function eventFiles(ev) {
   const vs = ev.versions.slice().sort((a, b) => (!!runFor(b) - !!runFor(a)) || (!!a.mag - !!b.mag)), seen = new Set(), out = [];
@@ -963,8 +988,12 @@ renderEventView = function (r) {
   if (!ev) { go({ v: 'home' }, true); return; }
   const s = evVersion(ev), vi = ev.versions.indexOf(s), info = EVENT_INFO[ev.name] || {}, n = nextTome(s), st = seriesStats(s);
   const gm = CT_EVENT_GUIDE[ev.name], g = gm && CT_GUIDES.find((x) => x[0] === gm[0]);
-  const gmo = g ? guideModes(g[0], gm[1], ev.name) : null, two = !!(gmo && !gmo.single), mode = two ? gmodeOf(g[0]) : 'main';
-  const run = two ? null : runFor(s), expanded = two && mode === 'full' && gmo.expanded;
+  let gmo = g ? guideModes(g[0], gm[1], ev.name) : null;
+  // un guide à une seule liste, mais des tie-ins dans ton dossier : le guide d'un côté, tout ton dossier de l'autre
+  if (gmo && gmo.single && phasesOf(s).some((p) => p.title === 'Tie-ins')) gmo = { main: gmo.single, comp: gmo.single, expanded: true };
+  const split = g ? null : ownSplit(ev), gkey = split ? 'ev:' + ev.key : g ? g[0] : '';
+  const two = !!split || !!(gmo && !gmo.single), mode = two ? gmodeOf(gkey) : 'main';
+  const run = two ? null : runFor(s), expanded = two && mode === 'full' && !!gmo && gmo.expanded;
   const secs = run ? runSecs(run) : g ? (two ? (mode === 'full' ? gmo.comp : gmo.main) : gmo.single) : null;
   let body = '', nd = 0, total = s.tomes.length, have = s.tomes.length, gcur = null;
   SNK.length = 0;
@@ -977,10 +1006,14 @@ renderEventView = function (r) {
     have = total - nd;
     body += '<div class="gfootrow rise">' + (two && mode === 'main' && gmo.expanded && res.rest ? '<button class="ctlink press" data-gmode="full" data-g="' + esc(g[0]) + '">' + res.rest + (res.rest > 1 ? ' autres numéros' : ' autre numéro') + ' de ton dossier · Histoire complète ›</button>' : '') +
       (gm[1] ? '<button class="ctlink press" data-guide="' + esc(g[0]) + '">Tout le guide · ' + esc(g[1]) + ' ›</button>' : '') + guideCredit(g[0], g[1]) + '</div>';
+    const oth = mode === 'full' ? evOthers(ev.key) : [];
+    if (oth.length) body += '<div class="gfootrow rise"><span class="ck">Aussi dans ton Drive</span>' + oth.map((x) => '<button class="ctlink press" data-series="' + x.id + '">' + (x.mag ? 'Les magazines' : 'Les épisodes à l’unité') + ' · ' + x.tomes.length + ' ›</button>').join('') + '</div>';
   } else {
     // pas de guide : les parties de ton dossier, avec les numéros manquants (notes .txt) en cadres « non dispo »
     let k = 0;
-    const ps = phasesOf(s), merged = [];
+    let ps = phasesOf(split ? split.s : s); const merged = [];
+    if (split && mode === 'main') ps = [{ title: 'Histoire principale', rows: ps.flatMap((p) => p.rows).filter((x) => split.keep.has(x.t ? x.t.id : x.note)) }];
+    if (split && mode === 'full') ps = ps.concat(split.others.map((o) => ({ title: o.mag ? 'En magazine' : o.title, rows: phasesOf(o).flatMap((p) => p.rows) })));
     for (const p of ps) { const last = merged[merged.length - 1]; if (last && last.title === p.title) last.rows.push(...p.rows); else merged.push({ title: p.title, rows: p.rows.slice() }); }
     const cells0 = [];
     for (const p of merged) {
@@ -988,9 +1021,9 @@ renderEventView = function (r) {
       cells0.push(...cells);
       body += '<section class="ctsec gsect rise">' + secHead(esc(merged.length > 1 ? p.title : 'Ordre de lecture'), '<span class="ck">' + plural(cells.length, 'numéro') + '</span>') + snakeSlot(cells) + '</section>';
     }
-    total = k;
+    total = k; if (split) have = k - nd;
     const cur = cells0.find((o) => o.t && POS[o.t.id] && !isDone(o.t, POS[o.t.id])) || cells0.find((o) => o.t && !(POS[o.t.id] && isDone(o.t, POS[o.t.id])));
-    if (cur) cur.on = true;
+    if (cur) cur.on = true; if (split) gcur = cur;
     for (const sec of SNK) for (let i = 0; i < sec.length; i++) if (typeof sec[i] === 'object') sec[i] = frameCell(sec[i]);
   }
   const links = eventLinks(ev);
@@ -1007,7 +1040,7 @@ renderEventView = function (r) {
   const goTxt = ct ? (POS[ct.id] && !isDone(ct, POS[ct.id]) ? 'Reprendre · ' : Object.keys(POS).some((id) => eventFiles(ev).some((t) => t.id === id)) ? 'Lire la suite · ' : 'Commencer · ') + tomeName(ct) : goLabel(n, n.t, ev.name);
   const acts = '<div class="ctacts"><button class="ctgo press" data-open="' + (ct ? ct.id : n.t.id) + '"' + (!ct && n.done ? ' data-at="start"' : '') + '><span class="gi">' + BOOKI + '</span><span class="bt">' + esc(goTxt) + '</span></button>' +
     '<button class="ctsq press" data-dlall="' + cs.id + '" aria-label="Tout télécharger sur cet appareil" title="Tout télécharger">' + IC.dl + '</button></div>';
-  const hero = evHead(ev.year, kick(esc(kickTxt + (run ? ' · Run : ' + run[1] : ''))) + '<h1 class="pt evt">' + esc(ev.name) + '</h1>' + (info.by ? kick('<b>' + esc(info.by) + '</b>') : ''), stats + acts) + seg + (two ? gmodeSeg(g[0]) : '');
+  const hero = evHead(ev.year, kick(esc(kickTxt + (run ? ' · Run : ' + run[1] : ''))) + '<h1 class="pt evt">' + esc(ev.name) + '</h1>' + (info.by ? kick('<b>' + esc(info.by) + '</b>') : ''), stats + acts) + seg + (two ? gmodeSeg(gkey) : '');
   v.className = v.className.replace(/\bctev\b/, '') + ' ctev';
   v.innerHTML = navbar({ back: r.from || 'Comics', title: ev.name }) + '<div class="page ctpage">' + bgCover(coverTome(s), ev.name, 'bn tp') + hero + body + '</div>';
   hydrateCovers(v); paintSegs(v); fillSnakes(v);
