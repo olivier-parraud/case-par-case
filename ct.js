@@ -454,6 +454,11 @@ function comicsBody(list, asList) {
 function colTile(pub, name, yrs, items, folder, loose) {
   const s0 = items[0], n = items.length;
   const meta = yrs || (n ? plural(n, 'série') : 'Vide');
+  // « Événements » de Marvel : pas seulement le dossier du Drive, mais tous les événements, magazines compris
+  if (name === 'Événements' && pub.k === 'marvel' && n && typeof chronoFil === 'function') {
+    const k = chronoFil('marvel').filter((e) => e.kind === 'Événement' && !e.absent).length;
+    return '<button class="coltile press" data-evall="1">' + bgCover(coverTome(s0), s0.title, 'tl') + '<span class="ctn2"><b>' + esc(name) + '</b><span class="ctchip">' + plural(k, 'événement') + '</span></span><span class="voir">Dans l’ordre ›</span></button>';
+  }
   return '<button class="coltile press" data-coll="' + esc(name) + '" data-pub="' + pub.k + '" data-folder="' + esc(folder) + '"' + (loose ? ' data-loose="1"' : '') + '>' +
     (s0 ? bgCover(coverTome(s0), s0.title, 'tl') : '') +
     '<span class="ctn2"><b>' + esc(name) + '</b>' + (yrs || n ? '<span class="ctchip">' + esc(yrs ? yrs : plural(n, 'série')) + '</span>' : '') + '</span>' +
@@ -1602,13 +1607,19 @@ renderChrono = function () {
         '<span class="czx"><span class="hxtt">' + esc(e.name) + '</span>' + ((EVENT_INFO[e.name] || {}).alt ? '<span class="czalt">' + esc(EVENT_INFO[e.name].alt) + '</span>' : '') + '<span class="ck hxs">' + esc(txt) + '</span></span></button>';
     }).join('') + '</div></section>';
   });
-  h += '<div class="gfootrow"><a class="gcred" href="https://comics-tracker.net/" target="_blank" rel="noopener">Les périodes : <b>Comics Tracker</b> ↗</a></div></div>';
+  const evDir = CHFIL === 'marvel' && partSeries('comics').map(pubPath).find((p) => p.pub.k === 'marvel' && (colMatch(p.pub, p.col) || {}).name === 'Événements');
+  h += '<div class="gfootrow">' + (evDir ? '<button class="ctlink press" data-coll="Événements" data-pub="marvel" data-folder="' + esc(evDir.col) + '">Le dossier des événements dans ton Drive ›</button>' : '') + '<a class="gcred" href="https://comics-tracker.net/" target="_blank" rel="noopener">Les périodes : <b>Comics Tracker</b> ↗</a></div></div>';
   v.innerHTML = h; hydrateCovers(v); wantNdCovers(v); hxSpy(v);
 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.czfils [data-chfil]'); if (!b) return;
   CHFIL = b.dataset.chfil; ls.set('cpc:chfil', CHFIL); renderChrono(); $('#v-chrono').scrollTop = 0;
   const v = $('#v-chrono'); v._key = viewKey(route());
+});
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-evall]')) return;
+  CHFIL = 'marvel'; ls.set('cpc:chfil', CHFIL); go({ v: 'chrono' });
 });
 
 // « Ajouter à Ma liste » sur un événement absent : la page se refait dans son style une fois le choix enregistré
