@@ -367,7 +367,7 @@ function comicsHomeHTML() {
       if (cur) h += '<section class="block rise" id="evDetail">' + eventDetailHTML(cur, 'wide') + '</section>';
     } else {
       h += '<section class="block rise"><div class="sechead"><h2>Dans l’ordre</h2><span class="note">' + plural(evs.length, 'événement') + '</span></div>' +
-        '<p class="small cxnote">Un événement = une seule fiche, avec ses épisodes, ses albums et ses magazines du kiosque.</p><div class="tline">' +
+        '<p class="small cxnote">Un événement = une seule fiche, avec ses épisodes, ses albums et ses magazines.</p><div class="tline">' +
         evs.map((e, i) => {
           const st = evStats(e), showY = !i || evs[i - 1].year !== e.year;
           return '<button class="tlrow press" data-event="' + e.key + '"><span class="y">' + (showY ? e.year || '' : '') + '</span><span class="dot ' + st.state + (showY ? '' : ' small') + '"></span>' +
@@ -381,7 +381,7 @@ function comicsHomeHTML() {
         const ys = sh.items.map(seriesYear).filter(Boolean);
         return '<button class="saga press" data-shelf="' + esc(sh.k) + '" data-cat="saga" style="background:' + heroGrad(sh.k, 150) + '"><span class="y">' + (ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') : '') + '</span><span class="nm">' + esc(sh.k) + '</span><span class="c">' + plural(sh.items.length, 'série') + '</span></button>';
       }).join('') + '</div></section>';
-    h += '<section class="block rise"><div class="sechead"><h2>Kiosque</h2>' + pubTag(mainPub(cx.kiosk.flatMap((x) => x.items))) + '</div><p class="small cxnote">Les revues qui mélangent plusieurs héros, décennie par décennie.</p><div class="kdec">' +
+    h += '<section class="block rise"><div class="sechead"><h2>Magazines</h2>' + pubTag(mainPub(cx.kiosk.flatMap((x) => x.items))) + '</div><p class="small cxnote">Les revues qui mélangent plusieurs héros, décennie par décennie.</p><div class="kdec">' +
       cx.kiosk.map((sh) => '<button class="krow press" data-shelf="' + esc(sh.k) + '" data-cat="kiosk"><span class="stack">' + sh.items.slice(0, 3).map((s) => covHTML(coverTome(s), s.title, '', { cls: 'sm' })).join('') + '</span>' +
         '<span class="tx"><span class="t">' + esc(sh.k) + '</span><span class="s">' + esc(sh.items.slice(0, 5).map((s) => s.title).join(', ')) + '</span></span>' + I.chev + '</button>').join('') + '</div></section>';
   }

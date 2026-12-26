@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '4.7.1';
+const VERSION = '4.8.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -360,8 +360,8 @@ const EVENTS = [
   [/monsters unleashed|monstres attaquent/i, 'Monsters Unleashed', 2017], [/secret empire/i, 'Secret Empire', 2017], [/\bgenerations\b/i, 'Generations', 2017],
   [/spider-?geddon/i, 'Spider-Geddon', 2018], [/war of the realms|guerre des royaumes/i, 'War of the Realms', 2019],
   [/absolute carnage/i, 'Absolute Carnage', 2019], [/house of x|powers of x/i, 'House of X', 2019], [/king in black/i, 'King in Black', 2020],
-  [/croisade cosmique|infinity crusade/i, 'Croisade cosmique', 1993], [/guerre du pouvoir/i, 'La guerre du pouvoir', null],
-  [/dc\s*vs\.?\s*marvel|marvel\s*vs\.?\s*dc/i, 'DC vs Marvel', 1996], [/jla[\s/-]*avengers/i, 'JLA / Avengers', 2003]
+  [/croisade cosmique|infinity crusade/i, 'Croisade cosmique', 1993], [/guerre du pouvoir|infinity war\b/i, 'Infinity War', 1992],
+  [/dc\s*vs\.?\s*marvel|marvel\s*vs\.?\s*dc/i, 'DC vs Marvel', 1996], [/jla[\s/-]*avengers/i, 'JLA / Avengers', 2003], [/venom[\s,]*inc\b/i, 'Venom Inc.', 2017]
 ];
 // L'événement dont parle un titre ; s'il y en a plusieurs (« Secret Wars - Civil War »), celui qui vient en premier dans le titre
 function eventOf(name) {
@@ -549,7 +549,7 @@ async function scanTree(rootId) {
     }
     const ds = items.map((x) => x.it.date).filter((d) => d != null);
     const id = k.id + '~' + F.key;
-    series.push({ id, title, tomes, ...(notes.length ? { notes } : {}), group: 'Kiosque', path: kpath.join(' › '), hint: 'comics', mag: true,
+    series.push({ id, title, tomes, ...(notes.length ? { notes } : {}), group: 'Magazines', path: kpath.join(' › '), hint: 'comics', mag: true,
       ...(ev ? { event: true, ev: ev.name } : {}), ...(!one ? { parts: true } : {}),
       ...(ds.length ? { y0: Math.floor(Math.min(...ds) / 12), y1: Math.floor(Math.max(...ds) / 12) } : {}) });
   };

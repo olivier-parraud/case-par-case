@@ -974,3 +974,7 @@ body.reading #totop { display: none; }
 .hch[aria-pressed="true"] small { color: rgba(255, 255, 255, .8); }
 @media (hover: hover) { .hch[aria-pressed="false"]:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42); } }
 @media (max-width: 699px) { .hchoice { gap: 10px; } .hch { min-height: 72px; padding: 12px; gap: 10px; border-radius: 14px; } .hch i { width: 18px; height: 18px; } .hch b { font-size: 20px; } .hch small { font-size: 12px; } }
+
+/* 4.8 : le titre français d'un événement, sous son nom */
+.evalt { margin: 0; font-size: 18px; line-height: 1.35; color: var(--muted); }
+.czalt { display: block; font-size: 14px; line-height: 1.3; color: var(--muted); }

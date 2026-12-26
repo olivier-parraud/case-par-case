@@ -126,7 +126,7 @@ function renderLib(r) {
     if (cx) {
       rows += growHTML({ lead: IC.chrono.replace('<svg', '<svg class="ic"'), title: 'Événements', value: cx.events.length, attrs: 'data-tab="chrono"' });
       if (cx.sagas.length) rows += growHTML({ lead: IC.saga.replace('<svg', '<svg class="ic"'), title: 'Sagas', value: cx.sagas.length, attrs: 'data-persos="saga"' });
-      if (cx.kiosk.length) rows += growHTML({ lead: IC.kiosk.replace('<svg', '<svg class="ic"'), title: 'Kiosque', value: cx.kiosk.reduce((a, x) => a + x.items.length, 0), attrs: 'data-persos="kiosk"' });
+      if (cx.kiosk.length) rows += growHTML({ lead: IC.kiosk.replace('<svg', '<svg class="ic"'), title: 'Magazines', value: cx.kiosk.reduce((a, x) => a + x.items.length, 0), attrs: 'data-persos="kiosk"' });
     }
     h += gsec('Parcourir', rows);
     if (cx && cx.heroes.length) h += '<section class="block rise"><div class="sechead"><h2>Par personnage</h2><button class="link" data-persos="perso">Tout voir</button></div><div class="prow">' +
@@ -150,7 +150,7 @@ function renderLib(r) {
 /* ---------- Listes : personnages, sagas, kiosque ---------- */
 function renderPersos(r) {
   const v = $('#v-persos'), c = r.c || 'perso', cx = buildComics();
-  const title = { perso: 'Personnages', saga: 'Sagas', kiosk: 'Kiosque' }[c];
+  const title = { perso: 'Personnages', saga: 'Sagas', kiosk: 'Magazines' }[c];
   let h = navbar({ back: 'Bibliothèque', title }) + '<div class="page">' + titlebar(title);
   if (c === 'perso') {
     for (const p of PUBS) {
@@ -246,7 +246,7 @@ function chronoFil(fil) {
     for (const s of h.items) if (!inEv.has(s.id)) out.push(chronoEntry({ name: s.title, year: seriesYear(s), series: s }));
     for (const ev of evs) { const m = MARVEL_EVENTS.find((x) => nrmKey(x[0]) === ev.key); out.push(chronoEntry({ name: ev.name, year: ev.year, core: m ? m[2] : 0, by: (EVENT_INFO[ev.name] || {}).by || '', ev })); }
   }
-  return out.filter((e) => e.year).sort((a, b) => a.year - b.year || (a.kind === 'Événement') - (b.kind === 'Événement') || natural(a.name, b.name));
+  return out.filter((e) => e.year).sort((a, b) => a.year - b.year || (a.kind === 'Événement') - (b.kind === 'Événement') || evOrd(a.name) - evOrd(b.name) || natural(a.name, b.name));
 }
 function chronoEntry(o) {
   if (o.series) {

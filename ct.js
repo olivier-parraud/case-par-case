@@ -256,7 +256,7 @@ renderLib = function (r) {
 };
 const SUBS = {
   manga: [['tout', 'Mes séries'], ['cours', 'En cours'], ['fini', 'Terminés'], ['dec', 'À découvrir']],
-  comics: [['edit', 'Par éditeur'], ['perso', 'Personnages'], ['chrono', 'Chronologie'], ['kiosk', 'Kiosque'], ['tout', 'Toutes']],
+  comics: [['edit', 'Par éditeur'], ['perso', 'Personnages'], ['chrono', 'Chronologie'], ['kiosk', 'Magazines'], ['tout', 'Toutes']],
   livre: [['tout', 'Tout'], ['audio', 'Livres audio'], ['romans', 'Romans']]
 };
 function subtabs(p, cur) {
@@ -401,6 +401,7 @@ const normC = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u
 function colMatch(pub, name) {
   const n = normC(name);
   if (/^(events?|evenements?)$/.test(n)) return { name: 'Événements', yrs: '' };
+  if (KIOSK_RE.test(name)) return { name: 'Magazines', yrs: '' }; // « Marvel Kiosque par magazine » : le dossier garde son nom dans le Drive
   for (const [nm, yrs, al] of pub.main.concat(pub.hors)) if (normC(nm) === n || (al || []).includes(n)) return { name: nm, yrs };
   return null;
 }
@@ -808,7 +809,7 @@ function evNames() {
   const add = (x) => { const k = serClean(x); if (k && k.includes(' ')) set.add(k); };
   for (const k of Object.keys(CT_EVENT_GUIDE)) add(k);
   if (typeof MARVEL_EVENTS !== 'undefined') for (const m of MARVEL_EVENTS) add(m[0]);
-  if (LIB) for (const e of buildComics().events) add(e.name);
+  if (LIB) for (const e of buildComics().events) if (!e.virt) add(e.name);
   EVN = { at: LIBSIG, set: new Set([...set].sort((a, b) => b.length - a.length)) };
   return EVN.set;
 }
@@ -969,6 +970,10 @@ function guideModes(slug, names, evName) {
 // Un event sans guide : sa série principale (« Spider-Geddon #0-5 », les magazines hors tie-ins) face à tout ton dossier
 function ownSplit(ev) {
   const s = ev.versions.find((x) => !x.mag) || ev.versions[0], ps = phasesOf(s), all = ps.flatMap((p) => p.rows), k = serClean(ev.name);
+  if (s.virt) { // un event réuni depuis tes magazines : l'histoire elle-même, face à tout (prélude, tie-ins, albums)
+    const own = ps.filter((p) => p.title === PHASE_NAMES['événement']).flatMap((p) => p.rows);
+    return own.length && own.length < all.length ? { s, keep: new Set(own.map((x) => (x.t ? x.t.id : x.note))), others: [] } : null;
+  }
   const tie = new Set(ps.filter((p) => p.title === 'Tie-ins').flatMap((p) => p.rows.map((x) => (x.t ? x.t.id : x.note))));
   const main = all.filter((x) => (tie.size ? !tie.has(x.t ? x.t.id : x.note) : serClean(x.t ? x.t.title : x.note.title).startsWith(k))), others = ev.versions.filter((x) => x !== s);
   return main.length >= 2 && main.length < all.length + others.length ? { s, keep: new Set(main.map((x) => (x.t ? x.t.id : x.note))), others } : null;
@@ -990,12 +995,12 @@ renderEventView = function (r) {
   const gm = CT_EVENT_GUIDE[ev.name], g = gm && CT_GUIDES.find((x) => x[0] === gm[0]);
   let gmo = g ? guideModes(g[0], gm[1], ev.name) : null;
   // un guide à une seule liste, mais un dossier déjà rangé avec ses tie-ins (Dark Reign en magazine) : c'est ton dossier qui fait foi
-  const ownFirst = !!(gmo && gmo.single && phasesOf(s).some((p) => p.title === 'Tie-ins')), split = !g || ownFirst ? ownSplit(ev) : null;
-  if (split) gmo = null;
+  const ownFirst = !!(gmo && gmo.single && phasesOf(s).some((p) => p.title === 'Tie-ins')), mine = !!s.virt, split = !g || ownFirst || mine ? ownSplit(ev) : null;
+  if (split || mine) gmo = null; // tes magazines d'abord ; le guide reste à un toucher
   const gkey = split ? 'ev:' + ev.key : g ? g[0] : '';
   const two = !!split || !!(gmo && !gmo.single), mode = two ? gmodeOf(gkey) : 'main';
-  const run = two ? null : runFor(s), expanded = two && mode === 'full' && !!gmo && gmo.expanded;
-  const secs = run ? runSecs(run) : g && !split ? (two ? (mode === 'full' ? gmo.comp : gmo.main) : gmo.single) : null;
+  const run = two || mine ? null : runFor(s), expanded = two && mode === 'full' && !!gmo && gmo.expanded;
+  const secs = run ? runSecs(run) : g && !split && !mine ? (two ? (mode === 'full' ? gmo.comp : gmo.main) : gmo.single) : null;
   let body = '', nd = 0, total = s.tomes.length, have = s.tomes.length, gcur = null;
   SNK.length = 0;
   if (run) {
@@ -1022,10 +1027,10 @@ renderEventView = function (r) {
       cells0.push(...cells);
       body += '<section class="ctsec gsect rise">' + secHead(esc(merged.length > 1 ? p.title : 'Ordre de lecture'), '<span class="ck">' + plural(cells.length, 'numéro') + '</span>') + snakeSlot(cells) + '</section>';
     }
-    if (split && g) body += '<div class="gfootrow rise"><button class="ctlink press" data-guide="' + esc(g[0]) + '">Le guide · ' + esc(g[1]) + ' ›</button></div>';
-    total = k; if (split) have = k - nd;
+    if ((split || mine) && g) body += '<div class="gfootrow rise"><button class="ctlink press" data-guide="' + esc(g[0]) + '">Le guide · ' + esc(g[1]) + ' ›</button></div>';
+    total = k; if (split || mine) have = k - nd;
     const cur = cells0.find((o) => o.t && POS[o.t.id] && !isDone(o.t, POS[o.t.id])) || cells0.find((o) => o.t && !(POS[o.t.id] && isDone(o.t, POS[o.t.id])));
-    if (cur) cur.on = true; if (split) gcur = cur;
+    if (cur) cur.on = true; if (split || mine) gcur = cur;
     for (const sec of SNK) for (let i = 0; i < sec.length; i++) if (typeof sec[i] === 'object') sec[i] = frameCell(sec[i]);
   }
   const links = eventLinks(ev);
@@ -1035,14 +1040,14 @@ renderEventView = function (r) {
   if (ev.heroes.length) body += '<section class="ctsec rise">' + secHead('Les héros de l’événement', '') + '<div class="prow">' + ev.heroes.map((x) => { const hh = cx.heroes.find((y) => y.name === x); return '<button class="pitem press" data-hero="' + esc(x) + '">' + (hh ? avatarHTML(hh) : '<span class="av" style="background:' + heroGrad(x, 150) + '"></span>') + '<span>' + esc(x) + '</span></button>'; }).join('') + '</div></section>';
   const kickTxt = ['Événement', ev.pub !== 'Marvel' ? PUB_LABEL[ev.pub] || ev.pub : 'Marvel', ev.year].filter(Boolean).join(' · ');
   const seg = ev.versions.length > 1 && !two ? '<div class="seg ut evseg" role="group" aria-label="Version"><span class="thumb"></span>' + ev.versions.map((x, i) => '<button data-evver="' + x.id + '" data-ev="' + ev.key + '" aria-pressed="' + (i === vi) + '">' + esc(ev.labels[i].replace(' · ' + x.title, '').replace('Magazines Panini', 'Magazines')) + '</button>').join('') + '</div>' : '';
-  const stats = '<div class="evst"><span><b>' + total + '</b>' + kick(run ? 'dans le run' : secs ? (expanded ? 'numéros' : 'albums') : 'numéros') + '</span><span><b>' + have + '</b>' + kick('dans ton Drive') + '</span>' +
+  const stats = '<div class="evst"><span><b>' + total + '</b>' + kick(run ? 'dans le run' : secs ? (expanded ? 'numéros' : 'albums') : total > 1 ? 'numéros' : 'numéro') + '</span><span><b>' + have + '</b>' + kick('dans ton Drive') + '</span>' +
     (nd ? '<span><b class="on">' + nd + '</b>' + kick('non dispo') + '</span>' : '<span><b>' + st.done + '</b>' + kick('lus') + '</span>') + '</div>';
   // avec les deux choix, le bouton reprend là où tu en es dans la liste affichée
-  const ct = two && gcur && gcur.t, cs = ct ? seriesOf(ct.s) || s : s;
+  const ct = (two || mine) && gcur && gcur.t, cs = mine ? s : ct ? seriesOf(ct.s) || s : s;
   const goTxt = ct ? (POS[ct.id] && !isDone(ct, POS[ct.id]) ? 'Reprendre · ' : Object.keys(POS).some((id) => eventFiles(ev).some((t) => t.id === id)) ? 'Lire la suite · ' : 'Commencer · ') + tomeName(ct) : goLabel(n, n.t, ev.name);
   const acts = '<div class="ctacts"><button class="ctgo press" data-open="' + (ct ? ct.id : n.t.id) + '"' + (!ct && n.done ? ' data-at="start"' : '') + '><span class="gi">' + BOOKI + '</span><span class="bt">' + esc(goTxt) + '</span></button>' +
     '<button class="ctsq press" data-dlall="' + cs.id + '" aria-label="Tout télécharger sur cet appareil" title="Tout télécharger">' + IC.dl + '</button></div>';
-  const hero = evHead(ev.year, kick(esc(kickTxt + (run ? ' · Run : ' + run[1] : ''))) + '<h1 class="pt evt">' + esc(ev.name) + '</h1>' + (info.by ? kick('<b>' + esc(info.by) + '</b>') : ''), stats + acts) + seg + (two ? gmodeSeg(gkey) : '');
+  const hero = evHead(ev.year, kick(esc(kickTxt + (run ? ' · Run : ' + run[1] : ''))) + '<h1 class="pt evt">' + esc(ev.name) + '</h1>' + (info.alt ? '<p class="evalt">' + esc(info.alt) + '</p>' : '') + (info.by ? kick('<b>' + esc(info.by) + '</b>') : ''), stats + acts) + seg + (two ? gmodeSeg(gkey) : '');
   v.className = v.className.replace(/\bctev\b/, '') + ' ctev';
   v.innerHTML = navbar({ back: r.from || 'Comics', title: ev.name }) + '<div class="page ctpage">' + bgCover(coverTome(s), ev.name, 'bn tp') + hero + body + '</div>';
   hydrateCovers(v); paintSegs(v); fillSnakes(v);
@@ -1473,7 +1478,7 @@ renderHeroView = function (r) {
   if (rest.length) {
     const title = ct ? 'Aussi dans ton Drive' : 'Dans ton Drive';
     tabs.push(['hx-d', title, rest.length]);
-    body += '<section class="hxsec">' + hxSec('hx-d', title, rest.length) + '<p class="ck hxnote">' + (ct ? 'Ce que Comics Tracker ne range pas sous ' + esc(h.name) + ', surtout les magazines du kiosque' : 'Comics Tracker n’a pas encore de page pour ' + esc(h.name) + ' : voici ses séries de ton Drive') + '</p>' +
+    body += '<section class="hxsec">' + hxSec('hx-d', title, rest.length) + '<p class="ck hxnote">' + (ct ? 'Ce que Comics Tracker ne range pas sous ' + esc(h.name) + ', surtout les magazines français' : 'Comics Tracker n’a pas encore de page pour ' + esc(h.name) + ' : voici ses séries de ton Drive') + '</p>' +
       '<div class="hxgrid">' + rest.map((s) => hxMini(s.title, { st: 'have', s, t: coverTome(s) }, [yearsLabel(s), plural(s.tomes.length, unitOf(s) || 'tome')].filter(Boolean).join(' · '), 'data-series="' + s.id + '"')).join('') + '</div></section>';
   }
   const n = h.items.reduce((a, s) => a + s.tomes.length, 0), ys = h.items.map(seriesYear).filter(Boolean);
@@ -1594,7 +1599,7 @@ renderChrono = function () {
       const [k, txt] = chState(e), here = cur && e.key === cur.key, same = e.year === prev; prev = e.year;
       return '<button class="czc ' + k + (here ? ' here' : '') + ' press" ' + e.go + '>' + (here ? '<span class="ck czme2">' + (cur.st.last ? 'Tu en es à' : 'Pour commencer') + '</span>' : '') +
         '<span class="czy' + (same ? ' same' : '') + '">' + e.year + '</span><span class="czl"><i class="czd ' + k + '"></i></span>' + chCov(e, k) +
-        '<span class="czx"><span class="hxtt">' + esc(e.name) + '</span><span class="ck hxs">' + esc(txt) + '</span></span></button>';
+        '<span class="czx"><span class="hxtt">' + esc(e.name) + '</span>' + ((EVENT_INFO[e.name] || {}).alt ? '<span class="czalt">' + esc(EVENT_INFO[e.name].alt) + '</span>' : '') + '<span class="ck hxs">' + esc(txt) + '</span></span></button>';
     }).join('') + '</div></section>';
   });
   h += '<div class="gfootrow"><a class="gcred" href="https://comics-tracker.net/" target="_blank" rel="noopener">Les périodes : <b>Comics Tracker</b> ↗</a></div></div>';

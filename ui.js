@@ -385,7 +385,7 @@ function seriesYear(s) {
 }
 const yearsLabel = (s) => (s.y0 ? (s.y1 && s.y1 !== s.y0 ? s.y0 + '–' + s.y1 : '' + s.y0) : '' + (seriesYear(s) || ''));
 const byYear = (a, b) => (seriesYear(a) || 9999) - (seriesYear(b) || 9999) || natural(a.title, b.title);
-const CATS = [['perso', 'Personnages'], ['event', 'Événements'], ['saga', 'Sagas'], ['kiosk', 'Kiosque']];
+const CATS = [['perso', 'Personnages'], ['event', 'Événements'], ['saga', 'Sagas'], ['kiosk', 'Magazines']];
 let CCAT = ({ saga: 'coll', kiosk: 'coll' })[ls.get('cpc:ccat', 'perso')] || ls.get('cpc:ccat', 'perso');
 const decade = (y) => (y ? 'Années ' + Math.floor(y / 10) * 10 : 'Sans date');
 function comicsIndex(series) {
@@ -410,7 +410,7 @@ function comicsIndex(series) {
     { k: 'perso', label: 'Personnages', shelves: shelves(perso) },
     { k: 'event', label: 'Événements', shelves: shelves(events, null, (a, b) => (EVY.get(a.id) || 9999) - (EVY.get(b.id) || 9999) || natural(a.title, b.title)).map((x) => ({ ...x, yl: (s) => '' + (EVY.get(s.id) || '') })) },
     { k: 'saga', label: 'Sagas', shelves: shelves(sagas, sagaIdx).map((x) => ({ ...x, note: (SAGAS[sagaIdx(x.k)] || [])[2] || '' })) },
-    { k: 'kiosk', label: 'Kiosque', shelves: shelves(kiosk) }
+    { k: 'kiosk', label: 'Magazines', shelves: shelves(kiosk) }
   ].filter((c) => c.shelves.length);
   return { cats };
 }
@@ -915,6 +915,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['4.8.0', 'Tous les événements de ton Drive sont dans la chronologie. Beaucoup étaient cachés dans tes magazines : Infinity Gauntlet dans les Récits complets, L’Ère d’Apocalypse, Onslaught, Le complexe du messie, La guerre des rois, Annihilation, Le retour du messie, Spider-Island, Maximum Carnage, Axis… Chacun a sa page, avec les bons numéros réunis dans l’ordre même s’ils viennent de revues différentes, son titre français, et « Histoire principale » / « Histoire complète » quand il a des récits liés. Un numéro qui manque garde sa place, en « Non dispo ». Et « Kiosque » s’appelle maintenant « Magazines ».'],
   ['4.7.1', '« Histoire principale » et « Histoire complète » sont de nouveau bien visibles sur les événements et les guides : deux grands boutons, avec le choix en cours allumé. Spider-Geddon, The Clone Conspiracy, Civil War II, War of the Realms et Dark Reign les ont aussi. Et il n’y a plus qu’un seul Secret Wars, celui de Hickman : ceux de 1984 et 1985 ne sont plus dans la chronologie, et tes épisodes à l’unité et tes magazines s’ouvrent en bas de son « Histoire complète ».'],
   ['4.7.0', 'Plus facile à utiliser : sur la page Comics, un sommaire apparaît en haut quand tu descends (Marvel, DC, Personnages, Guides…) et t’amène directement à la section. Sur les longues pages, un bouton ramène en haut. Les petits textes sont agrandis, les onglets et les petits liens sont plus faciles à toucher, et une rangée d’onglets qui dépasse se fond sur le côté. Le retour en arrière retombe où tu étais, même d’un personnage à l’autre. Tu peux toucher un autre bouton sans attendre la fin d’une transition, et la barre du haut ne saute plus. Au clavier : ⌘K (ou /) pour chercher, Échap pour revenir.'],
   ['4.6.0', 'La chronologie prend le style de Comics Tracker : un grand titre avec tes chiffres, le fil en onglets (Univers Marvel ou un de tes personnages), une grande carte « Tu en es à » avec Continuer et le guide de lecture, puis les événements rangés dans les périodes du site (Classics, Marvel Now, All-New All-Different, Fresh Start, Timeless) en frise de couvertures. Point plein : dans ton Drive ; à moitié : en cours ; vide : non dispo. Un événement absent a aussi sa nouvelle page, avec ses numéros en cases « Non dispo ». Et l’appli est plus fluide : une page déjà ouverte revient tout de suite quand rien n’a changé, les couvertures déjà vues s’affichent sans fondu, la page Comics se prépare en avance, les transitions sont plus courtes et plus rien ne clignote quand la bibliothèque se met à jour.'],
