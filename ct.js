@@ -72,7 +72,7 @@ renderSide = function () {
     '<button class="ctlogo press" data-tab="home" aria-label="Accueil">' + BRAND + '</button>' +
     '<nav class="ctnav" aria-label="Rayons">' + it('home', 'Accueil') + it('manga', 'Manga') + it('comics', 'Comics') + it('livre', 'Livres') + '</nav>' +
     '<span class="ctsp"></span>' +
-    '<button class="ctsearch press" data-act="search">' + I.search + '<span>Rechercher</span></button>' +
+    '<button class="ctsearch press" data-act="search">' + I.search + '<span>Rechercher</span><kbd>' + (/Mac|iP/.test(navigator.platform) ? '⌘K' : 'Ctrl K') + '</kbd></button>' +
     '<button class="ctico press" data-tab="list" aria-label="Ma liste" title="Ma liste"' + ac('list') + '>' + IC.mark + (n ? '<b>' + n + '</b>' : '') + '</button>' +
     '<button class="ctme press" data-tab="settings" title="Réglages"' + ac('settings') + '>' + ICX.user + '<span>' + esc(tokenOk() ? (AUTH.email || 'Connecté').split('@')[0] : 'Réglages') + '</span></button>' +
     '</div>';
@@ -284,7 +284,7 @@ function renderPart(p, r) {
   else if (p === 'comics') h += cur === 'tout' ? gridSec('Toutes les séries', list) : comicsEditBody(list);
   else h += livresBody(list, cur);
   const key = p + '/' + cur, same = v.dataset.ctk === key; v.dataset.ctk = key;
-  v.innerHTML = h + '</div>'; if (!same) v.scrollTop = 0; hydrateCovers(v); matchAll();
+  v.innerHTML = h + '</div>'; if (!same) v.scrollTop = 0; hydrateCovers(v); matchAll(); hxSpy(v);
   // la frise démarre juste avant le premier événement de ton Drive
   const cs = $('.chstrip', v), f = cs && $('.chi.on', cs); if (cs && f && !same) cs.scrollLeft = Math.max(0, f.offsetLeft - f.offsetWidth - 28);
 }
@@ -296,7 +296,15 @@ function comicsEditBody(list) {
   h += persoStrip() + chronoStrip();
   h += '<section class="ctsec rise">' + secHead('Collections', '<span class="ck">Comics Tracker</span>') + '<div class="coltiles colls">' + collTiles() + '</div></section>';
   h += '<section class="ctsec rise">' + secHead('Guides de lecture', '<span class="ck">Comics Tracker</span>') + '<div class="coltiles">' + guideTiles() + '</div></section>' + runTiles(list);
-  return h;
+  return withJump(h);
+}
+// Le sommaire de la page : il apparaît en haut quand on descend, et mène d'un toucher à n'importe quelle section
+function withJump(h) {
+  const d = document.createElement('template'); d.innerHTML = h; const it = [];
+  for (const s of d.content.querySelectorAll('.ctsec')) { const t = s.querySelector('.cth h2'); if (!t) continue; s.id = 'jp-' + it.length; it.push([s.id, t.textContent.replace(/^\*/, '').replace(/^Chronologie.*/, 'Chronologie').replace(/^Guides.*/, 'Guides').replace(/^Tes runs/, 'Runs').replace(/ Comics$/, '')]); }
+  if (it.length < 3) return h;
+  const nav = '<nav class="hxtabs jump" aria-label="Aller à" inert>' + it.map(([id, l], i) => '<button data-hxto="' + id + '"' + (i ? '' : ' aria-current="true"') + '>' + esc(l) + '</button>').join('') + '</nav>';
+  return nav + d.innerHTML;
 }
 function persoStrip() {
   const hs = myHeroes(); if (!hs.length) return '';
@@ -1447,9 +1455,9 @@ renderHeroView = function (r) {
 };
 // les onglets suivent la lecture : celui de l'époque affichée s'allume, et il reste visible dans la barre
 function hxSpy(v) {
+  if (v._hxs) { v.removeEventListener('scroll', v._hxs); v._hxs = null; }
   const nav = $('.hxtabs', v); if (!nav) return;
-  const secs = $$('.hxe', v); let raf = 0;
-  if (v._hxs) v.removeEventListener('scroll', v._hxs);
+  const secs = $$('button', nav).map((b) => document.getElementById(b.dataset.hxto)).filter(Boolean); let raf = 0; if (!secs.length) return;
   const upd = () => {
     raf = 0; const lim = nav.getBoundingClientRect().bottom + 90; let cur = secs[0];
     for (const s of secs) if (s.getBoundingClientRect().top <= lim) cur = s;
@@ -1590,7 +1598,12 @@ renderAbsent = function (r) {
 const VKEEP = new Set(['home', 'lib', 'persos', 'chrono', 'arc', 'shelf', 'hero', 'event', 'series', 'coll', 'guide']);
 const viewKey = (r) => JSON.stringify(r) + '|' + LIBSIG + '|' + LSV + '|' + (r.v === 'lib' || r.v === 'home' ? PART : '') + '|' + (r.v === 'chrono' ? CHFIL : '') + '|' + (wide() ? 1 : 0) + '|' + (tokenOk() ? 1 : 0) + '|' + (navigator.onLine ? 1 : 0);
 const _applyKeep = apply;
+// la position de chaque page visitée : au retour (d'un personnage à l'autre, d'une série à l'autre…) on retombe où on était
+const POSM = new Map(); let fresh = false;
+const _goPos = go;
+go = function (r, replace) { fresh = true; _goPos(r, replace); };
 apply = function (r) {
+  const pop = !fresh; fresh = false;
   const v = VKEEP.has(r.v) && VIEW !== 'read' && $('#v-' + r.v);
   if (!v) { _applyKeep(r); return; }
   if (v._key && v._key === viewKey(r) && v.childElementCount) {
@@ -1598,8 +1611,9 @@ apply = function (r) {
     requestAnimationFrame(() => paintSegs(document)); return;
   }
   const rk = JSON.stringify(r), other = v._rk !== undefined && v._rk !== rk;
+  if (other) { POSM.set(v._rk, v.scrollTop); if (POSM.size > 60) POSM.delete(POSM.keys().next().value); }
   _applyKeep(r); v._key = viewKey(r); v._rk = rk;
-  if (other) v.scrollTop = 0; // une autre page dans la même vue (un autre personnage…) : en haut ; la même, mise à jour : on reste où on était
+  if (other) v.scrollTop = pop ? POSM.get(rk) || 0 : 0; // une autre page dans la même vue (un autre personnage…) : en haut ; la même, mise à jour : on reste où on était
 };
 // les tuiles des guides demandent de chercher chaque numéro de chaque guide : faites une fois par état de la bibliothèque
 let GTM = { k: '', h: '' };
@@ -1621,6 +1635,76 @@ function warmUp() {
 }
 let warmSig = '';
 setInterval(() => { if (LIBSIG && LIBSIG !== warmSig && !document.hidden) { warmSig = LIBSIG; warmUp(); } }, 1500);
+
+/* ---------- Ergonomie ---------- */
+// Les barres : si seul l'onglet actif change, on déplace la sélection au lieu de tout refaire (la sélection glisse, rien ne saute)
+function keepBar(sel, fn) {
+  let last = null;
+  return function () {
+    const el = $(sel), had = last !== null && el.childElementCount, nodes = had ? [...el.childNodes] : null;
+    fn(); const now = el.innerHTML, bare = now.replace(/ aria-current="page"/g, '');
+    if (had && bare === last) {
+      const on = $$('button', el).map((b) => b.hasAttribute('aria-current'));
+      el.replaceChildren(...nodes);
+      $$('button', el).forEach((b, i) => { if (b.hasAttribute('aria-current') !== on[i]) { if (on[i]) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); } });
+    }
+    last = bare;
+  };
+}
+renderSide = keepBar('#side', renderSide);
+renderTabs = keepBar('#tabs', renderTabs);
+// Un nouveau toucher pendant une transition : elle se termine tout de suite, on n'attend jamais l'animation
+let VTR = null;
+transition = function (kind, fn) {
+  if (VTR) { try { VTR.skipTransition(); } catch (e) {} VTR = null; }
+  if (reduced || !document.startViewTransition || !kind || document.hidden) { fn(); return; }
+  const root = document.documentElement, cl = 'vt-' + kind;
+  for (const c of [...root.classList]) if (/^vt-/.test(c)) root.classList.remove(c);
+  root.classList.add(cl);
+  try {
+    const vt = VTR = document.startViewTransition(() => { fn(); });
+    vt.ready.catch(() => {});
+    vt.finished.catch(() => {}).finally(() => { if (VTR === vt || !VTR) { root.classList.remove(cl); VTR = null; } });
+  } catch (e) { root.classList.remove(cl); fn(); }
+};
+// Retour en haut, sur les pages longues
+const topBtn = document.createElement('button');
+topBtn.id = 'totop'; topBtn.className = 'press'; topBtn.setAttribute('aria-label', 'Revenir en haut'); topBtn.title = 'Revenir en haut'; topBtn.tabIndex = -1;
+topBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>';
+document.body.appendChild(topBtn);
+const curView = () => $('#v-' + VIEW);
+function paintTop() {
+  const v = curView(), on = !!v && VIEW !== 'listen' && v.scrollTop > v.clientHeight * 1.5;
+  if (on !== topBtn.classList.contains('on')) { topBtn.classList.toggle('on', on); topBtn.tabIndex = on ? 0 : -1; }
+  const j = v && $('.jump', v); if (j) { const d = v.scrollTop > 260; if (d !== j.classList.contains('on')) { j.classList.toggle('on', d); j.inert = !d; } }
+}
+topBtn.addEventListener('click', () => { const v = curView(); if (v) v.scrollTo({ top: 0, behavior: reduced || v.scrollTop > 6000 ? 'auto' : 'smooth' }); });
+let topRaf = 0;
+$('#main').addEventListener('scroll', () => { if (!topRaf) topRaf = requestAnimationFrame(() => { topRaf = 0; paintTop(); }); }, { passive: true, capture: true });
+const _showViewErgo = showView;
+showView = function (v) { _showViewErgo(v); requestAnimationFrame(() => { paintTop(); paintMore(); }); };
+// Une rangée d'onglets qui dépasse : un fondu du côté où il en reste
+function paintMore() {
+  const v = curView(); if (!v) return;
+  for (const el of $$('.hxtabs, .czfils, .ctsub, .seg.ut', v)) {
+    const f = () => { el.classList.toggle('mr', el.scrollLeft + el.clientWidth < el.scrollWidth - 6); el.classList.toggle('ml', el.scrollLeft > 6); };
+    if (!el._more) { el._more = 1; el.addEventListener('scroll', f, { passive: true }); }
+    f();
+  }
+}
+addEventListener('resize', () => setTimeout(paintMore, 250));
+// Clavier : / ou ⌘K (Ctrl K) pour chercher, Échap pour revenir
+document.addEventListener('keydown', (e) => {
+  if (VIEW === 'read' || $('.sheet') || $('.alert') || $('.menu')) return;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || '') || (e.target && e.target.isContentEditable);
+  if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) {
+    e.preventDefault(); if (VIEW !== 'search') tab('search');
+    setTimeout(() => { const q = $('#v-search input'); if (q) { q.focus(); q.select(); } }, 60);
+  } else if (e.key === 'Escape' && !e.defaultPrevented) {
+    if (typing) { e.target.blur(); return; }
+    if (VIEW !== 'listen' && depth > 0 && (LEVEL[VIEW] || 0) > 0) leave();
+  }
+});
 
 /* ---------- Démarrage ---------- */
 document.getElementById('app').classList.remove('railed');

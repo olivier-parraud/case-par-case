@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '4.6.0';
+const VERSION = '4.7.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -816,6 +816,8 @@ function setCovImg(img, src) {
 let covIO = null;
 function hydrateCovers(root) {
   const els = $$('.cov[data-c]', root).filter((el) => { const i = el.querySelector('img'); return !(i && i.getAttribute('src') && i.classList.contains('in')); });
+  // les couvertures posées d'avance mais hors de l'écran se décodent à côté, sans bloquer le défilement
+  requestAnimationFrame(() => requestAnimationFrame(() => { for (const i of $$('img.now', root)) i.decoding = 'async'; }));
   if (els.length < 30 || !('IntersectionObserver' in window)) { for (const el of els) hydrateCover(el); return; }
   if (!covIO) covIO = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { covIO.unobserve(e.target); hydrateCover(e.target); } }, { rootMargin: '500px 300px' });
   else covIO.disconnect(); // une seule grande page à l'écran à la fois : les anciennes cases sont parties avec elle
