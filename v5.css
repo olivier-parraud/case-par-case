@@ -458,3 +458,26 @@ html[data-amb] .hch[aria-pressed="true"], .hch[aria-pressed="true"] { background
 @media (max-width: 340px) { .seg.ut button { font-size: 12px !important; padding: 0 3px !important; } }
 @media (min-width: 700px) and (max-width: 860px) { .settings .it .seg.sm button { padding: 0 6px !important; font-size: 13px; } .settings .it.inline .seg.sm { width: 100% !important; } }
 @media (max-width: 340px) { .seg.ut.mhseg button { font-size: 11.5px !important; padding: 0 2px !important; letter-spacing: 0; } }
+
+/* ---------- Changer de rayon : le volet en biais ---------- */
+#vl5 { display: none; position: fixed; left: 0; top: 0; width: 10px; height: 100vh; z-index: -1; background: var(--accent); } .vt-volet #vl5 { display: block; view-transition-name: vl5; }
+:root.vt-volet { --vd: .38s; --ve: cubic-bezier(.5, 0, .1, 1); }
+:root.vt-volet::view-transition-group(main) { animation: none; }
+:root.vt-volet::view-transition-old(main), :root.vt-volet::view-transition-new(main) { mix-blend-mode: normal; opacity: 1; animation: var(--vk) var(--vd) var(--ve) both; }
+:root.vt-volet::view-transition-old(main) { --vk: vol-oa; } :root.vt-volet::view-transition-new(main) { --vk: vol-na; }
+:root.vt-volet.volg5::view-transition-old(main) { --vk: vol-ob; } :root.vt-volet.volg5::view-transition-new(main) { --vk: vol-nb; }
+@keyframes vol-na { from { clip-path: polygon(calc(100vw + 20vh) 0, 300vw 0, 300vw 100vh, 100vw 100vh); } to { clip-path: polygon(0 0, 300vw 0, 300vw 100vh, -20vh 100vh); } }
+@keyframes vol-oa { from { clip-path: polygon(calc(100vw + 20vh) 0, -200vw 0, -200vw 100vh, 100vw 100vh); } to { clip-path: polygon(0 0, -200vw 0, -200vw 100vh, -20vh 100vh); } }
+@keyframes vol-nb { from { clip-path: polygon(0 0, -200vw 0, -200vw 100vh, -20vh 100vh); } to { clip-path: polygon(calc(100vw + 20vh) 0, -200vw 0, -200vw 100vh, 100vw 100vh); } }
+@keyframes vol-ob { from { clip-path: polygon(0 0, 300vw 0, 300vw 100vh, -20vh 100vh); } to { clip-path: polygon(calc(100vw + 20vh) 0, 300vw 0, 300vw 100vh, 100vw 100vh); } }
+:root.vt-volet::view-transition-group(vl5) { z-index: 1; transform-origin: 0 0; animation: vol-l var(--vd) var(--ve) both; } :root.vt-volet.volg5::view-transition-group(vl5) { animation-name: vol-r; }
+@keyframes vol-l { from { transform: translateX(calc(100vw + 20vh)) skewX(-11.31deg); } to { transform: translateX(-14px) skewX(-11.31deg); } }
+@keyframes vol-r { from { transform: translateX(-14px) skewX(-11.31deg); } to { transform: translateX(calc(100vw + 20vh)) skewX(-11.31deg); } }
+:root.vt-volet::view-transition-group(tabs), :root.vt-volet::view-transition-group(side) { z-index: 2; animation: none; }
+:root.vt-volet::view-transition-old(tabs), :root.vt-volet::view-transition-old(side), :root.vt-volet::view-transition-old(root), :root.vt-volet::view-transition-old(vl5) { display: none; }
+:root.vt-volet::view-transition-new(tabs), :root.vt-volet::view-transition-new(side), :root.vt-volet::view-transition-new(root), :root.vt-volet::view-transition-new(vl5) { animation: none; mix-blend-mode: normal; }
+/* ---------- Livre audio : couper le texte ---------- */
+.tr5 { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 4px 0 18px; padding: 14px 18px; border-radius: 18px; background: var(--surface); max-width: 860px; box-sizing: border-box; } .tr5 span { min-width: 0; } .tr5 b { display: block; font: 600 16px/1.35 var(--sys); } .tr5 small { display: block; margin-top: 2px; font: 400 14px/1.4 var(--sys); color: var(--muted); } .tr5 .switch { flex: none; }
+.listen.notr5 .ltrans, .listen.notr5 [data-au="full"] { display: none !important; }
+@media (min-width: 700px) { .split2 > .tr5 { margin: 34px 0 0; } .split2 > .tr5 + #tomeList { margin-top: 26px; } .listen.notr5 { display: block !important; } .listen.notr5 .lplayer { max-width: 440px; margin: 0 auto; position: static; } }
+@media (min-width: 700px) { .listen.notr5 .lcover { width: min(300px, 27vh) !important; margin: 0 auto; } }

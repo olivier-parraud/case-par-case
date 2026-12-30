@@ -130,6 +130,7 @@ function flyPage5(fn, src, id, back) {
   fn();
   const nw = $('#v-' + VIEW); if (!nw || nw === old) return;
   const top = back ? old : nw, under = back ? nw : old, to = f && find5(id, VIEW);
+  if (!to || !shown5(to)) return; // pas de couverture à faire voyager : la page change d'un coup
   old.hidden = false; const y0 = old.scrollTop; // l'écran quitté reste dessous (ou dessus) le temps du mouvement
   top.classList.add('top5'); under.classList.add('und5');
   const b = to && shown5(to) ? rect5(to) : null, p = sp5(0, draw);
@@ -205,11 +206,18 @@ function flyClose5(fn, id, v) {
   draw(); run5(p, 1, { r: .42, v: v || 0, done() { if (ANI5 === me) stop5(); } });
 }
 const PULL5 = { y: 0, on: false };
+const TAB5 = ['home', 'manga', 'comics', 'livre']; let VOL5 = null;
+const _tab5 = tab;
+tab = function (n) { VOL5 = { from: curTab(), to: n }; try { _tab5(n); } finally { VOL5 = null; } };
+document.body.insertAdjacentHTML('beforeend', '<i id="vl5" aria-hidden="true"></i>');
 const _transition5 = transition;
 transition = function (kind, fn) {
   const live = ANI5 && ANI5.f && ANI5.f.isConnected ? rect5(ANI5.f) : null; stop5(); FLY.live = live; // interrompue, la couverture repart d'où elle est
   const opening = kind === 'push' || kind === 'open', closing = kind === 'pop' || kind === 'close';
-  if (reduced || document.hidden || (!opening && !closing)) { _transition5(kind, fn); return; }
+  // Accueil, Manga, Comics, Livres : une ligne en biais traverse l'écran. Tout le reste change d'un coup.
+  const w = VOL5 && TAB5.indexOf(VOL5.from), z = VOL5 && TAB5.indexOf(VOL5.to);
+  if (VOL5 && w >= 0 && z >= 0 && w !== z && VIEW !== 'read') { document.documentElement.classList.toggle('volg5', z < w); _transition5('volet', fn); return; }
+  if (reduced || document.hidden || (!opening && !closing)) { _transition5(null, fn); return; }
   const from = VIEW; let src = null, id = '';
   if (opening) {
     src = performance.now() - FLY.at < 700 && shown5(FLY.el) ? FLY.el : null; id = idOf5(src);
@@ -219,7 +227,7 @@ transition = function (kind, fn) {
   try {
     if (from === 'read') { flyClose5(fn, id); return; }
     if (kind === 'open') { if (src && id) flyRead5(fn, src); else { fn(); const r = $('#reader'); if (VIEW === 'read' && r.animate) r.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease' }); } return; }
-    flyPage5(fn, src && id ? src : null, id, closing);
+    if (src && id) flyPage5(fn, src, id, closing); else _transition5(null, fn);
   } catch (e) { stop5(); if (VIEW === from) fn(); console.warn(e); }
 };
 // La sélection de la barre glisse d'un onglet à l'autre
@@ -562,3 +570,26 @@ const _paintMini5 = paintMini;
 paintMini = function () { _paintMini5(); if (miniOff5) { $('#miniplayer').classList.remove('on'); document.body.classList.remove('has-mini'); } };
 AU.addEventListener('play', () => { miniOff5 = false; paintMini(); });
 $('#miniX5').addEventListener('click', (e) => { e.stopPropagation(); miniOff5 = true; if (!AU.paused) AU.pause(); savePos(); paintMini(); });
+
+/* ---------- Livres audio : couper le texte ----------
+   Coupé, l'appli n'affiche plus de texte et ne retranscrit plus rien. Le même choix vaut pour tous les livres audio et se retrouve dans Réglages. */
+const _renderSeries6 = renderSeries;
+renderSeries = function (sid) {
+  _renderSeries6(sid);
+  const s = LIB && LIB.series.find((x) => x.id === sid), l = s && s.audio && $('#v-series #tomeList'); if (!l || $('#v-series .tr5')) return;
+  l.insertAdjacentHTML('beforebegin', '<div class="tr5"><span><b>Texte pendant l’écoute</b><small>Le texte suit la voix. Si tu le coupes, l’appli ne retranscrit plus aucun livre audio.</small></span>' +
+    '<button class="switch" role="switch" aria-checked="' + !!SET.transcribe + '" aria-label="Texte pendant l’écoute" data-sw="transcribe"></button></div>');
+};
+function text5() {
+  const p = $('#lpage'), b = $('#ltr'); if (!p || p.classList.contains('full')) return;
+  const on = !!SET.transcribe && (wide() || ls.get('cpc:trOn', true));
+  p.classList.toggle('tr-on', on); p.classList.toggle('notr5', !on); if (b) { b.classList.remove('phone-only'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Couper le texte' : 'Afficher le texte'); }
+}
+const _renderListen6 = renderListen;
+renderListen = function (r) { _renderListen6(r); text5(); };
+addEventListener('click', (e) => { // avant le lecteur, qui a son propre bouton « Texte »
+  const b = e.target.closest && e.target.closest('#ltr'); if (!b) return; e.stopPropagation(); e.preventDefault();
+  const on = !$('#lpage').classList.contains('tr-on'); ls.set('cpc:trOn', true); setSet('transcribe', on); text5();
+  if (on) { LST.scrolledAt = 0; paintTranscript(true); TR.kick(); }
+}, true);
+document.addEventListener('click', (e) => { if (e.target.closest('[data-sw="transcribe"]')) setTimeout(() => { ls.set('cpc:trOn', true); if (SET.transcribe) TR.kick(); }, 0); });
