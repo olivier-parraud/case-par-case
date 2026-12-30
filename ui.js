@@ -917,6 +917,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['5.3.0', 'Comics s’ouvre sur le choix de l’univers : Marvel, DC, Star Wars ou Indépendants. Chacun a sa page et sa couleur, avec seulement ses comics. Les petites icônes en haut passent de l’un à l’autre.'],
   ['5.2.3', 'Les Must-Have sont de nouveau en vue : tes albums en haut de Comics, et un onglet Must-Have pour toute la collection.'],
   ['5.2.2', 'La croix du petit lecteur audio le ferme sans changer de page. Les couvertures ne clignotent plus en arrivant dans un rayon.'],
   ['5.2.1', 'Changer de rayon (Accueil, Manga, Comics, Livres) fait passer un volet en biais ; les autres onglets changent d’un coup, sans fondu. Sur la page d’un livre audio, un bouton coupe le texte et la retranscription ; il est aussi dans le lecteur (« Texte »).'],

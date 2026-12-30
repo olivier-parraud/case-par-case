@@ -488,3 +488,32 @@ html[data-amb] .hch[aria-pressed="true"], .hch[aria-pressed="true"] { background
 .coltile.one5::before { display: none !important; } .coltile.one5 .cov { width: 100%; aspect-ratio: 2 / 3; border-radius: 7px; margin: 0; box-shadow: 0 8px 20px rgba(0, 0, 0, .35); }
 #v-coll .page.tab5 { padding-top: calc(var(--st) + 14px) !important; gap: 38px; } .page.tab5 .mhgrid { margin-top: -10px; } @media (min-width: 700px) { #v-coll .page.tab5 { padding-top: 94px !important; } }
 .mhgrid .mhck { display: none; }
+
+/* ---------- Comics : la page des univers (quatre cases de BD), puis une couleur par univers ---------- */
+html:root[data-amb="b"][data-uni="marvel"] { --bg: #100506; --bg2: #100506; --surface: #2a1214; --surface2: #3d1b1e; --accent: #ff5a52; --link: #ff8a84; --accent-ink: #1a0303; --accent-soft: rgba(255, 90, 82, .18); --sec: #ff5a52; --logo: #ff5a52; --muted: #c4b0b1; --muted2: #b39d9e; }
+html:root[data-amb="b"][data-uni="dc"] { --bg: #050a16; --bg2: #050a16; --surface: #13203c; --surface2: #1e2f54; --accent: #6aa6ff; --link: #94bfff; --accent-ink: #04102a; --accent-soft: rgba(106, 166, 255, .18); --sec: #6aa6ff; --logo: #6aa6ff; --muted: #aab6cb; --muted2: #98a5bc; }
+html:root[data-amb="b"][data-uni="starwars"] { --bg: #0b0803; --bg2: #0b0803; --surface: #291e0c; --surface2: #3d2d14; --accent: #ffc25c; --link: #ffd58d; --accent-ink: #1d1200; --accent-soft: rgba(255, 194, 92, .18); --sec: #ffc25c; --logo: #ffc25c; --muted: #c2b7a3; --muted2: #b0a48f; }
+html:root[data-amb="b"][data-uni="indes"] { --bg: #030d08; --bg2: #030d08; --surface: #0f281c; --surface2: #193c2b; --accent: #5fdc9d; --link: #8ce8b9; --accent-ink: #02180d; --accent-soft: rgba(95, 220, 157, .18); --sec: #5fdc9d; --logo: #5fdc9d; --muted: #a8bdb2; --muted2: #95ab9f; }
+.sym5 { display: block; width: 100%; height: 100%; }
+#v-lib > .page.pick5 { padding-bottom: 0 !important; min-height: 0 !important; }
+.un5 { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: clamp(140px, calc((100svh - var(--st) - 268px) / 3), 230px); gap: 8px 0; padding: 18px 0 calc(110px + var(--sb, 0px)); }
+.un5 button { position: relative; overflow: hidden; color: #fff; text-align: left; background: linear-gradient(104deg, var(--a) 0 66%, var(--b) 66.3%); border-radius: 0; }
+.un5 .sym5 { position: absolute; width: auto; height: 74%; right: 5%; top: 8%; }
+.un5 span { position: absolute; left: 20px; bottom: 20px; } .un5 b { display: block; font: 400 46px/.95 var(--title); } .un5 small { display: block; margin-top: 3px; font: 600 14px/1.3 var(--sys); }
+.un5 button:nth-child(1) { grid-column: 1 / -1; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 26px), 0 100%); }
+.un5 button:nth-child(2) { margin-top: -26px; clip-path: polygon(0 26px, 100% 13px, calc(100% - 22px) 100%, 0 100%); }
+.un5 button:nth-child(3) { margin: -26px 0 0 -14px; clip-path: polygon(22px 12.5px, 100% 0, 100% 100%, 0 100%); }
+.un5 button:nth-child(4) { grid-column: 1 / -1; }
+.un5 button:nth-child(2) .sym5, .un5 button:nth-child(3) .sym5 { height: 46%; top: 17%; right: 10%; } .un5 button:nth-child(2) b, .un5 button:nth-child(3) b { font-size: 36px; } .un5 button:nth-child(3) span { left: 26px; } .un5 button:nth-child(2) span, .un5 button:nth-child(3) span { bottom: 14px; }
+.ubar5 { display: flex; align-items: center; gap: 6px; min-width: 0; } .ub5 { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-left: -8px; padding: 0 6px 0 0; font: 600 16px/1 var(--sys); color: #fff; } .ub5 svg { width: 22px; height: 22px; }
+.us5 { display: flex; } .us5 button { width: 42px; height: 42px; padding: 9px; border-radius: 13px; color: #b4b4c0; } .us5 button[aria-pressed="true"] { background: var(--a); color: #fff; }
+.s5 h1 { pointer-events: none; } .ubar5 { position: relative; z-index: 2; }
+.s5.uni5 .ubar5 { display: none; } .s5.uni5 { padding-top: 46px; } .s5.uni5 h1.lg { font-size: clamp(50px, 16vw, 150px); padding-top: .17em; }
+.cthead .ubar5 { margin-right: auto; }
+@media (max-width: 360px) { .ub5 span { display: none; } .ub5 { min-width: 40px; } .un5 button:nth-child(4) b { font-size: 40px; } }
+@media (min-width: 700px) {
+  .un5 { grid-auto-rows: clamp(170px, calc((100vh - 290px) / 3), 300px); padding-bottom: 60px; } .un5 span { left: 40px; } .un5 button:nth-child(3) span { left: 46px; } .un5 b { font-size: 76px; } .un5 button:nth-child(2) b, .un5 button:nth-child(3) b { font-size: 64px; } .un5 small { font-size: 16px; } .un5 button .sym5 { right: 6% !important; }
+  .s5.uni5 .ubar5 { display: flex; gap: 22px; margin: 0 0 4px; } .s5.uni5 { padding-top: 0; }
+}
+@media (min-width: 700px) and (max-width: 900px) { .un5 button:nth-child(2) b, .un5 button:nth-child(3) b { font-size: 50px; } }
+@media (hover: hover) and (pointer: fine) { .un5 button .sym5 { transition: transform .22s var(--out5); } .un5 button:hover .sym5 { transform: scale(1.05); } .us5 button:hover { color: #fff; } }
