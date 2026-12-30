@@ -183,6 +183,12 @@ function groupLines(words, sils, book) { // book : vrai texte du livre (débuts 
     cur.e = (words[k + 1] ? words[k + 1].s : w.s + 1.2);
   }
   close(words.length);
+  // Un ou deux mots tout seuls au milieu d'une phrase (« Harry ‖ était décidé… ») : le narrateur marque un temps, mais la phrase reste d'un bloc
+  if (book) for (let i = out.length - 2; i >= 0; i--) {
+    const x = out[i], y = out[i + 1]; if (PUNCT.test(words[x.k1].w) || words[y.k0].p) continue;
+    const nx = x.k1 - x.k0 + 1, ny = y.k1 - y.k0 + 1; if ((nx > 2 && ny > 2) || nx + ny > 26) continue;
+    out.splice(i, 2, { ...x, k1: y.k1, e: y.e, n: nx + ny, text: x.text + ' ' + y.text });
+  }
   // Une ligne vraiment longue (le narrateur enchaîne sans s'arrêter) est partagée à la virgule la plus proche du milieu
   const splitLong = (l) => {
     const n = l.k1 - l.k0 + 1; if (n <= 24) return [l];
