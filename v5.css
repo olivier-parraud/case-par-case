@@ -487,3 +487,4 @@ html[data-amb] .hch[aria-pressed="true"], .hch[aria-pressed="true"] { background
 
 .coltile.one5::before { display: none !important; } .coltile.one5 .cov { width: 100%; aspect-ratio: 2 / 3; border-radius: 7px; margin: 0; box-shadow: 0 8px 20px rgba(0, 0, 0, .35); }
 #v-coll .page.tab5 { padding-top: calc(var(--st) + 14px) !important; gap: 38px; } .page.tab5 .mhgrid { margin-top: -10px; } @media (min-width: 700px) { #v-coll .page.tab5 { padding-top: 94px !important; } }
+.mhgrid .mhck { display: none; }
