@@ -517,3 +517,13 @@ html:root[data-amb="b"][data-uni="indes"] { --bg: #030d08; --bg2: #030d08; --sur
 }
 @media (min-width: 700px) and (max-width: 900px) { .un5 button:nth-child(2) b, .un5 button:nth-child(3) b { font-size: 50px; } }
 @media (hover: hover) and (pointer: fine) { .un5 button .sym5 { transition: transform .22s var(--out5); } .un5 button:hover .sym5 { transform: scale(1.05); } .us5 button:hover { color: #fff; } }
+
+/* Les logos des univers */
+.lg5 { display: block; object-fit: contain; pointer-events: none; }
+.un5 .lo5 { background: linear-gradient(104deg, var(--a) 0 84%, var(--b) 84.3%); } .un5 .lo5 b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.un5 .lo5 .lg5 { position: absolute; left: 50%; top: 45%; width: auto; height: auto; max-width: 62%; max-height: 62%; transform: translate(-50%, -50%); } .un5 .lo5 .l-dc { top: 49%; max-height: 60%; } .un5 .lo5 .l-starwars { top: 47%; max-width: 74%; }
+.un5 .lo5 span { bottom: 14px; }
+.us5 button { width: 46px; padding: 8px 5px; } .us5 .lg5 { width: 100%; height: 100%; } .us5 button[aria-pressed="true"] { background: rgba(255, 255, 255, .17); } .us5 button[aria-pressed="false"] .lg5 { opacity: .85; } .us5 .sym5 { padding: 1px 0; }
+.s5 h1.hl5 { line-height: 0; padding: 6px 0 4px; } .hl5 .lg5 { width: auto; height: clamp(76px, 22vw, 124px); } .hl5 .l-starwars { height: clamp(84px, 25vw, 140px); } .hl5 .l-dc { height: clamp(88px, 26vw, 146px); }
+@media (max-width: 360px) { .us5 button { width: 42px; } }
+@media (hover: hover) and (pointer: fine) { .un5 .lo5 .lg5 { transition: transform .22s var(--out5); } .un5 .lo5:hover .lg5 { transform: translate(-50%, -50%) scale(1.04); } .us5 button:hover .lg5 { opacity: 1; } }

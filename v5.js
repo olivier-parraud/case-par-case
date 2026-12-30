@@ -322,14 +322,15 @@ partHead = function (p, list, cur) {
 
 /* ---------- Comics : un univers à la fois ----------
    L'onglet Comics ouvre une planche de quatre cases (Marvel, DC, Star Wars, Indépendants). Chacune mène à la même page, avec seulement ses comics.
-   U5 : l'univers affiché, '' sur la page de choix. Il voyage dans l'historique (route.u). Symboles inventés, aucun logo. */
+   U5 : l'univers affiché, '' sur la page de choix. Il voyage dans l'historique (route.u). Logos fournis par Olivier (dossier logos/) ; la plume des indépendants est dessinée ici. */
 let U5 = '', LAST5 = null;
 const UNI5 = [
-  { k: 'marvel', t: 'Marvel', bg: '#100506', a: '#d8322f', b: '#7d1216', s: '<path fill="currentColor" fill-rule="evenodd" d="M4 36C20 25 39 30 50 38C61 30 80 25 96 36C99 60 85 74 69 72C59 71 54 62 50 57C46 62 41 71 31 72C15 74 1 60 4 36zM17 46C20 58 32 61 41 53C35 45 25 42 17 46zM83 46C80 58 68 61 59 53C65 45 75 42 83 46z"/>' },
-  { k: 'dc', t: 'DC', bg: '#050a16', a: '#2463d6', b: '#0f2f78', s: '<g fill="currentColor"><circle cx="50" cy="15" r="10"/><path d="M36 30Q50 23 64 30C67 50 78 72 96 86C82 83 74 93 63 86C54 95 45 85 36 92C27 84 16 93 4 82C22 70 33 50 36 30z"/></g>' },
-  { k: 'starwars', t: 'Star Wars', bg: '#0b0803', a: '#d99a2b', b: '#6d430c', s: '<path fill="currentColor" d="M50 24a26 26 0 0 1 25 19L26 60a26 26 0 0 1 24-36zM29 66l46-16a26 26 0 0 1-46 16z"/><path d="M27 48C12 56 2 64 4 69C7 76 34 71 58 62C82 53 99 40 96 33C94 28 84 29 71 33" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><g fill="currentColor"><circle cx="14" cy="22" r="3"/><circle cx="84" cy="80" r="3.5"/><circle cx="88" cy="12" r="2"/></g>' },
+  { k: 'marvel', t: 'Marvel', bg: '#100506', a: '#ed1a23', b: '#9c0f16', img: 'marvel', w: 900, h: 408, s: '<path fill="currentColor" fill-rule="evenodd" d="M4 36C20 25 39 30 50 38C61 30 80 25 96 36C99 60 85 74 69 72C59 71 54 62 50 57C46 62 41 71 31 72C15 74 1 60 4 36zM17 46C20 58 32 61 41 53C35 45 25 42 17 46zM83 46C80 58 68 61 59 53C65 45 75 42 83 46z"/>' },
+  { k: 'dc', t: 'DC', bg: '#050a16', a: '#081a3d', b: '#0b2a66', img: 'dc', w: 560, h: 560, s: '<g fill="currentColor"><circle cx="50" cy="15" r="10"/><path d="M36 30Q50 23 64 30C67 50 78 72 96 86C82 83 74 93 63 86C54 95 45 85 36 92C27 84 16 93 4 82C22 70 33 50 36 30z"/></g>' },
+  { k: 'starwars', t: 'Star Wars', bg: '#0b0803', a: '#0c0b08', b: '#2b230c', img: 'starwars', w: 634, h: 271, s: '<path fill="currentColor" d="M50 24a26 26 0 0 1 25 19L26 60a26 26 0 0 1 24-36zM29 66l46-16a26 26 0 0 1-46 16z"/><path d="M27 48C12 56 2 64 4 69C7 76 34 71 58 62C82 53 99 40 96 33C94 28 84 29 71 33" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><g fill="currentColor"><circle cx="14" cy="22" r="3"/><circle cx="84" cy="80" r="3.5"/><circle cx="88" cy="12" r="2"/></g>' },
   { k: 'indes', t: 'Indépendants', bg: '#030d08', a: '#1f8a5b', b: '#0b4a30', s: '<path fill="currentColor" fill-rule="evenodd" d="M36 4H64L68 22C70 32 79 40 79 50C79 66 60 78 52 97H48C40 78 21 66 21 50C21 40 30 32 32 22zM48 58V88L52 88V58A8 8 0 1 0 48 58z"/>' }];
-const uni5 = (k) => UNI5.find((x) => x.k === k), sym5 = (u) => '<svg class="sym5" viewBox="0 0 100 100" aria-hidden="true">' + u.s + '</svg>';
+const uni5 = (k) => UNI5.find((x) => x.k === k), logo5 = (u, alt) => '<img class="lg5 l-' + u.k + '" src="logos/' + u.img + '.webp?v=120" width="' + u.w + '" height="' + u.h + '" alt="' + (alt ? u.t : '') + '" draggable="false" decoding="sync">', sym5 = (u) => u.img ? logo5(u) : '<svg class="sym5" viewBox="0 0 100 100" aria-hidden="true">' + u.s + '</svg>';
+const LOGOS5 = UNI5.filter((u) => u.img).map((u) => { const i = new Image(); i.src = 'logos/' + u.img + '.webp?v=120'; return i; }); // prêts avant qu'on ouvre la page
 const uniSer5 = (s) => pubPath(s).pub.k;
 const comSer5 = (k) => partSeries('comics').filter((s) => uniSer5(s) === k);
 function mostUni5(l) { const n = new Map(); for (const s of l || []) { const k = uniSer5(s); n.set(k, (n.get(k) || 0) + 1); } return [...n].sort((a, b) => b[1] - a[1]).map((x) => x[0])[0] || ''; }
@@ -354,7 +355,7 @@ const uniBar5 = () => '<div class="ubar5"><button class="ub5 press" data-u5="" a
   UNI5.map((u) => '<button class="press" data-u5="' + u.k + '" aria-label="' + u.t + '" aria-pressed="' + (u.k === U5) + '" style="--a:' + u.a + '">' + sym5(u) + '</button>').join('') + '</span></div>';
 function uniHead5(cur) {
   const u = uni5(U5); if (!u) return '<div class="s5"><h1>Comics</h1></div>';
-  return '<div class="s5 uni5">' + uniBar5() + '<h1' + (u.t.length > 9 ? ' class="lg"' : '') + '>' + u.t + '</h1></div>' + subs5('comics', cur);
+  return '<div class="s5 uni5">' + uniBar5() + '<h1' + (u.t.length > 9 ? ' class="lg"' : u.img ? ' class="hl5"' : '') + '>' + (u.img ? logo5(u, true) : u.t) + '</h1></div>' + subs5('comics', cur);
 }
 const uniRoot5 = (r) => !!r && ((r.v === 'lib' && !r.f && (r.p || LPART) === 'comics') || (r.v === 'persos' && r.c !== 'saga') || r.v === 'chrono' || (r.v === 'coll' && !!r.tab));
 const uniPick5 = (r) => !!r && r.v === 'lib' && !r.f && !r.sub && (r.p || LPART) === 'comics';
@@ -402,7 +403,7 @@ renderPart = function (p, r) {
   const v = $('#v-lib'); LPART = PART = p; ls.set('cpc:lpart', p); ls.set('cpc:part', p);
   const pick = uniPick5({ v: 'lib', p, ...r }); if (!pick && !U5) U5 = uniOf5({ v: 'lib', p, ...r }); if (pick) U5 = '';
   const key = p + '/' + (r.sub || '') + '/' + U5, same = v.dataset.ctk === key; v.dataset.ctk = key;
-  if (pick) v.innerHTML = phoneHead('Comics') + '<div class="page ctpage pick5">' + uniHead5('') + '</div><div class="un5">' + UNI5.map((u) => { const n = comSer5(u.k).length; return '<button class="press" data-u5="' + u.k + '" style="--a:' + u.a + ';--b:' + u.b + '">' + sym5(u) + '<span><b>' + u.t + '</b><small>' + (n ? plural(n, 'série') : 'Rien pour l’instant') + '</small></span></button>'; }).join('') + '</div>';
+  if (pick) v.innerHTML = phoneHead('Comics') + '<div class="page ctpage pick5">' + uniHead5('') + '</div><div class="un5">' + UNI5.map((u) => { const n = comSer5(u.k).length; return '<button class="press' + (u.img ? ' lo5' : '') + '" data-u5="' + u.k + '" style="--a:' + u.a + ';--b:' + u.b + '">' + sym5(u) + '<span><b>' + u.t + '</b><small>' + (n ? plural(n, 'série') : 'Rien pour l’instant') + '</small></span></button>'; }).join('') + '</div>';
   else {
     const list = comSer5(U5), cur = r.sub || 'edit';
     v.innerHTML = phoneHead('Comics') + '<div class="page ctpage">' + uniHead5(cur) + (cur === 'tout' ? gridSec('Toutes les séries', list) : comicsEditBody(list)) + '</div>';
