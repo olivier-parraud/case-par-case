@@ -481,3 +481,6 @@ html[data-amb] .hch[aria-pressed="true"], .hch[aria-pressed="true"] { background
 .listen.notr5 .ltrans, .listen.notr5 [data-au="full"] { display: none !important; }
 @media (min-width: 700px) { .split2 > .tr5 { margin: 34px 0 0; } .split2 > .tr5 + #tomeList { margin-top: 26px; } .listen.notr5 { display: block !important; } .listen.notr5 .lplayer { max-width: 440px; margin: 0 auto; position: static; } }
 @media (min-width: 700px) { .listen.notr5 .lcover { width: min(300px, 27vh) !important; margin: 0 auto; } }
+
+/* Couvertures : une apparition courte, une seule fois */
+.cov > img { transition: opacity .18s ease; } .cov > img.now { transition: none !important; } #main::before { transition: none; }

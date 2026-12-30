@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '5.2.1';
+const VERSION = '5.2.2';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -800,6 +800,13 @@ function setCovImg(img, src) {
   if (!img || !src) return;
   const el = img.parentElement;
   if (img.getAttribute('src') === src && img.classList.contains('in')) return; // déjà là
+  // une image est déjà affichée : la nouvelle se prépare à côté et prend sa place une fois prête, sans clignoter
+  img.want = src;
+  if (img.classList.contains('in') && img.getAttribute('src') && !SEENSRC.has(src)) {
+    const n = new Image(); n.referrerPolicy = 'no-referrer'; n.src = src;
+    n.decode().then(() => { SEENSRC.add(src); if (img.want === src && img.isConnected) { img.decoding = 'sync'; setCovImg(img, src); } }).catch(() => {});
+    return;
+  }
   img.referrerPolicy = 'no-referrer';
   if (SEENSRC.has(src)) img.classList.add('in', 'now'); // déjà vue : pas de fondu
   img.onload = () => {
@@ -822,7 +829,7 @@ let covIO = null;
 function hydrateCovers(root) {
   const els = $$('.cov[data-c]', root).filter((el) => { const i = el.querySelector('img'); return !(i && i.getAttribute('src') && i.classList.contains('in')); });
   // les couvertures posées d'avance mais hors de l'écran se décodent à côté, sans bloquer le défilement
-  requestAnimationFrame(() => requestAnimationFrame(() => { for (const i of $$('img.now', root)) i.decoding = 'async'; }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { const far = $$('img.now', root).filter((i) => { const r = i.getBoundingClientRect(); return r.top > innerHeight + 200 || r.bottom < -200 || r.left > innerWidth + 200; }); for (const i of far) i.decoding = 'async'; }));
   if (els.length < 30 || !('IntersectionObserver' in window)) { for (const el of els) hydrateCover(el); return; }
   if (!covIO) covIO = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { covIO.unobserve(e.target); hydrateCover(e.target); } }, { rootMargin: '500px 300px' });
   else covIO.disconnect(); // une seule grande page à l'écran à la fois : les anciennes cases sont parties avec elle

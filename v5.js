@@ -569,7 +569,7 @@ let miniOff5 = false;
 const _paintMini5 = paintMini;
 paintMini = function () { _paintMini5(); if (miniOff5) { $('#miniplayer').classList.remove('on'); document.body.classList.remove('has-mini'); } };
 AU.addEventListener('play', () => { miniOff5 = false; paintMini(); });
-$('#miniX5').addEventListener('click', (e) => { e.stopPropagation(); miniOff5 = true; if (!AU.paused) AU.pause(); savePos(); paintMini(); });
+addEventListener('click', (e) => { if (!e.target.closest || !e.target.closest('#miniX5')) return; e.stopPropagation(); e.preventDefault(); /* avant le lecteur, qui ouvrirait sa page */ miniOff5 = true; if (!AU.paused) AU.pause(); savePos(); paintMini(); }, true);
 
 /* ---------- Livres audio : couper le texte ----------
    Coupé, l'appli n'affiche plus de texte et ne retranscrit plus rien. Le même choix vaut pour tous les livres audio et se retrouve dans Réglages. */
@@ -593,3 +593,23 @@ addEventListener('click', (e) => { // avant le lecteur, qui a son propre bouton 
   if (on) { LST.scrolledAt = 0; paintTranscript(true); TR.kick(); }
 }, true);
 document.addEventListener('click', (e) => { if (e.target.closest('[data-sw="transcribe"]')) setTimeout(() => { ls.set('cpc:trOn', true); if (SET.transcribe) TR.kick(); }, 0); });
+
+/* ---------- Les premières couvertures de chaque rayon sont prêtes avant qu'on y aille : rien n'apparaît après coup ---------- */
+let warm5 = '';
+function warmCovers5() {
+  if (!LIB || !LIB.series || document.hidden || VIEW === 'read' || warm5 === LIBSIG) return; warm5 = LIBSIG;
+  const ids = [], d = document.createElement('template'), take = (h, n) => { d.innerHTML = h; for (const c of [...d.content.querySelectorAll('.cov[data-c]')].slice(0, n)) if (c.dataset.c && !ids.includes(c.dataset.c)) ids.push(c.dataset.c); };
+  try {
+    if (partSeries('comics').length) { take(guideTiles(), 10); take(comicsBody(partSeries('comics'), true).join(''), 16); }
+    for (const p of ['manga', 'livre']) for (const s of partSeries(p).slice(0, 14)) { const t = coverTome(s); if (t && !ids.includes(t.id)) ids.push(t.id); }
+  } catch (e) { return; }
+  let i = 0;
+  const next = async () => {
+    if (i >= ids.length) return; if (VIEW === 'read' || document.hidden) { setTimeout(next, 3000); return; }
+    const id = ids[i++], t = TOMES.get(id);
+    try { const u = await coverURL(id); if (!u) wantCover(t); else if (!SEENSRC.has(u)) { const m = new Image(); m.src = u; await m.decode(); SEENSRC.add(u); } } catch (e) {}
+    (window.requestIdleCallback || ((f) => setTimeout(f, 30)))(next);
+  };
+  next(); next();
+}
+setInterval(warmCovers5, 1500);
