@@ -246,7 +246,7 @@ requestAnimationFrame(pills5); if (document.fonts && document.fonts.ready) docum
 {
   let g = null; const PV = ['series', 'event', 'guide', 'hero', 'coll', 'arc', 'fiche', 'shelf'];
   const main = $('#main'), hist = [], vel = () => { const a = hist[0], b = hist[hist.length - 1]; return a && b && b[1] > a[1] && performance.now() - b[1] < 80 ? (b[0] - a[0]) / (b[1] - a[1]) * 1000 : 0; };
-  main.addEventListener('touchstart', (e) => { g = null; if (e.touches.length !== 1 || !PV.includes(VIEW) || $('.sheet')) return; const v = $('#v-' + VIEW); if (v.scrollTop > 0) return; g = { v, x: e.touches[0].clientX, y: e.touches[0].clientY, on: false }; hist.length = 0; }, { passive: true });
+  main.addEventListener('touchstart', (e) => { g = null; if (e.touches.length !== 1 || (route() || {}).tab || !PV.includes(VIEW) || $('.sheet')) return; const v = $('#v-' + VIEW); if (v.scrollTop > 0) return; g = { v, x: e.touches[0].clientX, y: e.touches[0].clientY, on: false }; hist.length = 0; }, { passive: true });
   main.addEventListener('touchmove', (e) => {
     if (!g) return; const x = e.touches[0].clientX, y = e.touches[0].clientY, dx = x - g.x, dy = y - g.y;
     if (!g.on) { if (dy > 9 && dy > Math.abs(dx) * 1.2 && g.v.scrollTop <= 0) { g.on = true; g.y = y; g.v.classList.add('pull5'); } else if (Math.abs(dx) > 9 || dy < -7) { g = null; return; } else return; }
@@ -310,7 +310,7 @@ bgCover = function (t, label, cls) {
 secHead = function (label, right, cls) { return '<div class="cth' + (cls ? ' ' + cls : '') + '"><h2>' + label + '</h2>' + (right || '') + '</div>'; };
 phoneHead = function (title) { return '<div class="cthead"><span class="cthead-t">' + esc(title || '') + '</span>' + settingsBtn() + '</div>'; };
 
-SUBS.comics = [['edit', 'Séries'], ['events', 'Événements'], ['perso', 'Personnages'], ['chrono', 'Chronologie'], ['runs', 'Runs'], ['kiosk', 'Magazines'], ['tout', 'Toutes']];
+SUBS.comics = [['edit', 'Séries'], ...(typeof CT_COLLS !== 'undefined' && CT_COLLS.length ? [['must', CT_COLLS[0].name]] : []), ['events', 'Événements'], ['perso', 'Personnages'], ['chrono', 'Chronologie'], ['runs', 'Runs'], ['kiosk', 'Magazines'], ['tout', 'Toutes']];
 function subs5(p, cur) {
   return '<nav class="sub5" aria-label="' + PART_NAME[p] + '">' + SUBS[p].map(([k, l]) => '<button class="press" data-c5="' + k + '" data-p="' + p + '"' + (k === cur ? ' aria-current="page"' : '') + '>' + l + '</button>').join('') + '</nav>';
 }
@@ -325,6 +325,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-c5]'); if (!b) return;
   const k = b.dataset.c5, p = b.dataset.p;
   if (b.hasAttribute('aria-current')) { const v = $('#v-' + VIEW); if (v) v.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); return; }
+  if (p === 'comics' && k === 'must') { const x0 = b.parentNode ? b.parentNode.scrollLeft : 0; fade5 = true; try { go({ v: 'coll', mc: CT_COLLS[0].k, tab: 1 }, true); } finally { fade5 = false; } sub5At(x0); return; }
   if (p === 'manga' && k === 'dec') { DPART = 'manga'; go({ v: 'discover', from: 'Manga' }); return; }
   const x = b.parentNode.scrollLeft; LPART = p; PART = p;
   fade5 = true;
@@ -341,13 +342,30 @@ function sub5At(x) {
 const _showView5b = showView;
 showView = function (v) { _showView5b(v); requestAnimationFrame(() => sub5At(null)); };
 
+/* Must-Have : tes albums en vue sur Séries, et un onglet pour toute la collection */
+function must5() {
+  if (typeof CT_COLLS === 'undefined') return '';
+  return CT_COLLS.map((c) => {
+    const own = collOwned(c), mine = c.items.filter((it) => own.has(it[0])); setTimeout(() => { if (VIEW === 'lib') gbFallback($('#v-lib')); }, 0);
+    return '<section class="ctsec">' + secHead(esc(c.name), '<button class="b5m press" data-c5="must" data-p="comics" aria-label="Tout voir, ' + esc(c.name) + '">Tout voir' + CHEV + '</button>') + (mine.length
+      ? '<div class="coltiles row5">' + mine.map((it) => { const t = own.get(it[0]); return '<button class="coltile one5 press" data-open="' + t.id + '"' + (it[5] ? ' data-gbf="' + esc(gbURL(it[5])) + '"' : '') + '>' + covHTML(t, it[1]) + '<span class="ctn2"><b>' + esc(it[1]) + '</b></span></button>'; }).join('') + '</div>'
+      : '<p class="mhhint">' + c.items.length + ' albums dans la collection, aucun dans ton Drive pour l’instant.</p>') + '</section>';
+  }).join('');
+}
+const _renderMColl5 = renderMColl;
+renderMColl = function (r) {
+  _renderMColl5(r); if (!r.tab) return;
+  const v = $('#v-coll'), pg = $('.page', v), h = pg && $('.f5h, .evh2', pg); if (!h) return;
+  const nav = $('.navbar', v); if (nav) nav.outerHTML = phoneHead('Comics');
+  const acts = $('.ctacts', h), hint = $('.mhhint', pg); h.outerHTML = comHead5('must'); pg.classList.add('tab5');
+  const foot = $('.gfootrow', pg); if (foot) { if (hint) foot.before(hint); if (acts) foot.before(acts); } // les albums d'abord, le mode d'emploi en bas
+};
 /* Comics › Séries : les guides d'abord, puis chaque éditeur avec ses dossiers, et les collections */
 comicsEditBody = function (list) {
   const sub = (route() || {}).sub;
   if (sub === 'events') return events5();
   if (sub === 'runs') return runs5(list) || '<div class="empty"><h2>Pas encore de run</h2><span>Quand une série de ton Drive suit un auteur (« Venom par Donny Cates »), elle apparaît ici.</span></div>';
-  return '<section class="ctsec">' + secHead('Guides de lecture') + '<div class="coltiles row5">' + guideTiles() + '</div></section>' + comicsBody(list, true).join('') +
-    '<section class="ctsec">' + secHead('Collections') + '<div class="coltiles">' + collTiles() + '</div></section>';
+  return '<section class="ctsec">' + secHead('Guides de lecture') + '<div class="coltiles row5">' + guideTiles() + '</div></section>' + must5() + comicsBody(list, true).join('');
 };
 
 /* Comics › Événements : les incontournables en grand, puis tous les autres par décennie */
