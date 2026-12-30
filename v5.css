@@ -563,3 +563,11 @@ html:root[data-amb="b"][data-uni="indes"] { --bg: #030d08; --bg2: #030d08; --sur
 }
 @media (min-width: 700px) and (max-width: 960px) { .pla5 { grid-template-rows: 250px 250px; } .pla5 .id5:nth-child(n) > .cov { width: 110px; right: 30px; } .i5 b { font-size: 26px; } .pla5 .c5 .i5:nth-child(n) { padding: 60px 28px 16px 20px !important; } .r5cv { width: 34%; } }
 @media (hover: hover) and (pointer: fine) { .id5 > .cov { transition: transform .22s var(--out5); } .id5:hover > .cov { transform: rotate(3deg) translateY(-6px); } }
+
+/* ---------- Livres : un bloc par saga ---------- */
+.sag5 { position: relative; margin: 0 -20px !important; padding: 48px 20px 50px !important; background: var(--sg) !important; clip-path: polygon(0 22px, 100% 0, 100% calc(100% - 22px), 0 100%); }
+.sag5 + .sag5 { margin-top: -10px !important; }
+.sag5 .cth h2 { font-size: clamp(46px, 13vw, 84px) !important; line-height: .92 !important; overflow-wrap: anywhere; } .sag5 > p { margin: 0 0 16px; font: 400 16px/1.4 var(--sys); color: rgba(255, 255, 255, .8); }
+.sag5 .u5go { max-width: 100%; margin: 0 0 22px; } .sag5 .u5go .bt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sag5 .ctcard .s { color: rgba(255, 255, 255, .76); }
+@media (min-width: 700px) { .sag5 { margin: 0 !important; padding: 62px 40px 64px !important; clip-path: polygon(0 30px, 100% 0, 100% calc(100% - 30px), 0 100%); } .sag5 + .sag5 { margin-top: -8px !important; } }

@@ -917,6 +917,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['5.4.1', 'Livres range tes sagas à part : Harry Potter et The Witcher ont chacun leur bloc, avec leurs tomes dans l’ordre.'],
   ['5.4.0', 'Chaque univers s’ouvre sur « À la une » : ta lecture en cours, des idées prises dans ton Drive et tes guides avec leur avancement. « Séries » réunit toutes tes séries, avec tes collections en filtres.'],
   ['5.3.1', 'Marvel, DC et Star Wars ont leur logo : sur les cases, en titre de leur page et dans les petites icônes du haut.'],
   ['5.3.0', 'Comics s’ouvre sur le choix de l’univers : Marvel, DC, Star Wars ou Indépendants. Chacun a sa page et sa couleur, avec seulement ses comics. Les petites icônes en haut passent de l’un à l’autre.'],

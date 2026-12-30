@@ -329,8 +329,8 @@ const UNI5 = [
   { k: 'dc', t: 'DC', bg: '#050a16', a: '#081a3d', b: '#0b2a66', img: 'dc', w: 560, h: 560, s: '<g fill="currentColor"><circle cx="50" cy="15" r="10"/><path d="M36 30Q50 23 64 30C67 50 78 72 96 86C82 83 74 93 63 86C54 95 45 85 36 92C27 84 16 93 4 82C22 70 33 50 36 30z"/></g>' },
   { k: 'starwars', t: 'Star Wars', bg: '#0b0803', a: '#0c0b08', b: '#2b230c', img: 'starwars', w: 634, h: 271, s: '<path fill="currentColor" d="M50 24a26 26 0 0 1 25 19L26 60a26 26 0 0 1 24-36zM29 66l46-16a26 26 0 0 1-46 16z"/><path d="M27 48C12 56 2 64 4 69C7 76 34 71 58 62C82 53 99 40 96 33C94 28 84 29 71 33" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><g fill="currentColor"><circle cx="14" cy="22" r="3"/><circle cx="84" cy="80" r="3.5"/><circle cx="88" cy="12" r="2"/></g>' },
   { k: 'indes', t: 'Indépendants', bg: '#030d08', a: '#1f8a5b', b: '#0b4a30', s: '<path fill="currentColor" fill-rule="evenodd" d="M36 4H64L68 22C70 32 79 40 79 50C79 66 60 78 52 97H48C40 78 21 66 21 50C21 40 30 32 32 22zM48 58V88L52 88V58A8 8 0 1 0 48 58z"/>' }];
-const uni5 = (k) => UNI5.find((x) => x.k === k), logo5 = (u, alt) => '<img class="lg5 l-' + u.k + '" src="logos/' + u.img + '.webp?v=121" width="' + u.w + '" height="' + u.h + '" alt="' + (alt ? u.t : '') + '" draggable="false" decoding="sync">', sym5 = (u) => u.img ? logo5(u) : '<svg class="sym5" viewBox="0 0 100 100" aria-hidden="true">' + u.s + '</svg>';
-const LOGOS5 = UNI5.filter((u) => u.img).map((u) => { const i = new Image(); i.src = 'logos/' + u.img + '.webp?v=121'; return i; }); // prêts avant qu'on ouvre la page
+const uni5 = (k) => UNI5.find((x) => x.k === k), logo5 = (u, alt) => '<img class="lg5 l-' + u.k + '" src="logos/' + u.img + '.webp?v=122" width="' + u.w + '" height="' + u.h + '" alt="' + (alt ? u.t : '') + '" draggable="false" decoding="sync">', sym5 = (u) => u.img ? logo5(u) : '<svg class="sym5" viewBox="0 0 100 100" aria-hidden="true">' + u.s + '</svg>';
+const LOGOS5 = UNI5.filter((u) => u.img).map((u) => { const i = new Image(); i.src = 'logos/' + u.img + '.webp?v=122'; return i; }); // prêts avant qu'on ouvre la page
 const uniSer5 = (s) => pubPath(s).pub.k;
 const comSer5 = (k) => partSeries('comics').filter((s) => uniSer5(s) === k);
 function mostUni5(l) { const n = new Map(); for (const s of l || []) { const k = uniSer5(s); n.set(k, (n.get(k) || 0) + 1); } return [...n].sort((a, b) => b[1] - a[1]).map((x) => x[0])[0] || ''; }
@@ -775,3 +775,27 @@ function warmCovers5() {
   next(); next();
 }
 setInterval(warmCovers5, 1500);
+
+/* ---------- Livres : un bloc par saga ----------
+   Une saga = le dossier qui contient les livres (Harry Potter, The Witcher…). Chaque bloc a sa couleur, ses tomes dans l'ordre et sa reprise. */
+const SAGC5 = ['#5a1c28', '#124650', '#4a3410', '#2c2f7a', '#1d4a2e', '#55205c'];
+const sagaOf5 = (s) => { const g = String(s.group || '').trim(); return !g || g === (ROOT && ROOT.name) || /^(mes )?(livres?|romans?|audio ?books?|audio|ebooks?|epub|pdf)( audios?| pdf)?$/i.test(g) ? '' : g; };
+const volOf5 = (s) => { const m = /^(?:t|tome|livre|vol\.?|volume)\s*0*(\d+)\s*(?:[-–—:.]+\s*)?(.*)$/i.exec(s.title); return m ? { n: +m[1], t: m[2] || s.title } : { n: null, t: s.title }; };
+// La carte de reprise dit le titre du livre, puis sa saga (« T1 - … » ne disait pas laquelle)
+const _livreHero5 = livreHero;
+livreHero = function (list) { return _livreHero5(list.map((s) => { const v = volOf5(s), g = sagaOf5(s); return g ? { ...s, title: v.t.replace(/\s+[–—-]\s+/g, ', ') + ' – ' + g + (v.n != null ? ', tome ' + v.n : '') } : s; })); };
+livresBody = function (list, cur) {
+  const L = list.filter((s) => cur === 'tout' || (cur === 'audio') === !!s.audio); if (!L.length) return '<div class="empty rise">Rien dans cette partie pour l’instant.</div>';
+  const names = [...new Set(list.map(sagaOf5).filter(Boolean))].sort(natural), recent = (l) => Math.max(...l.map(lastTouched));
+  const hero = cur === 'tout' ? livreHero(list) : '', top = hero ? lastTouchedSeries(list).find((x) => lastTouched(x)) : null;
+  const sag = names.map((g, i) => ({ g, c: SAGC5[i % SAGC5.length], l: L.filter((s) => sagaOf5(s) === g).sort((a, b) => ((volOf5(a).n ?? 1e4) - (volOf5(b).n ?? 1e4)) || natural(a.title, b.title)) })).filter((x) => x.l.length).sort((a, b) => recent(b.l) - recent(a.l));
+  const block = ({ g, c, l }) => {
+    const nb = l.filter((s) => { const st = seriesStats(s); return st.n && st.done >= st.n; }).length, cours = l.filter((s) => lastTouched(s) && !nextTome(s).done).sort((a, b) => lastTouched(b) - lastTouched(a))[0], n = cours && !(top && top.id === cours.id) ? nextTome(cours) : null;
+    return '<section class="ctsec sag5" style="--sg:' + c + '"><div class="cth"><h2>' + esc(g) + '</h2></div><p>' + plural(l.length, l.every((s) => s.audio) ? 'livre audio' : 'livre').replace('livre audios', 'livres audio') + (nb ? ', ' + nb + (nb > 1 ? ' terminés' : ' terminé') : '') + '</p>' +
+      (n ? '<button class="u5go press" data-open="' + n.t.id + '">' + PLAY5 + '<span class="bt">Reprendre ' + esc(volOf5(cours).t) + '</span></button>' : '') +
+      '<div class="ctgrid' + (l.every((s) => s.audio) ? ' sqg' : '') + '">' + l.map((s) => { const v = volOf5(s), st = seriesStats(s), fini = st.n && st.done >= st.n;
+        return card({ ...s, title: v.t }, (v.n != null ? 'Tome ' + v.n : s.audio ? 'Livre audio' : 'Roman') + (fini ? ', terminé' : lastTouched(s) ? ', en cours' : ''), st.started && !fini ? Math.max(4, Math.round(100 * st.done / st.n)) : null); }).join('') + '</div></section>';
+  };
+  const rest = L.filter((s) => !sagaOf5(s)), au = rest.filter((s) => s.audio), ro = rest.filter((s) => !s.audio);
+  return hero + sag.map(block).join('') + (au.length ? gridSec(sag.length ? 'Autres livres audio' : 'Livres audio', au, '', 'sqg') : '') + (ro.length ? gridSec(sag.length && !names.length ? 'Autres romans' : 'Romans', ro) : '');
+};
