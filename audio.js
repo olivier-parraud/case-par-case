@@ -48,7 +48,10 @@ async function loadChapter(t, at, autoplay) {
       urls.push(DRIVE + 'files/' + t.id + '?alt=media&supportsAllDrives=true&access_token=' + encodeURIComponent(AUTH.tok.v));
     } else { A.loading = false; A.err = !navigator.onLine ? 'Hors ligne : télécharge ce livre pour l’écouter sans réseau.' : 'Connecte-toi à Google Drive pour écouter.'; paintPlayer(); if (!tokenOk() && navigator.onLine) login(false, route()); return; }
     const start = at != null ? at : (POS[t.id] && POS[t.id].p < POS[t.id].n - 20 ? Math.max(0, POS[t.id].p - 3) : 0);
-    for (const u of urls) {
+    // Dernier recours (navigateur sans service worker) : le chapitre entier est chargé puis lu
+    if (!urls[0] || !urls[0].startsWith('blob:')) urls.push(async () => URL.createObjectURL(await (await api('files/' + t.id + '?alt=media&supportsAllDrives=true')).blob()));
+    for (let u of urls) {
+      if (typeof u === 'function') { try { u = await u(); } catch (e) { continue; } if (A.tome !== t) { URL.revokeObjectURL(u); return; } }
       A.url = u; AU.src = u; AU.playbackRate = A.rate; AU.preservesPitch = true;
       await new Promise((res) => {
         const done = () => { AU.removeEventListener('loadedmetadata', done); AU.removeEventListener('error', done); clearTimeout(to); res(); };
