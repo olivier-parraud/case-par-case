@@ -7,7 +7,7 @@
 
 /* ---------- 1. La case où tu t'es arrêté ----------
    En quittant un tome, on garde l'image de la case (ou de la plus grande case de la page) : c'est elle qui ouvre l'Accueil. */
-const UNE5 = { id: null, url: '' };
+const UNE5 = { id: null, url: '' }, CASE5 = {}; // CASE5 : la même chose, une par univers de comics
 function une5Keep() {
   const pg = S.cur, t = S.tome; if (!pg || !pg.cv || !t || pg.cv.width < 40 || seriesType(t.s) === 'livre') return;
   const W = pg.cv.width, H = pg.cv.height, list = pg.list || [];
@@ -18,8 +18,8 @@ function une5Keep() {
   try {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(pg.cv, r.x, r.y, r.w, r.h, 0, 0, w, h);
-    UNE5.id = t.id; UNE5.url = c.toDataURL('image/jpeg', 0.84);
-    c.toBlob((b) => { if (b) idbPut('covers', 'une5', { id: t.id, b }).catch(() => {}); c.width = c.height = 1; }, 'image/jpeg', 0.84);
+    UNE5.id = t.id; UNE5.url = c.toDataURL('image/jpeg', 0.84); const sr = seriesOf(t.s), uk = sr && seriesType(sr.id) === 'comics' ? uniSer5(sr) : ''; if (uk) CASE5[uk] = { id: t.id, url: UNE5.url };
+    c.toBlob((b) => { if (b) { idbPut('covers', 'une5', { id: t.id, b }).catch(() => {}); if (uk) idbPut('covers', 'une5-' + uk, { id: t.id, b }).catch(() => {}); } c.width = c.height = 1; }, 'image/jpeg', 0.84);
   } catch (e) {}
 }
 const _closeReader5 = closeReader;
@@ -311,7 +311,7 @@ bgCover = function (t, label, cls) {
 secHead = function (label, right, cls) { return '<div class="cth' + (cls ? ' ' + cls : '') + '"><h2>' + label + '</h2>' + (right || '') + '</div>'; };
 phoneHead = function (title) { return '<div class="cthead">' + (U5 && /^(Comics|Chronologie)$/.test(title) ? uniBar5() : '<span class="cthead-t">' + esc(title || '') + '</span>') + settingsBtn() + '</div>'; };
 
-SUBS.comics = [['edit', 'Séries'], ...(typeof CT_COLLS !== 'undefined' && CT_COLLS.length ? [['must', CT_COLLS[0].name]] : []), ['events', 'Événements'], ['perso', 'Personnages'], ['chrono', 'Chronologie'], ['runs', 'Runs'], ['kiosk', 'Magazines'], ['tout', 'Toutes']];
+SUBS.comics = [['une', 'À la une'], ['edit', 'Séries'], ...(typeof CT_COLLS !== 'undefined' && CT_COLLS.length ? [['must', CT_COLLS[0].name]] : []), ['events', 'Événements'], ['perso', 'Personnages'], ['chrono', 'Chronologie'], ['runs', 'Runs'], ['kiosk', 'Magazines']];
 function subs5(p, cur) {
   return '<nav class="sub5" aria-label="' + PART_NAME[p] + '">' + (p === 'comics' ? uniTabs5(U5) : SUBS[p]).map(([k, l]) => '<button class="press" data-c5="' + k + '" data-p="' + p + '"' + (k === cur ? ' aria-current="page"' : '') + '>' + l + '</button>').join('') + '</nav>';
 }
@@ -329,8 +329,8 @@ const UNI5 = [
   { k: 'dc', t: 'DC', bg: '#050a16', a: '#081a3d', b: '#0b2a66', img: 'dc', w: 560, h: 560, s: '<g fill="currentColor"><circle cx="50" cy="15" r="10"/><path d="M36 30Q50 23 64 30C67 50 78 72 96 86C82 83 74 93 63 86C54 95 45 85 36 92C27 84 16 93 4 82C22 70 33 50 36 30z"/></g>' },
   { k: 'starwars', t: 'Star Wars', bg: '#0b0803', a: '#0c0b08', b: '#2b230c', img: 'starwars', w: 634, h: 271, s: '<path fill="currentColor" d="M50 24a26 26 0 0 1 25 19L26 60a26 26 0 0 1 24-36zM29 66l46-16a26 26 0 0 1-46 16z"/><path d="M27 48C12 56 2 64 4 69C7 76 34 71 58 62C82 53 99 40 96 33C94 28 84 29 71 33" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><g fill="currentColor"><circle cx="14" cy="22" r="3"/><circle cx="84" cy="80" r="3.5"/><circle cx="88" cy="12" r="2"/></g>' },
   { k: 'indes', t: 'Indépendants', bg: '#030d08', a: '#1f8a5b', b: '#0b4a30', s: '<path fill="currentColor" fill-rule="evenodd" d="M36 4H64L68 22C70 32 79 40 79 50C79 66 60 78 52 97H48C40 78 21 66 21 50C21 40 30 32 32 22zM48 58V88L52 88V58A8 8 0 1 0 48 58z"/>' }];
-const uni5 = (k) => UNI5.find((x) => x.k === k), logo5 = (u, alt) => '<img class="lg5 l-' + u.k + '" src="logos/' + u.img + '.webp?v=120" width="' + u.w + '" height="' + u.h + '" alt="' + (alt ? u.t : '') + '" draggable="false" decoding="sync">', sym5 = (u) => u.img ? logo5(u) : '<svg class="sym5" viewBox="0 0 100 100" aria-hidden="true">' + u.s + '</svg>';
-const LOGOS5 = UNI5.filter((u) => u.img).map((u) => { const i = new Image(); i.src = 'logos/' + u.img + '.webp?v=120'; return i; }); // prêts avant qu'on ouvre la page
+const uni5 = (k) => UNI5.find((x) => x.k === k), logo5 = (u, alt) => '<img class="lg5 l-' + u.k + '" src="logos/' + u.img + '.webp?v=121" width="' + u.w + '" height="' + u.h + '" alt="' + (alt ? u.t : '') + '" draggable="false" decoding="sync">', sym5 = (u) => u.img ? logo5(u) : '<svg class="sym5" viewBox="0 0 100 100" aria-hidden="true">' + u.s + '</svg>';
+const LOGOS5 = UNI5.filter((u) => u.img).map((u) => { const i = new Image(); i.src = 'logos/' + u.img + '.webp?v=121'; return i; }); // prêts avant qu'on ouvre la page
 const uniSer5 = (s) => pubPath(s).pub.k;
 const comSer5 = (k) => partSeries('comics').filter((s) => uniSer5(s) === k);
 function mostUni5(l) { const n = new Map(); for (const s of l || []) { const k = uniSer5(s); n.set(k, (n.get(k) || 0) + 1); } return [...n].sort((a, b) => b[1] - a[1]).map((x) => x[0])[0] || ''; }
@@ -347,7 +347,7 @@ let UTB5 = { k: null };
 function uniTabs5(k) {
   const key = LIBSIG + ':' + partSeries('comics').length; if (UTB5.k !== key) UTB5 = { k: key };
   if (UTB5[k]) return UTB5[k];
-  const has = { edit: () => true, tout: () => comSer5(k).length > 0, must: () => k === 'marvel', events: () => k === 'marvel' || (k === 'dc' && dcEvents5().length > 0), perso: () => uniHeroes5(k).length > 0,
+  const has = { une: () => comSer5(k).length > 0, edit: () => true, must: () => k === 'marvel', events: () => k === 'marvel' || (k === 'dc' && dcEvents5().length > 0), perso: () => uniHeroes5(k).length > 0,
     chrono: () => k === 'marvel' || k === 'dc' && uniHeroes5(k, true).some((h) => chronoFil(h.name).length > 0), runs: () => !!runs5(comSer5(k)), kiosk: () => kiosk5(k).length > 0 };
   return (UTB5[k] = SUBS.comics.filter(([x]) => { try { return has[x](); } catch (e) { return true; } }));
 }
@@ -395,7 +395,7 @@ tab = function (n) { const r = route(); if (n === 'comics' && VIEW !== 'read' &&
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-u5]'); if (!b) return; const k = b.dataset.u5;
   if (!k) { pickUni5(); return; } if (k === U5 && !uniPick5(route())) { const v = $('#v-' + VIEW); if (v) v.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); return; }
-  LPART = PART = 'comics'; EH5 = ''; go({ v: 'lib', p: 'comics', sub: 'edit', u: k }, !uniPick5(route()));
+  LPART = PART = 'comics'; EH5 = SF5 = ''; go({ v: 'lib', p: 'comics', sub: 'une', u: k }, !uniPick5(route()));
 });
 const _renderPart5 = renderPart;
 renderPart = function (p, r) {
@@ -405,10 +405,10 @@ renderPart = function (p, r) {
   const key = p + '/' + (r.sub || '') + '/' + U5, same = v.dataset.ctk === key; v.dataset.ctk = key;
   if (pick) v.innerHTML = phoneHead('Comics') + '<div class="page ctpage pick5">' + uniHead5('') + '</div><div class="un5">' + UNI5.map((u) => { const n = comSer5(u.k).length; return '<button class="press' + (u.img ? ' lo5' : '') + '" data-u5="' + u.k + '" style="--a:' + u.a + ';--b:' + u.b + '">' + sym5(u) + '<span><b>' + u.t + '</b><small>' + (n ? plural(n, 'série') : 'Rien pour l’instant') + '</small></span></button>'; }).join('') + '</div>';
   else {
-    const list = comSer5(U5), cur = r.sub || 'edit';
-    v.innerHTML = phoneHead('Comics') + '<div class="page ctpage">' + uniHead5(cur) + (cur === 'tout' ? gridSec('Toutes les séries', list) : comicsEditBody(list)) + '</div>';
+    const list = comSer5(U5), cur = r.sub === 'tout' || (r.sub === 'une' && !list.length) ? 'edit' : r.sub || 'une';
+    v.innerHTML = phoneHead('Comics') + '<div class="page ctpage">' + uniHead5(cur) + (cur === 'une' ? '<div id="une5">' + uneUni5(U5) + '</div>' : comicsEditBody(list)) + '</div>';
   }
-  if (!same) v.scrollTop = 0; if (v.scrollTop < 35) v.classList.remove('scrolled'); hydrateCovers(v); matchAll();
+  if (!same) v.scrollTop = 0; if (v.scrollTop < 35) v.classList.remove('scrolled'); hydrateCovers(v); matchAll(); if (r.sub === 'une') gbFallback(v);
 };
 const comHead5 = (cur) => partHead('comics', partSeries('comics'), cur);
 let fade5 = false;
@@ -435,16 +435,56 @@ function sub5At(x) {
 const _showView5b = showView;
 showView = function (v) { _showView5b(v); requestAnimationFrame(() => sub5At(null)); };
 
-/* Must-Have : tes albums en vue sur Séries, et un onglet pour toute la collection */
-function must5() {
-  if (typeof CT_COLLS === 'undefined') return '';
-  return CT_COLLS.map((c) => {
-    const own = collOwned(c), mine = c.items.filter((it) => own.has(it[0])); setTimeout(() => { if (VIEW === 'lib') gbFallback($('#v-lib')); }, 0);
-    return '<section class="ctsec">' + secHead(esc(c.name), '<button class="b5m press" data-c5="must" data-p="comics" aria-label="Tout voir, ' + esc(c.name) + '">Tout voir' + CHEV + '</button>') + (mine.length
-      ? '<div class="coltiles row5">' + mine.map((it) => { const t = own.get(it[0]); return '<button class="coltile one5 press" data-open="' + t.id + '"' + (it[5] ? ' data-gbf="' + esc(gbURL(it[5])) + '"' : '') + '>' + covHTML(t, it[1]) + '<span class="ctn2"><b>' + esc(it[1]) + '</b></span></button>'; }).join('') + '</div>'
-      : '<p class="mhhint">' + c.items.length + ' albums dans la collection, aucun dans ton Drive pour l’instant.</p>') + '</section>';
-  }).join('');
+/* ---------- Un univers, « À la une » : la lecture en cours, quatre idées prises dans ton Drive avec leur raison, puis les guides.
+   Le reste (Must-Have, événements, personnages, magazines…) n'est que dans son onglet. ---------- */
+for (const k of ['marvel', 'dc', 'starwars', 'indes']) idbGet('covers', 'une5-' + k).then((x) => { if (x && x.b && !CASE5[k]) { CASE5[k] = { id: x.id, url: URL.createObjectURL(x.b) }; const i = U5 === k && VIEW === 'lib' && $('#une5 .r5case[data-t="' + CSS.escape(x.id) + '"]'); if (i) i.src = CASE5[k].url; } }).catch(() => {});
+let GP5 = { k: null };
+// Les albums d'un guide et tes fichiers en face : calculé une fois par bibliothèque, l'avancement se relit à chaque affichage
+function guides5(k) {
+  if (GP5.k !== LIBSIG) GP5 = { k: LIBSIG };
+  if (!GP5[k]) GP5[k] = CT_GUIDES.filter((g) => guideUni5(g[0]) === k).map(([slug, title, secs]) => ({ slug, title, items: secs.flatMap((sec) => sec[3].map((it) => { const m = matchItem(it, sec[1]); return { title: it[1], f: m.st === 'none' || !m.list ? [] : m.list.filter((x) => !x.miss) }; })) }));
+  const rd = (t) => POS[t.id] && isDone(t, POS[t.id]);
+  return GP5[k].map((g) => {
+    const own = g.items.filter((x) => x.f.length), lu = own.filter((x) => x.f.every(rd)).length, going = own.find((x) => x.f.some((t) => POS[t.id] && !rd(t)));
+    const nx = going || own.find((x) => !x.f.every(rd)), last = Math.max(0, ...own.flatMap((x) => x.f.map((t) => (POS[t.id] ? POS[t.id].t : 0))));
+    return { ...g, n: g.items.length, have: own.length, lu, on: lu > 0 || !!going, last, nx, t: nx ? nx.f.find((t) => !rd(t)) : own[0] && own[0].f[0] };
+  }).sort((a, b) => (b.on - a.on) || (a.on ? b.last - a.last : b.have / b.n - a.have / a.n));
 }
+function resume5(k) {
+  const l = lastTouchedSeries(comSer5(k)), s = l.find((x) => lastTouched(x) && !nextTome(x).done); if (s) return { s, n: nextTome(s) };
+  const f = l.filter((x) => !x.mag && !lastTouched(x)).sort((a, b) => b.tomes.length - a.tomes.length)[0] || l[0]; return f ? { s: f, n: nextTome(f), first: true } : null;
+}
+const IDX5 = {}, has5 = (l, s) => l.some((x) => x.id === s.id), evOf5 = (s) => buildComics().events.find((e) => has5(e.versions, s)) || (s.event ? eventOfSeries(s) : null); // par identifiant : la bibliothèque peut avoir été relue entre-temps
+function ideas5(k, cur) {
+  const cx = buildComics(), out = [], seen = new Set(), day = new Date().toDateString(), mix = (l, f) => l.sort((a, b) => hash5(day + f(a)) - hash5(day + f(b)));
+  const hero = cur && cx.heroes.find((h) => !/^autres?\b/i.test(h.name) && has5(h.items, cur.s) && !colMatch(CTPUBS.find((p) => p.k === k), h.name));
+  const gl = guides5(k).map((g) => nrmT(g.title)), evs = (k === 'marvel' ? chronoFil('marvel').filter((e) => e.kind === 'Événement') : k === 'dc' ? dcEvents5() : []).filter((e) => !e.absent && chTarget(e) && e.st.state !== 'lu' && !(cur && e.ev && has5(e.ev.versions, cur.s)) && !gl.some((g) => g.includes(nrmT(e.name))));
+  const sers = comSer5(k).filter((s) => !(cur && s === cur.s) && s.tomes.length && !(evOf5(s) && evs.length) && !(typeof CT_COLLS !== 'undefined' && inCollFolder(pubPath(s).pub, pubPath(s).col, s)));
+  const S = (s, why) => ({ key: nrmT(s.title), title: s.title, why, t: coverTome(s), at: seriesHref(s) }), E = (e, why) => ({ key: nrmT(e.name), title: e.name, why, t: coverTome(chTarget(e)), at: e.go });
+  const going = lastTouchedSeries(sers).filter((s) => lastTouched(s) && !nextTome(s).done).map((s) => { const st = seriesStats(s), left = st.n - st.done; return S(s, st.done && left <= 9 ? 'Plus que ' + plural(left, unitOf(s) || 'numéro') : 'Commencé, à reprendre'); })
+    .concat(evs.filter((e) => e.st.state === 'cours').map((e) => E(e, 'Commencé, à reprendre')));
+  const fresh = (s) => !lastTouched(s), avec = hero ? 'Avec ' + hero.name : '';
+  const same = hero ? evs.filter((e) => !e.st.state && heroesOf5(e).has(hero.name)).map((e) => E(e, avec)).concat(sers.filter((s) => fresh(s) && !s.mag && has5(hero.items, s)).map((s) => S(s, avec))) : [];
+  const must = k === 'marvel' && typeof CT_COLLS !== 'undefined' ? CT_COLLS.flatMap((c) => { const own = collOwned(c); return c.items.filter((it) => own.has(it[0]) && !POS[own.get(it[0]).id]).map((it) => ({ key: nrmT(it[1]), title: it[1], why: 'Must-Have jamais ouvert', t: own.get(it[0]), at: 'data-open="' + own.get(it[0]).id + '"', gb: it[5] })); }) : [];
+  const neuf = evs.filter((e) => !e.st.state).map((e) => E(e, 'Événement jamais ouvert')).concat(sers.filter((s) => fresh(s) && !s.mag).map((s) => S(s, 'Jamais ouvert')));
+  const L = [going, mix(same, (x) => x.key), mix(must, (x) => x.key), mix(neuf, (x) => x.key)];
+  for (let i = 0; i < 12; i++) for (const l of L) { const x = l[i]; if (x && x.t && !seen.has(x.key)) { seen.add(x.key); out.push(x); } }
+  return out;
+}
+function uneUni5(k) {
+  const cur = resume5(k); if (!cur) return ''; const { s, n } = cur, ev = evOf5(s), name = ev ? ev.name : s.title, st = seriesStats(s), pool = ideas5(k, cur), m = Math.min(4, pool.length);
+  const at = (IDX5[k] || 0) % Math.max(1, pool.length), L = Array.from({ length: m }, (_, i) => pool[(at + i) % pool.length]), cs = CASE5[k] && CASE5[k].id === n.t.id ? CASE5[k].url : '';
+  const re = '<button class="c5 re5 press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '><span class="r5cv">' + covHTML(n.t, name) + '</span><span class="r5bg" aria-hidden="true">' + covHTML(n.t, '') + '</span><img class="r5case" data-t="' + n.t.id + '" alt="" draggable="false"' + (cs ? ' src="' + cs + '"' : '') + '>' +
+    '<span class="r5tx"><small>' + (cur.first ? 'Pour commencer' : 'Tu en es là') + '</small><b' + (name.length > 20 ? ' class="lg"' : '') + '>' + esc(name) + '</b><span class="r5s">' + esc([n.t.title !== name ? n.t.title : '', n.p ? 'page ' + (n.p.p + 1) + ' sur ' + n.p.n : ''].filter(Boolean).join(', ')) + '</span>' +
+    (st.done || n.p ? '<span class="u5bar"><i style="transform:scaleX(' + Math.max(0.02, (st.done + (n.p ? (n.p.p + 1) / n.p.n : 0)) / st.n) + ')"></i></span>' : '') + '<span class="u5go">' + PLAY5 + (cur.first ? 'Commencer' : n.p ? 'Continuer' : 'Lire la suite') + '</span></span></button>';
+  const cell = (x) => { const c = PAL5[(1 + pool.indexOf(x)) % 6]; // deux voisines n'ont jamais la même couleur
+    return '<button class="c5 id5 press" ' + x.at + (x.gb ? ' data-gbf="' + esc(gbURL(x.gb)) + '"' : '') + ' style="--a:' + c[0] + ';--b:' + c[1] + '">' + covHTML(x.t, x.title) + '<span class="i5"><b>' + esc(x.title) + '</b><small>' + esc(x.why) + '</small></span></button>'; };
+  const g = guides5(k);
+  return '<section class="ctsec">' + secHead('À lire maintenant', pool.length > 4 ? '<button class="b5m press" data-idee5>D’autres idées</button>' : '') + '<div class="pla5 n' + m + '">' + re + L.map(cell).join('') + '</div></section>' +
+    (g.length ? '<section class="ctsec">' + secHead('Guides de lecture') + '<div class="gds5">' + g.map((x) => '<button class="gd5 press" data-guide="' + esc(x.slug) + '">' + covHTML(x.t || null, x.title) + '<span><b>' + esc(x.title) + '</b><small>' + (x.on ? (x.lu ? x.lu + ' lu' + (x.lu > 1 ? 's' : '') + ' sur ' + x.n : 'Commencé, ' + plural(x.n, 'album')) : x.have + ' sur ' + x.n + ' dans ton Drive') + '</small>' + (x.on ? '<span class="u5bar"><i style="transform:scaleX(' + Math.max(0.02, x.lu / x.n) + ')"></i></span>' : '') + (x.nx ? '<small class="nx">' + (x.on ? 'Ensuite' : 'Commence par') + ' : ' + esc(x.nx.title) + '</small>' : '') + '</span></button>').join('') + '</div></section>' : '');
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('[data-idee5]')) return; IDX5[U5] = (IDX5[U5] || 0) + 4; const b = $('#une5'); if (b) { const g = $('.gds5', b), x = g ? g.scrollLeft : 0; b.innerHTML = uneUni5(U5); if (g) $('.gds5', b).scrollLeft = x; hydrateCovers(b); gbFallback(b); } });
+
 const _renderMColl5 = renderMColl;
 renderMColl = function (r) {
   _renderMColl5(r); if (!r.tab) return;
@@ -453,14 +493,23 @@ renderMColl = function (r) {
   const acts = $('.ctacts', h), hint = $('.mhhint', pg); h.outerHTML = comHead5('must'); pg.classList.add('tab5');
   const foot = $('.gfootrow', pg); if (foot) { if (hint) foot.before(hint); if (acts) foot.before(acts); } // les albums d'abord, le mode d'emploi en bas
 };
-/* Comics › Séries : les guides d'abord, puis tes albums Must-Have et les dossiers de l'univers */
+/* Comics › Séries : toutes les séries de l'univers, tes collections en filtres, tes dossiers repliés en bas */
+let SF5 = '';
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-sf5]'); if (!b) return; SF5 = b.dataset.sf5; const n = b.parentNode.scrollLeft; renderLib(route()); const c = $('#v-lib .chips5'); if (c) c.scrollLeft = n; });
 comicsEditBody = function (list) {
   const sub = (route() || {}).sub;
   if (sub === 'events') return events5();
   if (sub === 'runs') return runs5(list) || '<div class="empty"><h2>Pas encore de run</h2><span>Quand une série de ton Drive suit un auteur (« Venom par Donny Cates »), elle apparaît ici.</span></div>';
-  const d = document.createElement('template'); d.innerHTML = guideTiles(); const g = [...d.content.querySelectorAll('[data-guide]')].filter((b) => guideUni5(b.dataset.guide) === U5).map((b) => b.outerHTML).join('');
-  const i = CTPUBS.findIndex((x) => x.k === U5), body = comicsBody(list, true)[i] || '';
-  return (g ? '<section class="ctsec">' + secHead('Guides de lecture') + '<div class="coltiles row5">' + g + '</div></section>' : '') + (U5 === 'marvel' ? must5() : '') + body.replace('<h2>' + CTPUBS[i].name + '</h2>', '<h2>Collections</h2>');
+  const i = CTPUBS.findIndex((x) => x.k === U5), pub = CTPUBS[i], fold = (s) => { const c = pubPath(s).col; if (!c) return ''; const m = colMatch(pub, c); return m ? m.name : c; };
+  // ce qui a déjà son onglet (événements, magazines, Must-Have) n'est pas répété ici
+  const tabs = new Set(uniTabs5(U5).map((x) => x[0])), mh = new Set(typeof CT_COLLS === 'undefined' ? [] : CT_COLLS.flatMap((c) => [...collOwned(c).values()].map((t) => t.id)));
+  const L = list.filter((s) => !(evOf5(s) && tabs.has('events')) && !(s.mag && tabs.has('kiosk')) && !(inCollFolder(pub, pubPath(s).col, s) && s.tomes.every((t) => mh.has(t.id))));
+  const F = [...new Set(L.map(fold))].filter((x) => x && !/^(personnages?|[ée]v[ée]nements?|magazines|must-have)$/i.test(x)).sort(natural); if (SF5 && !F.includes(SF5)) SF5 = '';
+  const body = comicsBody(list, true)[i] || '', d = document.createElement('template'); d.innerHTML = body; const tiles = d.content.querySelector('.coltiles');
+  return (F.length > 1 || (F.length && L.some((s) => fold(s) !== F[0])) ? '<div class="chips5" role="group" aria-label="Filtrer par collection">' + ['', ...F].map((x) => '<button class="press" data-sf5="' + esc(x) + '" aria-pressed="' + (x === SF5) + '">' + esc(x || 'Toutes') + '</button>').join('') + '</div>' : '') +
+    (L.length ? '<section class="ctsec"><div class="ctgrid">' + lastTouchedSeries(L.filter((s) => !SF5 || fold(s) === SF5)).map((s) => { const st = seriesStats(s); return card(s, plural(st.n, unitOf(s) || 'tome') + (st.done ? ', ' + st.done + ' lu' + (st.done > 1 ? 's' : '') : ''), st.started && st.done < st.n ? Math.max(4, Math.round(100 * st.done / st.n)) : null); }).join('') + '</div></section>'
+      : '<div class="empty"><h2>Rien ici pour l’instant</h2><span>Crée une collection, puis range tes comics dedans depuis Google Drive : ils apparaîtront ici tout seuls.</span></div>') +
+    '<section class="ctsec dos5">' + (MKPICK[U5] ? '<button class="btn soft press" data-mkpick="' + U5 + '">' + ICX.plus + '<span class="bt">Créer une collection</span></button>' : '') + (tiles && list.length ? '<details><summary class="press">Mes dossiers dans le Drive' + CHEV + '</summary>' + tiles.outerHTML + '</details>' : '') + '</section>';
 };
 
 /* Comics › Événements : les incontournables en grand, puis tous les autres par décennie */
@@ -713,7 +762,7 @@ function warmCovers5() {
   if (!LIB || !LIB.series || document.hidden || VIEW === 'read' || warm5 === LIBSIG) return; warm5 = LIBSIG;
   const ids = [], d = document.createElement('template'), take = (h, n) => { d.innerHTML = h; for (const c of [...d.content.querySelectorAll('.cov[data-c]')].slice(0, n)) if (c.dataset.c && !ids.includes(c.dataset.c)) ids.push(c.dataset.c); };
   try {
-    if (partSeries('comics').length) { take(guideTiles(), 10); take(comicsBody(partSeries('comics'), true).join(''), 16); }
+    if (partSeries('comics').length) { for (const u of UNI5) take(uneUni5(u.k), 12); }
     for (const p of ['manga', 'livre']) for (const s of partSeries(p).slice(0, 14)) { const t = coverTome(s); if (t && !ids.includes(t.id)) ids.push(t.id); }
   } catch (e) { return; }
   let i = 0;
