@@ -330,8 +330,8 @@ function installBanner() {
   return '<div class="banner rise"><span>Pour l’installer : touche <b>Partager</b> puis <b>Sur l’écran d’accueil</b>.</span><button class="x" data-act="hintx" aria-label="Masquer">' + I.close.replace('stroke-width="2.2"', 'stroke-width="2.4" width="16" height="16"') + '</button></div>';
 }
 function welcomeHTML() {
-  return '<div class="empty rise" style="padding:28px 24px;gap:14px;max-width:560px">' +
-    LOGO.replace('class="logo"', 'class="logo" style="width:56px;height:56px"') +
+  return '<div class="empty rise hello5">' +
+    '<svg class="bars5" viewBox="0 0 34 20" aria-hidden="true"><path d="M4 0h7l-3 20H0zM15 0h7l-3 20h-8zM26 0h8v20H22z"/></svg>' +
     '<h2>Tes mangas et BD, une case à la fois</h2>' +
     '<span>SuGoy lit les tomes rangés dans ton Google Drive, dans le dossier <b>' + esc(ROOT.name) + '</b> : un sous-dossier par série.</span>' +
     '<span>Connecte-toi une fois sur cet appareil pour voir ta bibliothèque.</span>' +
@@ -506,7 +506,7 @@ function seriesActions(s) {
     main = '<button class="btn primary press" data-open="' + n.t.id + '"' + (n.done ? ' data-at="start"' : '') + '>' + PLAY + '<span class="bt">' + esc(n.label + sub) + '</span></button>';
   }
   const second = s.audio || seriesType(s.id) === 'livre' ? '<button class="btn tint press" data-act="type">Ranger dans…</button>'
-    : '<button class="btn tint press" data-act="dir" aria-label="Sens de lecture : ' + (rtl ? 'manga, de droite à gauche' : 'BD, de gauche à droite') + '">' + (rtl ? '← Sens manga' : 'Sens BD →') + '</button>';
+    : '<button class="btn tint press" data-act="dir" aria-label="Sens de lecture : ' + (rtl ? 'manga, de droite à gauche' : 'BD, de gauche à droite') + '">' + (rtl ? '← Sens manga' : 'Sens BD') + '</button>';
   return main + '<div class="btnrow">' + dlBtn + second + '</div>';
 }
 // Sur la page d'une série : son événement et son autre version, s'il y en a
@@ -764,7 +764,7 @@ function ficheHTML(it) {
       (navigator.share ? '<button class="round press" data-share="' + esc(it.key) + '" aria-label="Partager">' + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button>' : '') + '</div>' +
     '<div style="display:flex;flex-direction:column;gap:8px"><h2>Résumé</h2><p class="sum" id="fsum">' + (it.sum ? esc(it.sum.slice(0, 700)) + (it.sum.length > 700 ? '…' : '') : '<span class="skel" style="display:block;height:60px"></span>') + '</p></div>' +
     '<div class="facts">' + facts.map(([a, b]) => '<div><span>' + a + '</span><b>' + esc(b) + '</b></div>').join('') + '</div>' +
-    (sid ? '' : '<div class="howto"><b>Pour la lire ici :</b> range ses tomes dans Google Drive › ' + esc(ROOT.name) + ' › ' + esc(it.title) + '. Elle passera alors de « Ma liste » à ta bibliothèque, avec ses couvertures.</div>') +
+    (sid ? '' : '<div class="howto"><b>Pour la lire ici :</b> range ses tomes dans Google Drive, dossier ' + esc(ROOT.name) + ', puis ' + esc(it.title) + '. Elle passera alors de « Ma liste » à ta bibliothèque, avec ses couvertures.</div>') +
     '</div>';
 }
 function fillSummary(it, root) {
@@ -852,11 +852,11 @@ function renderSettings() {
     '</div><span class="foot">La progression et Ma liste sont rangées dans un espace caché de ton Drive : tu reprends au même endroit sur l’iPhone, l’iPad et le Mac.</span></div>';
   const lecture = '<div class="group"><h2>Lecture</h2><div class="cell">' +
     segRow('mode', 'Mode par défaut', [['panel', 'Case par case'], ['page', 'Page entière']]) +
-    segRow('dirManga', 'Sens des mangas', [['rtl', '← Manga'], ['ltr', 'BD →']]) +
-    segRow('dirComics', 'Sens des comics', [['rtl', '← Manga'], ['ltr', 'BD →']]) +
+    segRow('dirManga', 'Sens des mangas', [['rtl', 'Manga'], ['ltr', 'BD']]) +
+    segRow('dirComics', 'Sens des comics', [['rtl', 'Manga'], ['ltr', 'BD']]) +
     segRow('cut', 'Découpe des cases', [['large', 'Large'], ['normal', 'Normale'], ['fine', 'Fine']], CUT_TXT[SET.cut]) +
     sw('anim', 'Glisser d’une case à l’autre', 'Petite animation entre deux cases') + sw('autoFs', 'Ouvrir en plein écran') + sw('hint', 'Montrer l’aide des gestes') +
-    '</div><span class="foot">Le sens se règle aussi série par série, avec le bouton « BD → / ← Manga » sur la page de la série et dans le lecteur.</span></div>';
+    '</div><span class="foot">Le sens se règle aussi série par série, avec le bouton « BD / Manga » sur la page de la série et dans le lecteur.</span></div>';
   const livres = '<div class="group"><h2>Livres</h2><div class="cell">' +
     '<button class="it" data-act="bfolder"><span class="lb"><span>Dossier des livres</span><small>' + esc(BROOT ? BROOT.name : 'Facultatif : romans et livres en PDF') + '</small></span><span class="v" style="color:var(--link)">' + (BROOT ? 'Changer' : 'Choisir') + '</span></button>' +
     '</div><span class="foot">Un PDF ou un dossier par livre. Les livres s’ouvrent en mode Texte, remis en page pour l’écran.</span></div>';
@@ -879,7 +879,7 @@ function renderSettings() {
   const look = '<div class="group"><h2>Apparence</h2><div class="cell">' +
     segRow('paper', 'Fond de lecture', [['black', 'Noir'], ['grey', 'Gris'], ['paper', 'Papier']]) + '</div></div>';
   const about = '<div class="group"><h2>À propos</h2><div class="cell"><div class="it"><span class="lb"><span>Version</span></span><span class="v">' + VERSION + '</span></div>' +
-    '<div class="it"><span class="lb"><span>Catalogues</span></span><span class="v">AniList · Wikipédia · Google Books</span></div>' +
+    '<div class="it"><span class="lb"><span>Catalogues</span></span><span class="v">AniList, Wikipédia, Google Books</span></div>' +
     '<button class="it act" data-act="news"><span class="lb"><span>Quoi de neuf</span></span>' + I.chev + '</button>' +
     '<a class="it act" href="https://drive.google.com/drive/folders/' + esc(ROOT.id) + '" target="_blank" rel="noopener"><span class="lb"><span>Ouvrir le dossier dans Google Drive</span></span>' + I.chev + '</a>' +
     (IOS && !STANDALONE ? '<div class="it"><span class="lb"><span>Installer l’appli</span><small>Partager › Sur l’écran d’accueil</small></span></div>' : '') + '</div></div>';
@@ -917,6 +917,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['5.1.0', 'La nouvelle interface est partout : Manga, Comics, Livres, fiches, guides, recherche, réglages et lecture. Comics a sept onglets : Séries, Événements, Personnages, Chronologie, Runs, Magazines et Toutes. Les événements se filtrent par héros. L’ordre de lecture des comics suit des flèches, comme une planche.'],
   ['5.0.0', 'Nouvelle interface, première étape. L’Accueil s’ouvre sur la case où tu t’es arrêté, puis une bande en biais par rayon. La couverture que tu touches grandit jusqu’à la page, et revient à sa place quand tu fermes. Sur ordinateur et tablette, la barre du haut flotte en verre. Livres audio : le plein écran montre la pochette et les commandes à gauche, le texte à droite (le bouton « A− / A+ » règle sa taille).'],
   ['4.9.2', 'Livres audio : le vrai texte du livre s’affiche pendant l’écoute, calé mot à mot sur la voix du narrateur. Il suffit de poser le livre numérique (.epub) dans le dossier du livre audio, dans ton Drive. Dans la phrase lue, chaque mot s’allume quand il est dit (réglage « Mot à mot »). Fini les noms écorchés et les phrases répétées de la reconnaissance vocale. Le texte reste sur ton Drive et tes appareils, et il est gardé pour l’écoute sans réseau.'],
   ['4.8.0', 'Tous les événements de ton Drive sont dans la chronologie. Beaucoup étaient cachés dans tes magazines : Infinity Gauntlet dans les Récits complets, L’Ère d’Apocalypse, Onslaught, Le complexe du messie, La guerre des rois, Annihilation, Le retour du messie, Spider-Island, Maximum Carnage, Axis… Chacun a sa page, avec les bons numéros réunis dans l’ordre même s’ils viennent de revues différentes, son titre français, et « Histoire principale » / « Histoire complète » quand il a des récits liés. Un numéro qui manque garde sa place, en « Non dispo ». Et « Kiosque » s’appelle maintenant « Magazines ».'],

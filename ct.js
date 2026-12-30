@@ -631,7 +631,7 @@ function mhSheet(c, it) {
   openSheet('<div class="panel mhsh"><div class="mhshh"><div class="mhshc">' + covHTML(null, it[1]) + '</div><div class="mhsht">' + kick(esc(c.name + ' · ' + c.ed)) + '<h2>' + esc(it[1]) + '</h2>' +
     (meta ? kick(esc(meta)) : '') + '<span class="mhbuy ck">Pas encore dans ton Drive</span></div></div>' +
     (parts.length ? '<h3 class="mhsub"><i>*</i>Sommaire</h3><ul class="mhsom">' + parts.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + alr +
-    '<div class="mhrow"><a class="btn soft press" href="https://comics-tracker.net/comics/' + esc(it[0]) + '" target="_blank" rel="noopener">Voir sur Comics Tracker ↗</a></div>' +
+    '<div class="mhrow"><a class="btn soft press" href="https://comics-tracker.net/comics/' + esc(it[0]) + '" target="_blank" rel="noopener">Voir sur Comics Tracker</a></div>' +
     '<span class="ck mhwhere">Une fois acheté, range-le dans Comics › ' + esc(collFolder(c)) + ' : il s’allumera dans la collection.</span></div>');
   const img = $('.mhsh .mhshc .cov img'); if (img && it[5]) setCovImg(img, gbURL(it[5]));
 }
@@ -1240,7 +1240,7 @@ function ctActions(s) {
     dl = '<button class="ctsq run press" data-act="stopall" aria-label="Arrêter le téléchargement · ' + Math.round(p * 100) + ' %" title="Arrêter · ' + Math.round(p * 100) + ' %">' + I.ring(p) + '</button>';
   } else if (missing) dl = '<button class="ctsq press" data-dlall="' + s.id + '" aria-label="Télécharger ' + (st.pinned ? 'le reste de la série' : 'toute la série') + '" title="Télécharger sur cet appareil">' + IC.dl + '</button>';
   else dl = '<button class="ctsq on" aria-label="Toute la série est sur cet appareil" title="Sur cet appareil">' + I.ok + '</button>';
-  const dir = type === 'livre' ? '' : '<button class="ctout press" data-act="dir" aria-label="Sens de lecture : ' + (rtl ? 'manga, de droite à gauche' : 'BD, de gauche à droite') + '">' + (rtl ? '← Sens manga' : 'Sens BD →') + '</button>';
+  const dir = type === 'livre' ? '' : '<button class="ctout press" data-act="dir" aria-label="Sens de lecture : ' + (rtl ? 'manga, de droite à gauche' : 'BD, de gauche à droite') + '">' + (rtl ? '← Sens manga' : 'Sens BD') + '</button>';
   return main + dl + dir;
 }
 // Un tome : sa couverture, coché s'il est lu, cerclé s'il est en cours ; le petit bouton pour le garder sur l'appareil
@@ -1283,7 +1283,7 @@ document.addEventListener('click', async (e) => {
   const d = b.dataset;
   if (d.mkpick) {
     const pub = CTPUBS.find((x) => x.k === d.mkpick) || CTPUBS[0];
-    openSheet('<div class="panel ctask"><h2>Nouvelle collection · ' + esc(pub.name) + '</h2><span class="ck">Comme sur Comics Tracker : SuGoy crée le dossier Comics › ' + esc(pub.folder) + ' › … dans ton Google Drive.</span>' + (MKPICK[pub.k] || '') + '</div>');
+    openSheet('<div class="panel ctask"><h2>Nouvelle collection ' + esc(pub.name) + '</h2><span class="ck">Comme sur Comics Tracker : SuGoy crée le dossier Comics › ' + esc(pub.folder) + ' › … dans ton Google Drive.</span>' + (MKPICK[pub.k] || '') + '</div>');
     return;
   }
   if (d.ctsub) { go({ v: 'lib', p: d.p, sub: d.ctsub }, true); return; }
@@ -1522,7 +1522,7 @@ function hxSheet(b) {
   openSheet('<div class="panel mhsh"><div class="mhshh"><div class="mhshc">' + covHTML(null, title) + '</div><div class="mhsht">' + kick(esc(h + (b.dataset.hxy ? ' · ' + b.dataset.hxy : ''))) + '<h2>' + esc(title) + '</h2>' +
     '<span class="mhbuy ck">Pas encore dans ton Drive</span></div></div>' +
     (sommaire.length ? '<h3 class="mhsub"><i>*</i>Sommaire</h3><ul class="mhsom">' + sommaire.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
-    (ct ? '<div class="mhrow"><a class="btn soft press" href="https://comics-tracker.net/character/' + esc(ct.s) + '" target="_blank" rel="noopener">Voir sur Comics Tracker ↗</a></div>' : '') +
+    (ct ? '<div class="mhrow"><a class="btn soft press" href="https://comics-tracker.net/character/' + esc(ct.s) + '" target="_blank" rel="noopener">Voir sur Comics Tracker</a></div>' : '') +
     '<span class="ck mhwhere">Quand tu l’ajoutes à ton Drive, il s’allume ici.</span></div>');
   const src = $('.cov img', b), img = $('.mhsh .mhshc .cov img');
   if (img && src && src.src) setCovImg(img, src.src);

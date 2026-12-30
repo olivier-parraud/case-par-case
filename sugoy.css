@@ -396,9 +396,9 @@ body.reading #main::after { display: none; }
   transition: width .25s var(--ease-out), height .25s var(--ease-out), box-shadow .2s, transform .2s var(--ease-out); }
 .sth .im canvas { display: block; width: 100%; height: 100%; object-fit: cover; animation: vt-fade-in .35s ease both; }
 .sth:active .im { transform: scale(.94); }
-.sth.cur .im { width: 54px; height: 77px; box-shadow: 0 0 0 2.5px #bf5af2, 0 6px 16px rgba(0, 0, 0, .55); }
+.sth.cur .im { width: 54px; height: 77px; box-shadow: 0 0 0 2.5px var(--accent), 0 6px 16px rgba(0, 0, 0, .55); }
 .sth .nb { min-width: 22px; padding: 0 5px; border-radius: 7px; text-align: center; }
-.sth.cur .nb { color: #1c0029; background: #bf5af2; font-weight: 700; }
+.sth.cur .nb { color: var(--accent-ink); background: var(--accent); font-weight: 700; }
 @media (min-width: 700px) {
   .sth .im { width: 54px; height: 77px; }
   .sth.cur .im { width: 68px; height: 97px; }

@@ -530,17 +530,17 @@ body.reading #toast { bottom: calc(var(--sb) + 120px); }
 #rbot .ctl .seg.mode { flex: 1; max-width: 300px; }
 #rbot .ctl .seg.dir { flex: 1; max-width: 220px; }
 #slider { flex: 1; height: 30px; -webkit-appearance: none; appearance: none; background: transparent; touch-action: none; }
-#slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #bf5af2 var(--p, 0%), rgba(255, 255, 255, .18) var(--p, 0%)); }
+#slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--p, 0%), rgba(255, 255, 255, .18) var(--p, 0%)); }
 #slider::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 11px; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
 #slider::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .18); }
-#slider::-moz-range-progress { height: 4px; border-radius: 2px; background: #bf5af2; }
+#slider::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
 #slider::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 11px; background: #fff; }
 #reader.bare #rtop { transform: translateY(-105%); opacity: 0; pointer-events: none; }
 #reader.bare #rbot { transform: translateY(105%); opacity: 0; pointer-events: none; }
 #mini { position: absolute; right: max(16px, var(--sr)); bottom: calc(var(--sb) + 132px); z-index: 2; width: 92px; border-radius: 6px; overflow: hidden; box-shadow: 0 10px 30px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(255, 255, 255, .2);
   transition: opacity .3s, transform .42s var(--ease); pointer-events: none; }
 #mini canvas { display: block; width: 100%; height: auto; }
-#mini i { position: absolute; border: 2px solid #bf5af2; border-radius: 3px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); transition: all .4s var(--ease); }
+#mini i { position: absolute; border: 2px solid var(--accent); border-radius: 3px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); transition: all .4s var(--ease); }
 #reader.bare #mini, #reader.page-mode #mini { opacity: 0; transform: translateY(12px); }
 @media (max-width: 699px) { #mini { display: none; } }
 /* Croix pour quitter la lecture : toujours là, discrète quand les commandes sont cachées */
