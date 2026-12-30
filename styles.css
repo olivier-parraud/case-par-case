@@ -1021,3 +1021,9 @@ section.shelf { gap: 10px; }
 .htile > .cov.hface .lab { display: none; }
 .htile > .cov.hface img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
 .htile::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(0, 0, 0, .45) 0%, rgba(0, 0, 0, 0) 32%, rgba(0, 0, 0, .1) 55%, rgba(0, 0, 0, .82) 100%); }
+/* Livre audio, mot à mot : dans la ligne lue, les mots pas encore dits attendent en retrait */
+.trlines .ln.cur .w { opacity: .44; transition: opacity .18s linear; }
+.trlines .ln.cur .w.on { opacity: 1; }
+#lpage.full .trlines .ln.cur .w:not(.on) { opacity: .56; }
+#lpage.scrub .trlines .ln.cur .w:not(.on) { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .trlines .ln.cur .w { transition: none; } }

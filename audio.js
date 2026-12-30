@@ -108,7 +108,7 @@ function sleepTick() {
 function savePos() { if (A.tome && AU.duration) setPos(A.tome.id, Math.floor(AU.currentTime), Math.floor(AU.duration)); }
 AU.addEventListener('seeked', () => { if (VIEW === 'listen' && window.LST) { LST.scrolledAt = 0; highlightLine(AU.currentTime || 0, true); } TR.kick(); });
 AU.addEventListener('timeupdate', () => { if (VIEW === 'listen') paintProgress(); paintMiniProgress(); TR.tick(AU.currentTime); });
-AU.addEventListener('play', () => { paintPlayer(); paintMini(); clearInterval(A.saveT); A.saveT = setInterval(savePos, 5000); TR.kick(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
+AU.addEventListener('play', () => { paintPlayer(); paintMini(); if (window.wordTick) wordTick(); clearInterval(A.saveT); A.saveT = setInterval(savePos, 5000); TR.kick(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; });
 AU.addEventListener('pause', () => { savePos(); clearInterval(A.saveT); paintPlayer(); paintMini(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; });
 AU.addEventListener('ratechange', () => { if ('mediaSession' in navigator && navigator.mediaSession.setPositionState && AU.duration) try { navigator.mediaSession.setPositionState({ duration: AU.duration, playbackRate: AU.playbackRate, position: AU.currentTime }); } catch (e) {} });
 AU.addEventListener('ended', () => {
@@ -447,6 +447,7 @@ const TR = {
   modelName() { return SET.asrModel !== 'auto' ? SET.asrModel : (navigator.gpu ? 'base' : 'tiny'); },
   async open(t) {
     this.t = t; this.segs = []; this.cov = []; this.src = 'asr'; this.ver = 0; this.status = ''; this.fail = 0;
+    if (!t.subId) { const c = await bookCached(t); if (this.t !== t) return; if (c) { this.useBook(c); return; } } // vrai texte du livre, déjà calé sur la voix
     if (t.subId) {
       try { this.segs = parseSubs(await (await api('files/' + t.subId + '?alt=media&supportsAllDrives=true')).text()); this.src = 'subs'; this.cov = [[0, 1e9]]; } catch (e) {}
     }
@@ -454,7 +455,13 @@ const TR = {
     if ((this.src === 'asr' || (this.src === 'prep' && this.ver < 4)) && this.t === t) { // texte préparé à l'avance sur le Mac (ou une version plus précise) ?
       try { const p = await prepGet(t); if (p && p.segs && this.t === t && (this.src === 'asr' || p.ver > this.ver)) { this.segs = p.words && window.linesFromPrep ? linesFromPrep(p.words, p.sils || []) : p.segs; this.cov = [[0, 1e9]]; this.src = 'prep'; this.ver = p.ver; idbPut('trans', t.id, { segs: p.segs, words: p.words, sils: p.sils, cov: this.cov, done: true, ver: p.ver }).catch(() => {}); paintTranscript(true); } } catch (e) {}
     }
-    if (this.t === t) { paintTranscript(true); this.kick(); }
+    if (this.t === t) { paintTranscript(true); this.kick(); this.book(t); }
+  },
+  useBook(c) { this.segs = c.other ? linesFromPrep(c.words, c.sils) : linesFromBook(c.words, c.sils); this.cov = [[0, 1e9]]; this.src = 'prep'; this.ver = c.other ? 4 : 5; this.status = ''; paintTranscript(true); },
+  // Le livre (.epub) est à côté des fichiers audio : son texte remplace la retranscription, mot à mot
+  async book(t) {
+    if (this.src !== 'prep' || !t || this.t !== t) return;
+    try { const c = await bookSync(t); if (c && this.t === t && this.src === 'prep') this.useBook(c); } catch (e) { if (!(e instanceof NeedAuth)) console.warn('texte du livre', e); }
   },
   save() { clearTimeout(this.saveT); const t = this.t; if (!t || this.src !== 'asr') return; this.saveT = setTimeout(() => idbPut('trans', t.id, { segs: this.segs, cov: this.cov }).catch(() => {}), 1500); },
   covEnd(x) { // première seconde non retranscrite à partir de x
@@ -524,6 +531,52 @@ const TR = {
     } finally { this.busy = false; if (this.t === t && this.fail <= 3) setTimeout(() => this.kick(), this.fail ? 1500 * this.fail : 50); }
   }
 };
+
+/* ---------- Le vrai texte du livre ----------
+   Un fichier .epub posé dans le dossier du livre audio : booktext.js y retrouve le chapitre et donne à chaque mot l'heure où il est dit.
+   Tout se fait sur l'appareil ; le résultat est gardé pour les fois suivantes (et hors ligne). */
+const BOOK_VER = 1;
+const BOOKW = { w: null, seq: 0, wait: new Map() };
+const epubOf = (t) => { const s = t && seriesOf(t.s); return (s && s.epub) || ''; };
+async function bookCached(t) {
+  const ep = epubOf(t);
+  try { const c = await idbGet('trans', 'bk:' + t.id); return c && c.v === BOOK_VER && (c.epub === ep || (BOOKERR.has(ep) && !c.epub)) ? c : null; } catch (e) { return null; }
+}
+function bookAsk(msg, move) {
+  if (!BOOKW.w) {
+    BOOKW.w = new Worker('booktext.js?v=' + VERSION);
+    BOOKW.w.onmessage = (e) => { const m = e.data, q = BOOKW.wait.get(m.id); if (!q) return; if (m.paras) { q.paras(m.paras); return; } BOOKW.wait.delete(m.id); m.err ? q.rej(new Error(m.err)) : q.res(m); };
+    BOOKW.w.onerror = () => { for (const q of BOOKW.wait.values()) q.rej(new Error('worker')); BOOKW.wait.clear(); BOOKW.w = null; };
+  }
+  const id = ++BOOKW.seq;
+  return new Promise((res, rej) => { BOOKW.wait.set(id, { res, rej, paras: (p) => idbPut('trans', 'epub:' + msg.book, { v: BOOK_VER, p }).catch(() => {}) }); BOOKW.w.postMessage({ ...msg, id }, move || []); });
+}
+const BOOKERR = new Map(); // epub -> message (fichier protégé, illisible)
+async function bookSync(t) {
+  let ep = epubOf(t); if (BOOKERR.has(ep)) ep = ''; // sans livre : les mots entendus, recalés sur les pauses
+  const done = await bookCached(t); if (done) return done;
+  let c = await idbGet('trans', t.id).catch(() => null);
+  if (!c || !c.words || !c.words.length) { const p = await prepGet(t); if (!p || !p.words) return null; c = p; }
+  const job = { book: ep, words: c.words, sils: c.sils || [] };
+  try {
+    let r = await bookAsk(job);
+    if (r.need) {
+      const k = await idbGet('trans', 'epub:' + ep).catch(() => null);
+      if (k && k.v === BOOK_VER) r = await bookAsk({ ...job, paras: k.p });
+      else { const buf = await (await api('files/' + ep + '?alt=media&supportsAllDrives=true')).arrayBuffer(); r = await bookAsk({ ...job, buf }, [buf]); }
+    }
+    const out = { v: BOOK_VER, epub: ep, words: r.res.words, sils: r.res.sils, other: !!r.res.other, match: +(r.res.match || 0).toFixed(3) };
+    await idbPut('trans', 'bk:' + t.id, out).catch(() => {});
+    return out;
+  } catch (e) { if (ep && e && (e.message === 'drm' || /epub/.test(e.message))) BOOKERR.set(ep, e.message === 'drm' ? 'Ce livre numérique est protégé : son texte ne peut pas être lu.' : 'Ce fichier .epub ne se lit pas.'); throw e; }
+}
+// Pour l'écoute sans réseau : le texte est mis de côté en même temps que le son
+async function keepText(t) {
+  if (!t || t.kind !== 'audio') return;
+  const c = await idbGet('trans', t.id).catch(() => null);
+  if (!c || !c.words) { const p = await prepGet(t); if (!p || !p.segs) return; await idbPut('trans', t.id, { segs: p.segs, words: p.words, sils: p.sils, cov: [[0, 1e9]], done: true, ver: p.ver }); }
+  await bookSync(t);
+}
 
 /* ---------- Texte préparé à l'avance ----------
    Sur le Mac (plus puissant), on retranscrit d'avance tout un livre avec le modèle précis ; le texte est rangé dans

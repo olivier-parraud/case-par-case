@@ -166,6 +166,7 @@ function trLines() {
   const out = []; let cur = null, prevK = '';
   for (const g of segs) {
     const tx = (g.text || '').trim(); if (!tx) continue;
+    if (TR.ver >= 5) { out.push(g); continue; } // vrai texte du livre : affiché tel quel
     const k = nrmTx(tx); if (k === prevK) continue; prevK = k;
     // Jonction de deux morceaux de reconnaissance : le dernier mot d'une ligne est parfois redit au début de la suivante
     const last = cur || out[out.length - 1];
@@ -173,8 +174,8 @@ function trLines() {
       const lw = nrmTx(last.text).split(' ').pop(), m = tx.match(/^(\S+)\s+(.*)$/);
       if (m && lw && nrmTx(m[1]) === lw && m[2] && !cur) { out.push({ s: g.s, e: g.e, text: m[2] }); continue; }
     }
-    if (!cur) cur = { s: g.s, e: g.e, text: tx };
-    else { cur.text += ' ' + tx; cur.e = g.e; }
+    if (!cur) cur = { s: g.s, e: g.e, text: tx, w: grouped && tx === g.text ? g.w : undefined };
+    else { cur.text += ' ' + tx; cur.e = g.e; cur.w = undefined; }
     if (grouped || !(ABBR.test(cur.text) || cur.text.length < 14)) { out.push(cur); cur = null; }
   }
   if (cur) out.push(cur);
@@ -196,6 +197,25 @@ function paintTranscript(full) {
   LST.curLine = -1; highlightLine(AU.currentTime || 0, true);
   if (LST.full) lfMeasure(full);
 }
+// Mot à mot : dans la ligne lue, chaque mot s'allume quand le narrateur le dit. Le prochain changement est programmé à l'heure exacte
+// (sans attendre le signal du lecteur, qui n'arrive que quatre fois par seconde).
+const WLEAD = 0.08;
+function wordsOn(el, line) {
+  if (!el || !line || !line.w || !SET.wordSync || el.dataset.w) return;
+  el.dataset.w = '1'; el.innerHTML = line.w.map((x) => '<span class="w">' + esc(x[0]) + '</span>').join(' ');
+}
+function wordsOff(el, line) { if (el && el.dataset.w && line) { delete el.dataset.w; el.textContent = line.text; } }
+function wordTick() {
+  clearTimeout(LST.wt); if (VIEW !== 'listen') return;
+  const segs = trLines(), i = LST.curLine, box = $('#trlines'); if (!box || !segs.length) return;
+  const now = AU.currentTime || 0, l = segs[i], el = i >= 0 ? box.children[i] : null; let next = segs[i + 1] ? segs[i + 1].s - 0.15 : Infinity;
+  if (el && el.dataset.w) {
+    const ws = l.w, sp = el.children; let n = 0; while (n < ws.length && ws[n][1] <= now + WLEAD) n++;
+    for (let k = 0; k < sp.length; k++) { const on = k < n; if (sp[k].classList.contains('on') !== on) sp[k].classList.toggle('on', on); }
+    if (n < ws.length) next = Math.min(next, ws[n][1] - WLEAD);
+  }
+  if (!AU.paused && !AU.seeking && next < Infinity) LST.wt = setTimeout(() => { highlightLine(AU.currentTime || 0); wordTick(); }, Math.max(16, Math.min(1000, (next - now) * 1000 / (AU.playbackRate || 1) + 4)));
+}
 function highlightLine(time, jump) {
   const box = $('#trlines'); if (!box) return;
   const segs = trLines(); if (!segs.length) return;
@@ -203,13 +223,14 @@ function highlightLine(time, jump) {
   if (segs[i].s > time + 0.15) i = -1;
   if (i === LST.curLine && !jump) return;
   const els = box.children, old = LST.curLine;
-  if (old >= 0 && els[old]) els[old].classList.remove('cur');
+  if (old >= 0 && els[old]) { els[old].classList.remove('cur'); if (old !== i) wordsOff(els[old], segs[old]); }
   // seules les lignes entre l'ancienne et la nouvelle position changent d'état
   if (jump || old < 0) { for (let k = 0; k < els.length; k++) els[k].classList.toggle('past', k < i); }
   else { const a = Math.min(old, i), b = Math.max(old, i); for (let k = Math.max(0, a); k <= b && k < els.length; k++) els[k].classList.toggle('past', k < i); }
   LST.curLine = i;
   const el = i >= 0 ? els[i] : null;
-  if (el) el.classList.add('cur');
+  if (el) { wordsOn(el, segs[i]); el.classList.add('cur'); }
+  wordTick();
   // Flou progressif autour de la ligne lue (comme les paroles d'Apple Music) : seules les lignes proches changent
   const D = 5, lo = Math.max(0, Math.min(old < 0 || jump ? 0 : old, i) - D - 1), hi = Math.min(els.length - 1, Math.max(old < 0 || jump ? els.length - 1 : old, i) + D + 1);
   for (let k = lo; k <= hi; k++) { const d = i < 0 ? D : Math.min(D, Math.abs(k - i)); if (els[k].dataset.d !== String(d)) els[k].dataset.d = d; }

@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '4.8.0';
+const VERSION = '4.9.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -41,6 +41,7 @@ const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform 
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 const TOME_RE = /\.(pdf|cbz|zip|cbr|rar|cb7|7z|mp4|m4a|m4b|mp3|aac|ogg|oga|opus|wav|flac)$/i;
 const AUD_RE = /\.(mp4|m4a|m4b|mp3|aac|ogg|oga|opus|wav|flac)$/i;
+const EPUB_RE = /\.epub$/i; // le texte d'un livre audio : un .epub posé dans son dossier
 const SUB_RE = /\.(srt|vtt|lrc)$/i;
 const IMG_RE = /\.(jpe?g|png|webp|gif|avif|bmp)$/i;
 const ICON = {
@@ -57,7 +58,7 @@ function toast(msg, ms = 2800) {
 
 /* Réglages de l'appli, gardés sur l'appareil */
 const SET_DEFAULT = { sync: true, mode: 'panel', dirManga: 'rtl', dirComics: 'ltr', anim: true, autoFs: false, hint: true, quality: 'std', cut: 'normal', keep: 2, wifi: false, theme: 'dark', paper: 'black',
-  textSize: 20, textFont: 'serif', textJustify: false, speed: 1, transcribe: true, asrModel: 'auto', skipBack: 15, skipFwd: 30 };
+  textSize: 20, textFont: 'serif', textJustify: false, speed: 1, transcribe: true, wordSync: true, asrModel: 'auto', skipBack: 15, skipFwd: 30 };
 const SET = { ...SET_DEFAULT, ...ls.get('cpc:set', {}) };
 function setSet(k, v) { SET[k] = v; ls.set('cpc:set', SET); }
 let ROOT = ls.get('cpc:root', null) || DEFAULT_ROOT;
@@ -248,7 +249,7 @@ function indexLib() {
   TOMES.clear(); SIDX.clear(); let h = 0;
   const mix = (x) => { x = String(x); for (let i = 0; i < x.length; i++) h = (h * 31 + x.charCodeAt(i)) | 0; };
   for (const s of (LIB && LIB.series) || []) {
-    SIDX.set(s.id, s); mix(s.id); mix(s.title); mix(s.path || '');
+    SIDX.set(s.id, s); mix(s.id); mix(s.title); mix(s.path || ''); if (s.epub) mix(s.epub);
     for (const t of s.tomes) { TOMES.set(t.id, t); mix(t.id); mix(t.title); mix(t.sub || ''); }
   }
   LIBSIG = (LIB ? LIB.series.length : 0) + ':' + h;
@@ -267,7 +268,8 @@ async function scanRoot(rootId, rootName, audioRoot, bookRoot) {
     const k = kindOf(f.name, f.mimeType); if (!k) continue;
     if (k === 'audio') { // un fichier audio seul = un livre audio
       const title = seriesName(f.name), t = { ...mk(f, k, ''), title: 'Livre complet', sub: '', subId: rootSubs.get(f.name.replace(/\.[^.]+$/, '').toLowerCase()) || null };
-      series.push({ id: f.id + ':b', title, tomes: [t], audio: true });
+      const ep = root.find((x) => EPUB_RE.test(x.name) && x.name.replace(/\.[^.]+$/, '').toLowerCase() === f.name.replace(/\.[^.]+$/, '').toLowerCase());
+      series.push({ id: f.id + ':b', title, tomes: [t], audio: true, ...(ep ? { epub: ep.id } : {}) });
     } else if (bookRoot) { // dossier des livres : un PDF seul = un livre
       series.push({ id: f.id + ':b', title: seriesName(f.name), tomes: [{ ...mk(f, k, ''), title: 'Livre complet', sub: '' }], book: true });
     } else loose.push(mk(f, k, ''));
@@ -296,7 +298,8 @@ async function scanRoot(rootId, rootName, audioRoot, bookRoot) {
       tomes.sort((a, b) => natural(a.key, b.key)); for (const t of tomes) { delete t.key; delete t.raw; if (t.subId === undefined) delete t.subId; }
       const audio = tomes.filter((t) => t.kind === 'audio').length > tomes.length / 2;
       if (audio && tomes.length === 1) { tomes[0].title = 'Livre complet'; tomes[0].sub = ''; }
-      series.push({ id: f.id, title: sname, tomes, audio, ...(bookRoot ? { book: true } : {}), ...(prefix ? { q: nm.q, group: prefix } : {}) });
+      const ep = audio && kids.find((k) => EPUB_RE.test(k.name));
+      series.push({ id: f.id, title: sname, tomes, audio, ...(ep ? { epub: ep.id } : {}), ...(bookRoot ? { book: true } : {}), ...(prefix ? { q: nm.q, group: prefix } : {}) });
     }
   };
   await pool(root.filter((f) => f.mimeType === FOLDER), 4, (f) => scanFolder(f, '', 0));
@@ -414,6 +417,7 @@ async function scanTree(rootId) {
           else if (/^image\//.test(f.mimeType) || IMG_RE.test(f.name)) par.imgs++;
           else if (/\.txt$/i.test(f.name)) par.notes.push(f);
           else if (SUB_RE.test(f.name)) par.subs.push(f);
+          else if (EPUB_RE.test(f.name)) par.epub = f.id;
           else if (kindOf(f.name, f.mimeType)) par.files.push(f);
         }
         pt = j.nextPageToken || '';
@@ -579,7 +583,7 @@ async function scanTree(rootId) {
       if (loose.length) { loose.sort((a, b) => natural(a.key, b.key)); series.push({ id: rootId, title: 'Divers', tomes: loose.map((t) => { delete t.key; return t; }) }); }
     } else if (tomes.some((t) => t.kind !== 'note')) {
       if (audio && tomes.filter((t) => t.kind !== 'note').length === 1) { const t = tomes.find((x) => x.kind !== 'note'); t.title = 'Livre complet'; t.sub = ''; }
-      push(n, sname, tomes, audio ? { audio: true } : null);
+      push(n, sname, tomes, audio ? { audio: true, ...(n.epub ? { epub: n.epub } : {}) } : null);
     }
     for (const c of oneShots) push(c, seriesName(c.name), [mkDir(c, '', { title: 'One-shot' })]);
     for (const c of other) visit(c);
@@ -639,6 +643,7 @@ async function refreshLibrary(manual) {
     for (const s of series) for (const t of s.tomes) { t.s = s.id; if (!t.thumb) delete t.thumb; }
     LIB = { series, at: Date.now(), root: ROOT.id }; ls.set('cpc:lib', LIB); indexLib();
     if (window.onLibrary) onLibrary();
+    if (typeof TR !== 'undefined' && TR.t && TR.ver < 5 && epubOf(TR.t)) TR.book(TR.t); // le livre vient d'arriver dans le dossier
     statusMsg = '';
     if (manual) toast('Bibliothèque à jour.');
   } catch (e) {

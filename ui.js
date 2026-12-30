@@ -522,7 +522,7 @@ function renderSeries(sid) {
   if (!s) { go({ v: 'home' }, true); return; }
   const st = seriesStats(s), type = seriesType(sid), m = MATCH[sid];
   const kind = s.audio ? 'Livre audio' : s.event ? 'Événement' : s.mag ? 'Magazine' : m && m.kind && type === 'manga' ? m.kind : typeLabel(type);
-  const by = [!s.mag && m && m.who, s.ed || '', type === 'comics' ? yearsLabel(s) : '', s.audio ? '' : plural(st.n, unitOf(s)), st.done ? st.done + ' lu' + (st.done > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
+  const by = [!s.mag && m && m.who, s.ed || '', type === 'comics' ? yearsLabel(s) : '', s.audio ? '' : plural(st.n, unitOf(s)), s.audio && s.epub ? 'Avec le texte du livre' : '', st.done ? st.done + ' lu' + (st.done > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
   const tomes = s.tomes.filter((t) => FILTER === 'all' || (FILTER === 'unread' ? !isDone(t, POS[t.id]) : LOCAL.has(t.id) && LOCAL.get(t.id).pinned));
   const v = $('#v-series');
   const head = '<div class="shero rise" id="shead"><div class="scov">' + covHTML(coverTome(s), s.title) + '</div>' +
@@ -582,6 +582,7 @@ async function download(id, quiet) {
   try {
     const data = await fetchTome(t, (p) => { const d = DL.get(id); if (d) { d.pct = p; paintTomeSoon(id); } }, ctrl.signal);
     await putLocal(id, data, true); persist();
+    if (t.kind === 'audio' && window.keepText) keepText(t).catch(() => {}); // le texte suit, pour l'écoute sans réseau
     const s = seriesOf(t.s);
     if (s && s.tomes[0].id === id) openSource(t.title, data).then((src) => ensureCover(t, src).finally(() => src.destroy())).catch(() => {});
   } catch (e) {
@@ -862,6 +863,7 @@ function renderSettings() {
   const audio = '<div class="group"><h2>Livres audio</h2><div class="cell">' +
     '<button class="it" data-act="afolder"><span class="lb"><span>Dossier des livres audio</span><small>' + esc(AROOT ? AROOT.name : 'Facultatif : en plus de « ' + ROOT.name + ' »') + '</small></span><span class="v" style="color:var(--link)">' + (AROOT ? 'Changer' : 'Choisir') + '</span></button>' +
     sw('transcribe', 'Retranscription en direct', 'Le texte du livre défile phrase par phrase pendant l’écoute') +
+    sw('wordSync', 'Mot à mot', 'Chaque mot s’allume quand le narrateur le dit') +
     segRow('asrModel', 'Reconnaissance', [['auto', 'Auto'], ['tiny', 'Rapide'], ['base', 'Équilibrée'], ['small', 'Précise']], ASR_TXT[SET.asrModel]) +
     '<div id="prepbox">' + renderPrepBox() + '</div>' +
     '<button class="it act" data-act="cleartr">Effacer les retranscriptions de cet appareil</button>' +
@@ -915,6 +917,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['4.9.0', 'Livres audio : le vrai texte du livre s’affiche pendant l’écoute, calé mot à mot sur la voix du narrateur. Il suffit de poser le livre numérique (.epub) dans le dossier du livre audio, dans ton Drive. Dans la phrase lue, chaque mot s’allume quand il est dit (réglage « Mot à mot »). Fini les noms écorchés et les phrases répétées de la reconnaissance vocale. Le texte reste sur ton Drive et tes appareils, et il est gardé pour l’écoute sans réseau.'],
   ['4.8.0', 'Tous les événements de ton Drive sont dans la chronologie. Beaucoup étaient cachés dans tes magazines : Infinity Gauntlet dans les Récits complets, L’Ère d’Apocalypse, Onslaught, Le complexe du messie, La guerre des rois, Annihilation, Le retour du messie, Spider-Island, Maximum Carnage, Axis… Chacun a sa page, avec les bons numéros réunis dans l’ordre même s’ils viennent de revues différentes, son titre français, et « Histoire principale » / « Histoire complète » quand il a des récits liés. Un numéro qui manque garde sa place, en « Non dispo ». Et « Kiosque » s’appelle maintenant « Magazines ».'],
   ['4.7.1', '« Histoire principale » et « Histoire complète » sont de nouveau bien visibles sur les événements et les guides : deux grands boutons, avec le choix en cours allumé. Spider-Geddon, The Clone Conspiracy, Civil War II, War of the Realms et Dark Reign les ont aussi. Et il n’y a plus qu’un seul Secret Wars, celui de Hickman : ceux de 1984 et 1985 ne sont plus dans la chronologie, et tes épisodes à l’unité et tes magazines s’ouvrent en bas de son « Histoire complète ».'],
   ['4.7.0', 'Plus facile à utiliser : sur la page Comics, un sommaire apparaît en haut quand tu descends (Marvel, DC, Personnages, Guides…) et t’amène directement à la section. Sur les longues pages, un bouton ramène en haut. Les petits textes sont agrandis, les onglets et les petits liens sont plus faciles à toucher, et une rangée d’onglets qui dépasse se fond sur le côté. Le retour en arrière retombe où tu étais, même d’un personnage à l’autre. Tu peux toucher un autre bouton sans attendre la fin d’une transition, et la barre du haut ne saute plus. Au clavier : ⌘K (ou /) pour chercher, Échap pour revenir.'],

@@ -156,12 +156,12 @@ async function fillHoles(pcm, en, words, ctx) {
 /* ---------- Les lignes : on ne change de ligne qu'aux pauses marquées ---------- */
 // pause marquée : ≥ 0,45 s ; fin de phrase : ≥ 0,2 s ; une ligne déjà longue (16 mots) change à une vraie respiration (≥ 0,24 s)
 const PAUSE_MARKED = 0.45, PAUSE_SENTENCE = 0.2, PAUSE_BREATH = 0.24;
-function groupLines(words, sils) {
+function groupLines(words, sils, book) { // book : vrai texte du livre (débuts de paragraphe connus, aucune correction)
   const out = []; if (!words.length) return out;
   // Chaque silence mesuré dans le son est rattaché au mot qui reprend la parole après lui.
   // (l'heure des mots est approximative : le mot d'avant une pause « déborde » souvent dans le silence ;
   //  celle des silences est exacte)
-  const PUNCT = /[.,;:!?…»"]$/;
+  const PUNCT = /[.,;:!?…»"]$/, END = /[.!?…][\s\u00a0]*["»”]?$/;
   const pauseBefore = words.map((w, k) => ({ d: k ? 0 : 9, end: w.s }));
   let k = 0;
   for (const [a, b] of sils) {
@@ -176,8 +176,8 @@ function groupLines(words, sils) {
   const close = (k) => { if (cur) { cur.k1 = k - 1; cur.e = k < words.length ? Math.max(cur.s + 0.2, words[k].s - pauseBefore[k].d) : cur.e; out.push(cur); cur = null; } };
   for (let k = 0; k < words.length; k++) {
     const w = words[k], p = pauseBefore[k], prevW = k ? words[k - 1].w : '';
-    const sentEnd = /[.!?…]["»]?$/.test(prevW) && !ABBR2.test(prevW);
-    const brk = !cur || p.d >= PAUSE_MARKED || (sentEnd && p.d >= PAUSE_SENTENCE) || (cur.n >= 16 && p.d >= PAUSE_BREATH) || (cur.n >= 28 && p.d >= 0.15) || cur.n >= 60;
+    const sentEnd = END.test(prevW) && !ABBR2.test(prevW) && !(book && /^M(?:r|rs|me|lle)?\.$/.test(prevW));
+    const brk = !cur || (book && w.p) || p.d >= PAUSE_MARKED || (sentEnd && p.d >= PAUSE_SENTENCE) || (cur.n >= 16 && p.d >= PAUSE_BREATH) || (cur.n >= 28 && p.d >= 0.15) || cur.n >= 60;
     if (brk) { close(k); cur = { s: Math.abs(p.end - w.s) < 0.6 ? Math.min(w.s, p.end) : w.s, e: w.s + 1, text: w.w, n: 1, k0: k }; }
     else { cur.text += (/^[,.;:!?…)»]/.test(w.w) ? '' : ' ') + w.w; cur.n++; }
     cur.e = (words[k + 1] ? words[k + 1].s : w.s + 1.2);
@@ -193,11 +193,19 @@ function groupLines(words, sils) {
     return [...splitLong({ s: l.s, e: words[best].s, text: txt(l.k0, best - 1), k0: l.k0, k1: best - 1 }), ...splitLong({ s: words[best].s, e: l.e, text: txt(best, l.k1), k0: best, k1: l.k1 })];
   };
   const out2 = out.flatMap(splitLong);
-  return out2.map(({ s, e, text }) => ({ s: +s.toFixed(2), e: +e.toFixed(2), text: fixText(text.replace(/\s+/g, ' ').trim()) }));
+  if (book) return out2.map(({ s, e, text, k0, k1 }) => ({ s: +s.toFixed(2), e: +e.toFixed(2), text, w: words.slice(k0, k1 + 1).map((x) => [x.w, x.s]) }));
+  return out2.map(({ s, e, text, k0, k1 }) => {
+    const raw = text.replace(/\s+/g, ' ').trim(), l = { s: +s.toFixed(2), e: +e.toFixed(2), text: fixText(raw) };
+    if (l.text === raw) { const w = []; for (let k = k0; k <= k1; k++) { if (w.length && /^[,.;:!?…)»]/.test(words[k].w)) w[w.length - 1][0] += words[k].w; else w.push([words[k].w, words[k].s]); } if (w.map((x) => x[0]).join(' ') === raw) l.w = w; } // heure de chaque mot
+    return l;
+  });
 }
 
 // À l'affichage : les lignes sont recalculées depuis les mots et les silences gardés (réglages de coupe à jour)
-function linesFromPrep(words, sils) { return unloopLines(groupLines(words.map((x) => ({ w: x[0], s: x[1] })), sils)); }
+function linesFromBook(words, sils) { return groupLines(words.map((x) => ({ w: x[0], s: x[1], p: x[2] })), sils, true); }
+// Un silence coupé en deux à la jonction de deux morceaux n'en fait qu'un
+const joinPauses = (S) => { const out = []; for (const [a, b] of S) { const l = out[out.length - 1]; if (l && a - l[1] < 0.07) l[1] = Math.max(l[1], b); else out.push([a, b]); } return out; };
+function linesFromPrep(words, sils) { sils = joinPauses(sils); return unloopLines(groupLines(words.map((x) => ({ w: x[0], s: x[1] })), sils)); }
 
 /* ---------- Un chapitre ---------- */
 async function prepChapter(t, ctx) {
@@ -265,7 +273,7 @@ async function prepareBook(s) {
       await idbPut('trans', t.id, { segs: r.lines, words: r.words, sils: r.sils, cov: [[0, 1e9]], done: true, ver: 4 }).catch(() => {});
       await prepPut(t, { v: 4, model: 'whisper-large-v3-turbo', dur: r.dur, segs: r.lines, words: r.words, sils: r.sils });
       try { await tx('trans', 'readwrite', (st) => st.delete(r.wip)); } catch (e) {}
-      if (TR.t && TR.t.id === t.id) { TR.segs = r.lines; TR.cov = [[0, 1e9]]; TR.src = 'prep'; TR.ver = 4; paintTranscript(true); }
+      if (TR.t && TR.t.id === t.id) { TR.segs = r.lines; TR.cov = [[0, 1e9]]; TR.src = 'prep'; TR.ver = 4; paintTranscript(true); TR.book(t); }
     }
     PREP.msg = PREP.stop ? 'Arrêté' : 'Terminé'; if (!PREP.stop) toast('Texte prêt : « ' + s.title + ' »');
   } catch (e) { PREP.err = e; PREP.msg = 'Erreur : ' + (e instanceof NeedAuth ? 'connexion Google expirée' : e && e.message ? e.message : e); }
