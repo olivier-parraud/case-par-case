@@ -360,6 +360,7 @@ function sideZones(vw) {
 }
 const sideL = $('.rside.l'), sideR = $('.rside.r');
 function placeSides() {
+  if (typeof VIEW === 'undefined') return; // la fenêtre change de taille avant la fin du chargement
   if (VIEW !== 'read' || !S.cur) return;
   const vw = stage.clientWidth, z = sideZones(vw);
   sideL.style.width = Math.max(0, z.l) + 'px'; sideR.style.left = z.r + 'px'; sideR.style.width = Math.max(0, vw - z.r) + 'px';

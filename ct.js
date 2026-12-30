@@ -1429,7 +1429,7 @@ function hxStatus(m) {
   const what = [m.n ? plural(m.n, 'numéro') : '', ...m.names.slice(0, 2)].filter(Boolean).join(' · ') + (m.names.length > 2 ? '…' : '');
   return (m.st === 'have' ? 'Dans ton Drive · ' : 'En partie · ') + what + (m.st === 'have' || m.names.length ? '' : ' dans ton Drive');
 }
-const hxAttrs = (m, title, c, y) => (m.st === 'none' ? 'data-hxnd="' + esc(title) + '" data-hxc="' + esc(c || '') + '" data-hxy="' + esc(String(y || '')) + '"' + (ndQuery(title) ? ' data-ndt="' + esc(ndQuery(title)) + '"' : '')
+const hxAttrs = (m, title, c, y) => (m.st !== 'none' && /\spar\s/i.test(title) && typeof heroRuns5 === 'function' && heroRuns5().some((x) => x.title === title && x.folders.length > 1) ? 'data-run5="' + esc(title) + '"' : m.st === 'none' ? 'data-hxnd="' + esc(title) + '" data-hxc="' + esc(c || '') + '" data-hxy="' + esc(String(y || '')) + '"' + (ndQuery(title) ? ' data-ndt="' + esc(ndQuery(title)) + '"' : '')
   : m.how === 'ser' || m.how === 'sers' ? 'data-series="' + m.s.id + '"' : 'data-open="' + m.t.id + '"');
 // le titre d'un run (« Spider-Man par Dan Slott ») n'est pas celui d'un album : pas de couverture à chercher pour lui
 const ndQuery = (title) => (/\spar\s/i.test(title) || /\(\d{4}\)\s*$/.test(title) ? '' : title);

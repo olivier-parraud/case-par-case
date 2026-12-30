@@ -95,31 +95,164 @@ function find5(id, view) {
   const l = $$('.cov[data-c]', root).filter((c) => same5(c.dataset.c, id) && shown5(c));
   return l.find((c) => c.dataset.c === id) || l[0] || null;
 }
+
+/* Ressorts, comme dans la maquette : ils partent de ce qu'on voit à l'écran et gardent leur vitesse, on peut donc les interrompre à tout moment */
+const LIVE5 = new Set(); let raf5 = 0, last5 = 0;
+const sp5 = (v, draw) => ({ v, to: v, vel: 0, k: 0, c: 0, draw });
+const set5 = (s, v) => { s.v = s.to = v; s.vel = 0; LIVE5.delete(s); };
+function run5(s, to, o) { o = o || {}; const r = o.r || .42, d = o.d || 1; s.to = to; if (o.v != null) s.vel = o.v; s.k = (2 * Math.PI / r) ** 2; s.c = 4 * Math.PI * d / r; s.done = o.done || null; LIVE5.add(s); if (!raf5) { last5 = performance.now(); raf5 = requestAnimationFrame(tick5); } }
+function tick5(now) {
+  let dt = Math.min(.034, Math.max(.001, (now - last5) / 1000)); last5 = now; const D = new Set(), F = [];
+  for (const s of LIVE5) {
+    for (let t = dt; t > 0; t -= .004) { const h = Math.min(t, .004); s.vel += (-s.k * (s.v - s.to) - s.c * s.vel) * h; s.v += s.vel * h; }
+    const eps = Math.abs(s.to) > 5 || Math.abs(s.v) > 5 ? .05 : .0008;
+    if (Math.abs(s.v - s.to) < eps && Math.abs(s.vel) < eps * 20) { s.v = s.to; s.vel = 0; LIVE5.delete(s); if (s.done) { F.push(s.done); s.done = null; } }
+    D.add(s.draw);
+  }
+  D.forEach((f) => f()); F.forEach((f) => f()); raf5 = LIVE5.size ? requestAnimationFrame(tick5) : 0;
+}
+const lerp5 = (a, b, k) => a + (b - a) * k, clamp5 = (v, a, b) => Math.min(b, Math.max(a, v));
+const rect5 = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+// L'image d'une couverture, recopiée pour voyager au-dessus des écrans
+function face5(el) {
+  const d = document.createElement('div'); d.className = 'fly55';
+  if (el.matches('.u5art')) { const i = $('.u5case', el); if (el.classList.contains('case') && i) d.innerHTML = '<img alt="" src="' + i.src + '">'; else { const c = $('.ctbg', el) || $('.cov', el); if (c) { const q = c.cloneNode(true); q.style.visibility = 'visible'; d.append(q); } } }
+  else { const c = el.matches('.cov') ? el : $('.cov', el); if (c) d.append(c.cloneNode(true)); }
+  for (const x of $$('[style*="view-transition"]', d)) x.style.viewTransitionName = '';
+  return d;
+}
+const HIDE5 = new Set(), hide5 = (el) => { if (el) { el.style.visibility = 'hidden'; HIDE5.add(el); } }, show5 = () => { for (const el of HIDE5) el.style.visibility = ''; HIDE5.clear(); };
+let ANI5 = null; // l'ouverture ou la fermeture en cours
+function stop5() { if (!ANI5) return; const a = ANI5; ANI5 = null; a.end(); }
+/* Une fiche : la couverture quitte sa place et va se poser en grand, le texte monte derrière elle ; au retour, elle rentre dans le rayon */
+function flyPage5(fn, src, id, back) {
+  const from = src ? FLY.live || rect5(src) : null, f = src ? face5(src) : null, old = $('#v-' + VIEW), oldV = VIEW;
+  fn();
+  const nw = $('#v-' + VIEW); if (!nw || nw === old) return;
+  const top = back ? old : nw, under = back ? nw : old, to = f && find5(id, VIEW);
+  old.hidden = false; const y0 = old.scrollTop; // l'écran quitté reste dessous (ou dessus) le temps du mouvement
+  top.classList.add('top5'); under.classList.add('und5');
+  const b = to && shown5(to) ? rect5(to) : null, p = sp5(0, draw);
+  if (f && b) { f.style.cssText = 'left:' + b.x + 'px;top:' + b.y + 'px;width:' + b.w + 'px;height:' + b.h + 'px'; document.body.append(f); hide5(src); hide5(to); }
+  const up = b || !back ? $$('.page > :not(.f5c):not(:has(.f5c)), .shtx, .stx, .evh2, .hxname, .hxst, .hxb, .ctacts', top).filter((e) => !(to && e.contains(to)) && !(src && e.contains(src))).slice(0, 14) : [];
+  const roots = up.filter((e) => !up.some((x) => x !== e && x.contains(e)));
+  function draw() {
+    const k = clamp5(p.v, 0, 1), q = back ? 1 - k : k; // q : à quel point la fiche est là
+    top.style.opacity = clamp5(q * 2, 0, 1);
+    if (f && b) f.style.transform = 'translate(' + lerp5(from.x - b.x, 0, p.v) + 'px,' + lerp5(from.y - b.y, 0, p.v) + 'px) scale(' + lerp5(from.w / b.w, 1, p.v) + ',' + lerp5(from.h / b.h, 1, p.v) + ')';
+    const o = clamp5((q - .3) / .7, 0, 1), t = q === 1 ? '' : 'translateY(' + (1 - q) * 28 + 'px)';
+    for (const e of roots) { e.style.opacity = o === 1 ? '' : o; e.style.transform = t; }
+  }
+  const me = ANI5 = { f, end() { LIVE5.delete(p); if (f) f.remove(); show5(); for (const e of roots) { e.style.opacity = ''; e.style.transform = ''; } top.style.opacity = ''; top.classList.remove('top5'); under.classList.remove('und5'); if (VIEW !== oldV) old.hidden = true; } };
+  draw(); run5(p, 1, { r: back ? .36 : .42, done() { if (ANI5 === me) stop5(); } });
+}
+/* La lecture : la couverture s'avance, puis s'ouvre comme un vrai livre sur la planche. Depuis l'Accueil, c'est la case qui se déplie jusqu'à son cadre. */
+const READY5 = () => S.view && S.cur && S.cvEl && S.cvEl.width > 20 || VIEW === 'read' && S.mode === 'text' && window.TV && TV.bk;
+function pageRect5(w, h) { const W = innerWidth, H = innerHeight, m = Math.min(14, W * .025), z = Math.min((W - 2 * m) / w, (H - 2 * m) / h); return { x: (W - w * z) / 2, y: (H - h * z) / 2, w: w * z, h: h * z }; }
+function holeRect5() { const r = S.view && S.cur ? rect5($('#hole')) : null; return r && r.w > 20 ? r : null; }
+const SHAPE5 = () => (innerWidth >= 700 ? [.22, 0, 1, 0, 1, 1, 0, 1] : (() => { const c = $('#v-home .u5art'), m = c && getComputedStyle(c).clipPath.match(/polygon\(([^)]+)\)/); const v = m ? m[1].split(',').flatMap((x) => x.trim().split(/\s+/).map((n) => parseFloat(n) / 100)) : []; return v.length === 8 && v.every((n) => n >= 0 && n <= 1) ? v : [0, 0, 1, 0, 1, 1, 0, .86]; })());
+const poly5 = (a, b, k) => 'polygon(' + a.map((v, i) => lerp5(v, b[i], k) * 100 + '%').reduce((s, v, i) => s + (i % 2 ? ' ' : i ? ',' : '') + v, '') + ')', FULL5 = [0, 0, 1, 0, 1, 1, 0, 1];
+function flyRead5(fn, src) {
+  const from = rect5(src), une = src.matches('.u5art'), f = face5(src), img = $('img', f), old = $('#v-' + VIEW);
+  fn(); if (VIEW !== 'read') return;
+  const rd = $('#reader'), stg = $('#stage'); old.hidden = false; old.classList.add('und5');
+  const nw = (img && img.naturalWidth) || from.w, nh = (img && img.naturalHeight) || from.h, b = pageRect5(nw, nh);
+  // la planche derrière la couverture attend d'être prête ; en attendant, la couverture reste fermée, posée à sa place
+  f.classList.add('rd5'); f.style.cssText = 'left:' + b.x + 'px;top:' + b.y + 'px;width:' + b.w + 'px;height:' + b.h + 'px'; rd.append(f); hide5(src); stg.style.opacity = 0;
+  const p = sp5(0, draw), o = sp5(0, draw), S0 = SHAPE5(); let wait = 0, box = b, t0 = performance.now();
+  function draw() {
+    const k = clamp5(p.v, 0, 1); rd.style.background = 'rgba(0,0,0,' + clamp5(k * 1.6, 0, 1) + ')'; for (const c of ['#rtop', '#rbot', '#rclose']) $(c).style.opacity = clamp5((k - .5) * 2, 0, 1);
+    // la case garde ses proportions : elle est recadrée au départ, entière à l'arrivée
+    const s0 = Math.max(from.w / b.w, from.h / b.h), sc = lerp5(s0, 1, p.v), cx = lerp5(from.x + from.w / 2, b.x + b.w / 2, p.v), cy = lerp5(from.y + from.h / 2, b.y + b.h / 2, p.v);
+    const q = clamp5(o.v, 0, 1);
+    f.style.transform = 'translate(' + (cx - b.x - b.w / 2) + 'px,' + (cy - b.y - b.h / 2) + 'px) scale(' + sc + ')' + (!une && q ? ' perspective(' + b.w * 4 + 'px) rotateY(' + -q * 125 + 'deg)' : '');
+    if (une) { // la découpe en biais de l'Accueil s'ouvre en rectangle
+      const vw = from.w / (b.w * s0), vh = from.h / (b.h * s0), S1 = S0.map((v, i) => i % 2 ? .5 + (v - .5) * vh : .5 + (v - .5) * vw); f.style.clipPath = poly5(S1, FULL5, clamp5(p.v, 0, 1)); f.style.opacity = 1 - q;
+    } else { f.style.transformOrigin = q ? '0 50%' : '50% 50%'; f.style.opacity = clamp5((1 - q) * 5, 0, 1); }
+    stg.style.opacity = q > 0 ? 1 : 0;
+  }
+  const me = ANI5 = { end() { LIVE5.delete(p); LIVE5.delete(o); clearInterval(wait); f.remove(); show5(); stg.style.opacity = ''; rd.style.background = ''; for (const c of ['#rtop', '#rbot', '#rclose']) $(c).style.opacity = ''; old.classList.remove('und5'); if (VIEW !== old.id.slice(2)) old.hidden = true; } };
+  draw(); run5(p, 1, { r: .5 });
+  wait = setInterval(() => {
+    if (ANI5 !== me) { clearInterval(wait); return; }
+    if (VIEW !== 'read') { stop5(); return; }
+    if (p.v < .82 || !(READY5() || performance.now() - t0 > 20000)) return;
+    clearInterval(wait); run5(o, 1, { r: une ? .3 : .55, done() { if (ANI5 === me) stop5(); } });
+  }, 40);
+}
+// Fermer : la planche rapetisse vers sa couverture, qui se referme dessus ; sur l'Accueil, la case reprend sa place en biais
+function flyClose5(fn, id, v) {
+  const cv = S.cvEl, text = S.mode === 'text'; let snap = null, from = holeRect5();
+  if (!text && from && cv && cv.width > 20) try {
+    const g = S.mode === 'panel' && S.cur.list && S.cur.list[S.panel] || { x: 0, y: 0, w: cv.width, h: cv.height }, w = Math.min(900, Math.round(g.w)); snap = document.createElement('canvas'); snap.width = w; snap.height = Math.round(w * g.h / g.w); snap.getContext('2d').drawImage(cv, g.x, g.y, g.w, g.h, 0, 0, snap.width, snap.height);
+  } catch (e) { snap = null; }
+  const pull = PULL5.y || 0; if (from && pull && !PULL5.on) from = { ...from };
+  fn(); if (VIEW === 'read') return;
+  if (VIEW === 'home') une5Paint();
+  const to = snap ? find5(id, VIEW) : null; if (!to || !shown5(to)) { const m = $('#v-' + VIEW); if (m && m.animate) m.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease' }); return; }
+  const une = to.matches('.u5art'), b = rect5(to), f = document.createElement('div'); f.className = 'fly55 cl5'; f.append(snap);
+  if (!une) { const ra = b.w / b.h, w = Math.max(from.w, from.h * ra), h = w / ra; snap.style.cssText = 'position:absolute;left:' + (w - from.w) / 2 + 'px;top:' + (h - from.h) / 2 + 'px;width:' + from.w + 'px;height:' + from.h + 'px'; from = { x: from.x + (from.w - w) / 2, y: from.y + (from.h - h) / 2, w, h }; }
+  let lid = null; if (!une) { lid = face5(to); lid.className = 'lid5'; f.append(lid); }
+  f.style.cssText = 'left:' + from.x + 'px;top:' + from.y + 'px;width:' + from.w + 'px;height:' + from.h + 'px'; const dim = document.createElement('div'); dim.className = 'dim5'; document.body.append(dim, f); hide5(to);
+  const S0 = SHAPE5(), p = sp5(0, draw), s1 = Math.max(b.w / from.w, b.h / from.h), vw = b.w / (from.w * s1), vh = b.h / (from.h * s1), S1 = (une ? S0 : FULL5).map((x, i) => i % 2 ? .5 + (x - .5) * vh : .5 + (x - .5) * vw);
+  function draw() {
+    const k = p.v, c = clamp5(k, 0, 1); dim.style.opacity = 1 - clamp5(c * 1.4, 0, 1);
+    f.style.transform = 'translate(' + lerp5(0, b.x + b.w / 2 - from.x - from.w / 2, k) + 'px,' + lerp5(0, b.y + b.h / 2 - from.y - from.h / 2, k) + 'px) scale(' + lerp5(1, s1, k) + ')';
+    if (!lid) f.style.clipPath = poly5(FULL5, S1, c);
+    if (lid) { const q = clamp5((c - .1) / .75, 0, 1); lid.style.transform = 'perspective(' + from.w * 4 + 'px) rotateY(' + -(1 - q) * 125 + 'deg)'; lid.style.opacity = clamp5(q * 5, 0, 1); }
+  }
+  const me = ANI5 = { end() { LIVE5.delete(p); f.remove(); dim.remove(); show5(); } };
+  draw(); run5(p, 1, { r: .42, v: v || 0, done() { if (ANI5 === me) stop5(); } });
+}
+const PULL5 = { y: 0, on: false };
 const _transition5 = transition;
 transition = function (kind, fn) {
+  const live = ANI5 && ANI5.f && ANI5.f.isConnected ? rect5(ANI5.f) : null; stop5(); FLY.live = live; // interrompue, la couverture repart d'où elle est
   const opening = kind === 'push' || kind === 'open', closing = kind === 'pop' || kind === 'close';
-  if (reduced || !document.startViewTransition || document.hidden || (!opening && !closing)) { _transition5(kind, fn); return; }
+  if (reduced || document.hidden || (!opening && !closing)) { _transition5(kind, fn); return; }
   const from = VIEW; let src = null, id = '';
   if (opening) {
     src = performance.now() - FLY.at < 700 && shown5(FLY.el) ? FLY.el : null; id = idOf5(src);
     FLY.stack.push(id); if (FLY.stack.length > 40) FLY.stack.shift();
-  } else {
-    id = FLY.stack.pop() || ''; if (from === 'read' && S.tome) id = S.tome.id;
-    src = id ? find5(id, from) : null; if (src && from !== 'read' && !shown5(src)) src = null;
-  }
+  } else { id = FLY.stack.pop() || ''; if (from === 'read' && S.tome) id = S.tome.id; src = id && from !== 'read' ? find5(id, from) : null; if (src && !shown5(src)) src = null; }
   FLY.el = null;
-  if (!src || !id) { _transition5(kind, fn); return; }
-  const root = document.documentElement, unname = () => { for (const el of $$('.fly5, .fly5r')) el.classList.remove('fly5', 'fly5r'); }, clear = () => { unname(); root.classList.remove('vt5', 'vt5r'); };
-  const rd = kind === 'open' || from === 'read', nm = rd ? 'fly5r' : 'fly5'; // vers la lecture, la couverture devient la page elle-même
-  clear(); if (src.id !== 'reader') src.classList.add(nm);
-  _transition5(kind, () => {
-    unname();
-    fn();
-    const to = find5(id, VIEW);
-    if (to && (to.id === 'reader' || shown5(to))) { root.classList.add('vt5'); root.classList.toggle('vt5r', rd); if (to.id !== 'reader') to.classList.add(nm); }
-  });
-  clearTimeout(FLY.t); FLY.t = setTimeout(clear, 700);
+  try {
+    if (from === 'read') { flyClose5(fn, id); return; }
+    if (kind === 'open') { if (src && id) flyRead5(fn, src); else { fn(); const r = $('#reader'); if (VIEW === 'read' && r.animate) r.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease' }); } return; }
+    flyPage5(fn, src && id ? src : null, id, closing);
+  } catch (e) { stop5(); if (VIEW === from) fn(); console.warn(e); }
 };
+// La sélection de la barre glisse d'un onglet à l'autre
+function pill5(sel, box) {
+  const el = $(sel + ' ' + box); if (!el) return; let i = $('.ind5', el); if (!i) { i = document.createElement('i'); i.className = 'ind5'; el.prepend(i); }
+  const c = $('[aria-current="page"]', el); if (!c || !c.offsetWidth) { i.style.opacity = 0; return; }
+  const first = i.style.width === ''; if (first) i.style.transition = 'none'; i.style.opacity = 1; i.style.width = c.offsetWidth + 'px'; i.style.transform = 'translateX(' + c.offsetLeft + 'px)'; if (first) { void i.offsetWidth; i.style.transition = ''; }
+}
+const PILLX5 = {};
+const pills5 = () => { for (const [a, b] of [['#tabs', '.tpill'], ['#side', '.ctnav']]) { const el = $(a + ' ' + b); if (!el) continue; const old = PILLX5[a]; if (!$('.ind5', el) && old) { const i = document.createElement('i'); i.className = 'ind5'; i.style.cssText = old; el.prepend(i); void i.offsetWidth; } pill5(a, b); const i = $('.ind5', el); if (i) PILLX5[a] = i.style.cssText; } };
+{ const a = renderTabs, b = renderSide; const strip = (sel) => { const i = $(sel + ' .ind5'); if (i) i.remove(); }; renderTabs = function () { strip('#tabs'); a(); pills5(); }; renderSide = function () { strip('#side'); b(); pills5(); }; }
+addEventListener('resize', () => { for (const i of $$('.ind5')) i.style.transition = 'none'; pills5(); requestAnimationFrame(() => { for (const i of $$('.ind5')) i.style.transition = ''; }); });
+requestAnimationFrame(pills5); if (document.fonts && document.fonts.ready) document.fonts.ready.then(pills5);
+
+/* Tirer une fiche vers le bas pour la fermer : elle suit le doigt, puis repart avec son élan */
+{
+  let g = null; const PV = ['series', 'event', 'guide', 'hero', 'coll', 'arc', 'fiche', 'shelf'];
+  const main = $('#main'), hist = [], vel = () => { const a = hist[0], b = hist[hist.length - 1]; return a && b && b[1] > a[1] && performance.now() - b[1] < 80 ? (b[0] - a[0]) / (b[1] - a[1]) * 1000 : 0; };
+  main.addEventListener('touchstart', (e) => { g = null; if (e.touches.length !== 1 || !PV.includes(VIEW) || $('.sheet')) return; const v = $('#v-' + VIEW); if (v.scrollTop > 0) return; g = { v, x: e.touches[0].clientX, y: e.touches[0].clientY, on: false }; hist.length = 0; }, { passive: true });
+  main.addEventListener('touchmove', (e) => {
+    if (!g) return; const x = e.touches[0].clientX, y = e.touches[0].clientY, dx = x - g.x, dy = y - g.y;
+    if (!g.on) { if (dy > 9 && dy > Math.abs(dx) * 1.2 && g.v.scrollTop <= 0) { g.on = true; g.y = y; g.v.classList.add('pull5'); } else if (Math.abs(dx) > 9 || dy < -7) { g = null; return; } else return; }
+    if (e.cancelable) e.preventDefault(); hist.push([y, performance.now()]); while (hist.length > 2 && performance.now() - hist[0][1] > 90) hist.shift();
+    g.d = Math.max(0, y - g.y); g.v.style.transform = 'translateY(' + g.d + 'px)'; g.v.style.opacity = 1 - clamp5(g.d / innerHeight, 0, .6);
+  }, { passive: false });
+  const end = () => {
+    if (!g || !g.on) { g = null; return; } const v = g.v, d = g.d || 0, sp = vel(); g = null;
+    const clear = () => { v.style.transform = ''; v.style.opacity = ''; v.classList.remove('pull5'); };
+    if (d > 130 || sp > 650) { leave(); setTimeout(clear, 460); return; }
+    const s = sp5(d, () => { v.style.transform = 'translateY(' + s.v + 'px)'; v.style.opacity = 1 - clamp5(s.v / innerHeight, 0, .6); }); run5(s, 0, { r: .3, v: sp, done: clear });
+  };
+  main.addEventListener('touchend', end); main.addEventListener('touchcancel', end);
+}
 
 /* ---------- 3. Livres audio en plein écran : pochette et texte ---------- */
 LF_STYLES.unshift(['split', 'Pochette et texte']);
@@ -204,7 +337,7 @@ showView = function (v) { _showView5b(v); requestAnimationFrame(() => sub5At(nul
 comicsEditBody = function (list) {
   const sub = (route() || {}).sub;
   if (sub === 'events') return events5();
-  if (sub === 'runs') return runTiles(list) || '<div class="empty"><h2>Pas encore de run</h2><span>Quand une série de ton Drive suit un auteur (« Venom par Donny Cates »), elle apparaît ici.</span></div>';
+  if (sub === 'runs') return runs5(list) || '<div class="empty"><h2>Pas encore de run</h2><span>Quand une série de ton Drive suit un auteur (« Venom par Donny Cates »), elle apparaît ici.</span></div>';
   return '<section class="ctsec">' + secHead('Guides de lecture') + '<div class="coltiles row5">' + guideTiles() + '</div></section>' + comicsBody(list, true).join('') +
     '<section class="ctsec">' + secHead('Collections') + '<div class="coltiles">' + collTiles() + '</div></section>';
 };
@@ -327,3 +460,105 @@ guideTiles = function () {
   gt5 = { k: h, h: d.innerHTML }; return gt5.h;
 };
 for (const b of $$('#rDir button')) b.textContent = b.dataset.dir === 'rtl' ? 'Manga' : 'BD';
+
+/* ---------- Runs répartis sur plusieurs dossiers (« Spider-Man par Dan Slott » : Superior, Spider-Verse, Amazing 2015, Legacy…) ----------
+   On part de la liste des numéros de chaque run sur la fiche du héros, et on regarde ce que tu en as dans tout ton Drive. */
+// Les numéros américains de chaque album, là où tes fichiers sont des numéros à l'unité ; l'année évite de confondre deux séries du même nom
+const RUNC5 = { 'spider-man_par_dan_slott': [
+  [/^Spider-Man (Hors Série )?n°/, '', '2011', (it) => { const n = it[1].match(/(\d+)$/)[1], x = typeof evmPick === 'function' && evmPick((/Hors/.test(it[1]) ? 'sm.2h:' : 'sm.2:') + n)[0]; return x && x.t; }], [/^All-New Amazing Spider-Man Tome 1/, 'Amazing Spider-Man #1-5', '2015'], [/^All-New Amazing Spider-Man Tome 2/, 'Amazing Spider-Man #6-11', '2015'],
+  [/^All-New Amazing Spider-Man Tome 3/, 'Amazing Spider-Man #12-15', '2015'], [/^All-New Amazing Spider-Man Tome 4/, 'Amazing Spider-Man #16-19', '2015'], [/^All-New Amazing Spider-Man Tome 5/, 'Amazing Spider-Man #20-24, The Clone Conspiracy #1-5', '2015–2016'],
+  [/^All-New Amazing Spider-Man Tome 6/, 'Amazing Spider-Man #25-28', '2015'], [/^Amazing Spider-Man Tome 1: La chute/, 'Amazing Spider-Man #29-32, Amazing Spider-Man #789-791', '2015–2017'], [/^Amazing Spider-Man Tome 2: Fin/, 'Amazing Spider-Man #794-801', '2015–2018'],
+  [/^Superior Spider-Man/, '', '2013', (it) => { const n = (it[1].match(/Tome (\d+)/) || [])[1], s = own5(/^(the )?superior spider-?man$/i); return s && s.tomes.find((t) => new RegExp('(^|\\D)0*' + n + '(\\D|$)').test(t.title)); }], [/^Spider-Man: Spider-Verse/, '', '2014', () => own5(/^spider-?verse \(slott\)/i)] ] };
+const own5 = (re) => _partAll('comics').find((x) => re.test(x.title.trim()));
+const _matchItem5 = matchItem;
+matchItem = function (it, years) {
+  if (it[4]) { const x = it[4](it); if (x && x.tomes && x.tomes.length) return { s: x, t: nextTome(x).t, st: 'have', list: x.tomes.slice() }; if (x && !x.tomes) return { t: x, st: 'have', list: [x] }; }
+  return _matchItem5(it, it[3] || years);
+};
+let RUNS5 = { k: null, l: [] };
+// « Avengers (Hickman) » ne compte pas pour le run de Jason Aaron : le nom entre parenthèses d'un dossier est celui de son auteur
+let AUT5 = null;
+function signed5(s) {
+  if (!AUT5) { AUT5 = new Set(); for (const r of CT_RUNS) for (const w of nrmT((r[1].match(/\spar\s+(.+)$/i) || [])[1]).split(' ')) if (w.length > 3) AUT5.add(w); for (const d of Object.values(CT_HEROES)) for (const e of d.e) for (const x of e[2]) for (const w of nrmT((x[1].match(/\spar\s+(.+)$/i) || [])[1]).split(' ')) if (w.length > 3) AUT5.add(w); }
+  const t = s ? s.title : '', m = t.match(/\(([^)\d]+)\)/) || t.match(/\spar\s+(.+)$/i);
+  return m ? nrmT(m[1]).split(' ').filter((w) => AUT5.has(w)) : [];
+}
+function heroRuns5() {
+  if (RUNS5.k === LIBSIG) return RUNS5.l;
+  const seen = new Set(), l = [];
+  if (typeof CT_HEROES !== 'undefined') for (const [hero, d] of Object.entries(CT_HEROES)) for (const era of d.e) for (const [y, title, c] of era[2]) {
+    const m = title.match(/^(.+?)\s+par\s+(.+)$/i), k = nrmT(title); if (!m || !c || seen.has(k)) continue; seen.add(k);
+    const own = runOwn5(y, title, c); if (!own) continue;
+    l.push({ title, hero, y, c, ...own });
+  }
+  l.sort((a, b) => b.files.length - a.files.length);
+  RUNS5 = { k: LIBSIG, l }; return l;
+}
+function runOwn5(y, title, c) {
+  const ds = [...c.matchAll(/\((\d{4})\)/g)].map((x) => +x[1]).filter((x) => x >= y - 1), yr = [y, Math.max(y, ...ds) + 4];
+  const au = title.replace(/^.*?\spar\s+/i, '').split(/\s*(?:\/|&|,|\bet\b)\s*/).map((x) => x.trim().split(' ').pop()).filter(Boolean);
+  const m = hxIssues(c, yr, au); if (!m) return null;
+  let tot = 0; for (const p of c.split('|')) tot += issuesOf(p.replace(/\s*\(\d{4}\)/, '')).length;
+  const folders = m.sers.map((id) => LIB.series.find((s) => s.id === id)).filter(Boolean), whole = folders.filter((s) => m.names.includes(s.title));
+  if (!whole.length && !(m.n >= 3 && m.n >= tot * .2)) return null;
+  const aw = nrmT(title.replace(/^.*?\spar\s+/i, '')).split(' '), other = (s) => { const w = signed5(s); return w.length > 0 && !w.some((x) => aw.includes(x)); };
+  const files = [...new Set([...whole.flatMap((s) => s.tomes), ...runFiles5(c, yr)])].filter((t) => !other(seriesOf(t.s)));
+  const keep = folders.filter((s) => !other(s)), wh = keep.filter((s) => whole.includes(s));
+  if (!files.length || (!wh.length && !(files.length >= 3 && files.length >= tot * .2))) return null;
+  return { files, folders: keep, tot, yr };
+}
+// Les numéros du run que tu as, dans l'ordre des séries
+function runFiles5(c, yr) {
+  const G = guideIndex(), out = [];
+  for (const line of c.split('|')) {
+    const vy = +(line.match(/\((\d{4})\)/) || [])[1] || 0;
+    for (const [ser, num] of issuesOf(line.replace(/\s*\(\d{4}\)/, ''))) {
+      let best = null, bd = 3;
+      for (const t of new Set([...(G.keys.get(ser + '|i|' + num) || []), ...(G.byNum.get('i|' + num) || []).filter(([fs]) => serClose(fs, ser) && !stripEvP(fs)[0]).map((x) => x[1])])) { const d = hxDist(t, vy, yr); if (d < bd) { bd = d; best = t; } }
+      if (best) out.push(best);
+    }
+  }
+  return out;
+}
+function runs5(list) {
+  const one = new Set(), h0 = runTiles(list), d = document.createElement('template'); d.innerHTML = h0;
+  const tiles = [...d.content.querySelectorAll('.coltile')]; for (const t of tiles) one.add(nrmT($('.ctn2 b', t).textContent));
+  const more = heroRuns5().filter((r) => !one.has(nrmT(r.title))).map((r) => '<button class="coltile press" data-run5="' + esc(r.title) + '">' + bgCover(r.files[0], r.title, 'tl') + '<span class="ctn2"><b>' + esc(r.title) + '</b></span><span class="voir">' + plural(r.files.length, 'fichier') + ' dans ton Drive</span></button>');
+  if (!tiles.length && !more.length) return '';
+  return '<section class="ctsec">' + secHead('Tes runs') + '<div class="coltiles">' + tiles.map((x) => x.outerHTML).join('') + more.join('') + '</div></section>';
+}
+const _renderGuide5 = renderGuide;
+renderGuide = function (r) {
+  if (!r.run) { _renderGuide5(r); return; }
+  const v = $('#v-guide'), R = heroRuns5().find((x) => x.title === r.run); if (!R) { go({ v: 'lib', p: 'comics', sub: 'runs' }, true); return; }
+  SNK.length = 0;
+  const run = CT_RUNS.find((x) => nrmT(x[1]) === nrmT(R.title)), map = run && RUNC5[run[0]], years = R.yr[0] + '–' + R.yr[1];
+  let res;
+  if (run && map) {
+    const secs = runSecs(run).map(([n, y, note, items]) => [n, y, note, items.map((it) => { const x = map.find((m) => m[0].test(it[1])); return x ? ['', it[1], x[1], x[2], x[3]] : ['', it[1], it[2], years]; })]);
+    res = guideSections(secs, R.files, { compact: true });
+    PREFER = null;
+  } else {
+    // pas de liste d'albums : tes fichiers, dossier par dossier
+    let h = '', all = []; const by = new Map(); for (const t of R.files) { const a = by.get(t.s) || []; a.push(t); by.set(t.s, a); }
+    for (const [id, ts] of by) { const s = seriesOf(id), cells = ts.map((t, i) => ({ t, st: 'have', n: i + 1, title: t.title })); all.push(...cells); h += '<section class="ctsec gsect">' + secHead(esc(s ? s.title : R.title)) + snakeSlot(cells) + '</section>'; }
+    const cur = all.find((o) => POS[o.t.id] && !isDone(o.t, POS[o.t.id])) || all.find((o) => !(POS[o.t.id] && isDone(o.t, POS[o.t.id]))); if (cur) cur.on = true;
+    for (const sec of SNK) for (let i = 0; i < sec.length; i++) if (typeof sec[i] === 'object') sec[i] = frameCell(sec[i]);
+    res = { h, n: all.length, nd: 0, cur };
+  }
+  const cur = res.cur && res.cur.t, m = R.title.match(/^(.+?)\s+par\s+(.+)$/i);
+  v.innerHTML = navbar({ back: r.from || 'Comics', title: R.title }) + '<div class="page ctpage">' + bgCover(cur || R.files[0], R.title, 'bn tp') +
+    evHead(R.y, kick(esc('Run de ' + m[2])) + '<h1 class="pt evt">' + esc(R.title) + '</h1>',
+      '<div class="evst"><span><b>' + R.files.length + '</b>' + kick('fichiers dans ton Drive') + '</span>' + (res.nd ? '<span><b>' + (res.n - res.nd) + '</b>' + kick('albums sur ' + res.n) + '</span>' : '') + '</div>' +
+      (cur ? '<div class="ctacts"><button class="ctgo press" data-open="' + cur.id + '"><span class="gi">' + BOOKI + '</span><span class="bt">' + (POS[cur.id] ? 'Reprendre ' : 'Commencer ') + esc(run && map ? res.cur.title : tomeName(cur)) + '</span></button></div>' : '')) +
+    res.h + '<div class="gfootrow">' + '<button class="btn soft press" data-hero="' + esc(R.hero) + '"><span class="bt">Tout ' + esc(R.hero) + '</span></button>' + (run ? runCredit(run) : '') + '</div></div>';
+  hydrateCovers(v); fillSnakes(v); paintSegs(v);
+};
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-run5]'); if (b) go({ v: 'guide', run: b.dataset.run5, from: VIEW === 'hero' ? 'Personnage' : 'Comics' }); });
+
+/* ---------- Mini-lecteur : une croix pour le fermer. L'écoute s'arrête, ta place est gardée ; il revient quand tu relances la lecture ---------- */
+let miniOff5 = false;
+const _paintMini5 = paintMini;
+paintMini = function () { _paintMini5(); if (miniOff5) { $('#miniplayer').classList.remove('on'); document.body.classList.remove('has-mini'); } };
+AU.addEventListener('play', () => { miniOff5 = false; paintMini(); });
+$('#miniX5').addEventListener('click', (e) => { e.stopPropagation(); miniOff5 = true; if (!AU.paused) AU.pause(); savePos(); paintMini(); });

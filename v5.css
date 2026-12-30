@@ -82,16 +82,13 @@ body.has-mini .h5 { padding-bottom: calc(190px + env(safe-area-inset-bottom, 0px
 @media (min-width: 700px) and (max-width: 999px) { .ctsearch span { display: none; } .ctsearch { width: 44px; padding: 0; justify-content: center; } }
 
 /* ---------- Les couvertures qui voyagent ---------- */
-.fly5 { view-transition-name: fly5; }
-.fly5r { view-transition-name: reader; }
-:root.vt5r::view-transition-group(reader) { animation-duration: .42s; animation-timing-function: var(--fly5); z-index: 6; }
-:root.vt5r::view-transition-old(reader), :root.vt5r::view-transition-new(reader) { height: 100%; width: 100%; object-fit: cover; overflow: clip; }
-::view-transition-group(fly5) { animation-duration: .38s; animation-timing-function: var(--fly5); z-index: 5; }
-::view-transition-old(fly5), ::view-transition-new(fly5) { height: 100%; width: 100%; object-fit: cover; overflow: clip; }
-:root.vt5::view-transition-old(main) { animation: vt-fade-out .16s ease both !important; }
-:root.vt5::view-transition-new(main) { animation: vt-fade-in .26s ease both !important; }
-:root.vt5r::view-transition-old(reader) { animation: vt-fade-out .3s .08s ease both !important; }
-:root.vt5r::view-transition-new(reader) { animation: vt-fade-in .3s ease both !important; }
+.fly55 { position: fixed; z-index: 60; pointer-events: none; will-change: transform; transform-origin: 50% 50%; border-radius: 8px; overflow: hidden; } .fly55:not(.rd5):not(.cl5) { transform-origin: 0 0; box-shadow: 0 18px 44px rgba(0, 0, 0, .45); }
+.fly55 .cov, .lid5 .cov { width: 100% !important; height: 100% !important; aspect-ratio: auto !important; border-radius: inherit; } .fly55 > img, .fly55 > canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fly55.rd5 { z-index: 3; overflow: visible; backface-visibility: visible; } .fly55.cl5 { overflow: visible; border-radius: 0; } .lid5 { position: absolute; inset: 0; transform-origin: 0 50%; }
+.dim5 { position: fixed; inset: 0; z-index: 59; background: #000; pointer-events: none; }
+.view.top5 { z-index: 3; background: var(--bg); } .view.und5 { z-index: 1; pointer-events: none; } .pull5 { background: var(--bg); overflow: hidden; }
+.ind5 { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 27px; background: rgba(255, 255, 255, .17); transition: transform .28s var(--out5), width .28s var(--out5), opacity .16s ease; pointer-events: none; }
+.tpill, .ctnav { position: relative; } .tpill button, .ctnav button { position: relative; z-index: 1; } .tpill [aria-current="page"], .ctn[aria-current="page"], html[data-amb] .ctn[aria-current="page"] { background: none !important; }
 
 /* ---------- Livres audio : plein écran « Pochette et texte » ---------- */
 body.lfull #side { visibility: hidden; }
@@ -441,3 +438,23 @@ html[data-amb] .hch[aria-pressed="true"], .hch[aria-pressed="true"] { background
 
 @media (max-width: 699px) { .ctgo.sm > :not(.bt) { display: none !important; } .ctgo.sm .bt { grid-column: 1 / -1; margin: 0 !important; padding: 0 !important; text-align: center; } .ctgo.sm { display: inline-flex !important; } }
 .hxtabs, .hxtabs + * { box-shadow: none; } #v-hero .hxtabs { box-shadow: none !important; border: 0 !important; }
+
+/* Mini-lecteur : la pochette tient dans l'arrondi, la croix à droite */
+#miniplayer { padding: 0 6px 0 10px; } #miniplayer .mcov { width: 34px; } #miniplayer .mx5 { width: 40px; color: var(--muted); } #miniplayer .mx5 svg { width: 20px; height: 20px; }
+/* Boutons à choix : chacun la place de son texte, jamais l'un sur l'autre */
+.it .seg.sm, .panel .seg, .seg.ut { display: flex !important; } .it .seg.sm button, .panel .seg button, .seg.ut button { flex: 1 1 auto; min-width: max-content; width: auto; }
+.it.inline .lb { flex: 1 1 120px; min-width: 0; } .it.inline .seg.sm { flex: 0 0 auto; width: auto; max-width: 100%; }
+@media (max-width: 699px) { .it.inline .seg.sm { width: 100%; } .it.inline .lb { flex: none; } .it .seg.sm button { padding: 0 8px !important; } }
+@media (max-width: 380px) { .it .seg.sm button { padding: 0 5px !important; font-size: 13px; } .seg.ut.mhseg button { padding: 0 6px !important; font-size: 12.5px !important; } .seg.ut.mhseg button small { display: none; } .t5 { gap: 10px; } }
+@media (min-width: 700px) { .settings .it.inline { flex-wrap: wrap; row-gap: 10px; } }
+.gfootrow .ctlink, .ctlink { white-space: normal; text-align: left; line-height: 1.35; max-width: 100%; min-width: 0; overflow-wrap: anywhere; } .gfootrow { flex-wrap: wrap; }
+.t5 button, .t5 { min-width: 0; } .t5 b, .t5 small { overflow-wrap: anywhere; }
+@media (max-width: 360px) { #v-coll .btn, .acts .btn { white-space: normal; text-align: center; } #v-coll .btn .bt { white-space: normal; } }
+@keyframes sub5in { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: no-preference) { .sub5 button[aria-current]::after { animation: sub5in .22s var(--out5); } }
+
+.it.stack.inline .seg.sm, .it.stack.inline .seg.sm.narrow { width: auto; } @media (max-width: 699px) { .it.stack.inline .seg.sm, .it.stack.inline .seg.sm.narrow { width: 100%; } }
+@media (max-width: 440px) { .seg.ut, .seg.ut.mhseg { width: 100%; } .seg.ut button, .seg.ut.mhseg button { padding: 0 6px !important; font-size: 13px !important; } .seg.ut.mhseg button small { display: none; } }
+@media (max-width: 340px) { .seg.ut button { font-size: 12px !important; padding: 0 3px !important; } }
+@media (min-width: 700px) and (max-width: 860px) { .settings .it .seg.sm button { padding: 0 6px !important; font-size: 13px; } .settings .it.inline .seg.sm { width: 100% !important; } }
+@media (max-width: 340px) { .seg.ut.mhseg button { font-size: 11.5px !important; padding: 0 2px !important; letter-spacing: 0; } }
