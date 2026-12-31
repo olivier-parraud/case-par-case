@@ -111,27 +111,27 @@ function detectPx(px, big, cutName, k) {
     const [x0, y0, x1, y1] = c, w = x1 - x0, h = y1 - y0, d = new Uint8ClampedArray(w * h * 4);
     for (let y = 0; y < h; y++) d.set(px.data.subarray(((y + y0) * px.width + x0) * 4, ((y + y0) * px.width + x1) * 4), y * w * 4);
     const mv = (q) => [q[0] - x0, q[1] - y0, q[2] - x0, q[3] - y0];
-    r = findCells(d, w, h, P, sb.map((o) => ({ b: mv(o.b), t: mv(o.t), h: o.h })), true); const sl = r.slanted;
-    r = r.map((q) => [q[0] + x0, q[1] + y0, q[2] + x0, q[3] + y0]); r.slanted = sl;
+    r = findCells(d, w, h, P, sb.map((o) => ({ b: mv(o.b), t: mv(o.t), h: o.h })), true); const sl = r.slanted, hd = r.hold;
+    r = r.map((q) => [q[0] + x0, q[1] + y0, q[2] + x0, q[3] + y0]); r.slanted = sl; r.hold = hd;
   }
   if (!r || r.length < 2) r = findCells(px.data, px.width, px.height, P, sb);
-  return { boxes: r.map((b) => b.map((v) => v * k)), slanted: !!r.slanted, bub, gh: B.h * kb };
+  return { boxes: r.map((b) => b.map((v) => v * k)), slanted: !!r.slanted, bub, gh: B.h * kb, hold: r.hold };
 }
 // Le cadre intérieur d'une page entourée d'un aplat (noir, le plus souvent), si ce qui le borde est du papier d'une autre couleur
 function innerPage(d, W, H) {
   const lum = (x, y) => { const j = (y * W + x) * 4; return (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8; };
   const cs = [lum(2, 2), lum(W - 3, 2), lum(2, H - 3), lum(W - 3, H - 3)].sort((a, b) => a - b), bg = cs[1]; if (cs[2] - cs[1] > 20) return null;
   const same = (x, y) => Math.abs(lum(x, y) - bg) < 26;
-  const row = (y) => { let n = 0; for (let x = 0; x < W; x += 2) if (same(x, y)) n++; return n > W * 0.485; }, col = (x) => { let n = 0; for (let y = 0; y < H; y += 2) if (same(x, y)) n++; return n > H * 0.485; };
-  let x0 = 0, y0 = 0, x1 = W, y1 = H; while (y0 < H * 0.25 && row(y0)) y0++; while (y1 > H * 0.75 && row(y1 - 1)) y1--; while (x0 < W * 0.25 && col(x0)) x0++; while (x1 > W * 0.75 && col(x1 - 1)) x1--;
-  if (y0 + H - y1 + x0 + W - x1 < 6) return null;
-  // la couleur la plus présente juste à l'intérieur : du papier (clair ou noir, sans teinte), nettement différent du fond
-  const m = Math.max(3, Math.round(Math.min(W, H) * 0.012)), hist = new Uint32Array(17); let n = 0;
-  const take = (x, y) => { const j = (y * W + x) * 4, c = Math.max(d[j], d[j + 1], d[j + 2]) - Math.min(d[j], d[j + 1], d[j + 2]); n++; if (c < 34) hist[lum(x, y) >> 4]++; };
-  for (let k = 1; k < m; k++) { for (let x = x0; x < x1; x += 2) { take(x, y0 + k); take(x, y1 - 1 - k); } for (let y = y0; y < y1; y += 2) { take(x0 + k, y); take(x1 - 1 - k, y); } }
-  let q = 0; for (let v = 0; v < 16; v++) if (hist[v] + hist[v + 1] > hist[q] + hist[q + 1]) q = v;
-  const pl = (q + 1) * 16; if ((hist[q] + hist[q + 1]) / n < 0.4 || bg > 60 || pl < 205) return null;
-  return [x0, y0, x1, y1];
+  // rangée (ou colonne) du fond ; un filet gris égaré dans le noir est toléré, mais on s'arrête net au premier bord clair
+  const line = (n, at) => { let a = 0, w = 0, m = 0; for (let t = 0; t < n; t += 2) { const v = at(t); m++; if (Math.abs(v - bg) < 26) a++; else if (v > 170) w++; } return a > m * 0.97 ? 1 : w > m * 0.25 ? -1 : 0; };
+  const edge = (n, max, tol, at) => { let e = 0; for (let k = 0; k < max && k - e <= tol; k++) { const r = line(n, (t) => at(k, t)); if (r < 0) break; if (r) e = k + 1; } return e; };
+  const tl = Math.max(3, Math.round(H * 0.008)), y0 = edge(W, H * 0.25, tl, (k, t) => lum(t, k)), y1 = H - edge(W, H * 0.25, tl, (k, t) => lum(t, H - 1 - k)), x0 = edge(H, W * 0.25, tl, (k, t) => lum(k, t)), x1 = W - edge(H, W * 0.25, tl, (k, t) => lum(W - 1 - k, t));
+  if (y0 + H - y1 + x0 + W - x1 < 6 || bg > 60) return null;
+  // Un liseré de papier clair, même fin ou un peu de travers, longe presque tout le pourtour
+  const m = Math.max(4, Math.round(Math.min(W, H) * 0.018)), paper = (x, y) => { const j = (y * W + x) * 4; return lum(x, y) > 200 && Math.max(d[j], d[j + 1], d[j + 2]) - Math.min(d[j], d[j + 1], d[j + 2]) < 34; };
+  const side = (a, b, at) => { let n = 0, k = 0; for (let t = a; t < b; t += 2) { n++; for (let u = 0; u < m; u++) if (at(t, u)) { k++; break; } } return k / n; };
+  const sd = [side(x0, x1, (t, u) => paper(t, y0 + u)), side(x0, x1, (t, u) => paper(t, y1 - 1 - u)), side(y0, y1, (t, u) => paper(x0 + u, t)), side(y0, y1, (t, u) => paper(x1 - 1 - u, t))].sort((a, b) => a - b);
+  return sd[1] > 0.8 && sd[0] > 0.45 ? [x0, y0, x1, y1] : null;
 }
 function shrink(cv, W) {
   W = Math.min(W, cv.width); const H = Math.max(8, Math.round(cv.height * W / cv.width)), a = document.createElement('canvas'); a.width = W; a.height = H;
@@ -170,7 +170,7 @@ function findCells(d, W, H, P, bub, inner) { // inner : page détourée, dont le
   const take = (x, y) => { const i = y * W + x; samp.push(L[i]); csamp.push(C[i]); };
   for (let y = 0; y < H; y += 2) for (let x = 0; x < band; x++) { take(x, y); take(W - 1 - x, y); }
   for (let x = 0; x < W; x += 2) for (let y = 0; y < band; y++) { take(x, y); take(x, H - 1 - y); }
-  const hist = new Uint32Array(256); for (const v of samp) hist[v]++;
+  const hist = new Uint32Array(256); for (const v of samp) if (!inner || v > 200) hist[v]++;
   let bg = 0; for (let v = 1, best = 0; v < 256; v++) { const s = hist[v - 1] + hist[v] + (hist[v + 1] || 0); if (s > best) { best = s; bg = v; } }
   const near = samp.filter((v) => Math.abs(v - bg) <= 24);
   const dev = near.map((v) => Math.abs(v - bg)).sort((p, q) => p - q);
@@ -178,7 +178,7 @@ function findCells(d, W, H, P, bub, inner) { // inner : page détourée, dont le
   const paperC = csamp.slice().sort((p, q) => p - q)[csamp.length >> 1];
   // Couverture ou illustration pleine page : presque pas de papier sur les bords
   // (ou un décor clair qui touche les bords) : on cherche seulement des cadres nets, sur papier blanc
-  const noPaper = near.length / samp.length < 0.22 || (bg > 50 && bg < 205);
+  const noPaper = !inner && (near.length / samp.length < 0.22 || (bg > 50 && bg < 205));
   if (noPaper) bg = 252;
   const thr = noPaper ? 26 : Math.max(22, Math.min(60, 18 + mad * 3.5));
   const raw = new Uint8Array(N);
@@ -207,6 +207,26 @@ function findCells(d, W, H, P, bub, inner) { // inner : page détourée, dont le
   for (let y = 0; y < H; y++) { seed(0, y); seed(W - 1, y); }
   if (inner) { const m = Math.round(Math.min(W, H) * 0.02); for (let k = 1; k < m; k++) { for (let x = 0; x < W; x++) { seed(x, k); seed(x, H - 1 - k); } for (let y = 0; y < H; y++) { seed(k, y); seed(W - 1 - k, y); } } }
   while (qh < qt) { const i = q[qh++], x = i % W, y = (i - x) / W; if (x > 0) seed(x - 1, y); if (x < W - 1) seed(x + 1, y); if (y > 0) seed(x, y - 1); if (y < H - 1) seed(x, y + 1); }
+  // Gouttières très fines (deux ou trois points) : le fond continue le long des filets clairs, longs et droits, qui partent de lui
+  {
+    const lr = Math.round(Math.min(W, H) * (bg > 200 ? 0.055 : 0.1)), mt = Math.max(4, Math.round(H * 0.012)), hr = new Uint16Array(N), vr = new Uint16Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W;) { let e = x; while (e < W && !ink[y * W + e]) e++; for (let k = x; k < e; k++) hr[y * W + k] = e - x; x = e + 1; }
+    for (let x = 0; x < W; x++) for (let y = 0; y < H;) { let e = y; while (e < H && !ink[e * W + x]) e++; for (let k = y; k < e; k++) vr[k * W + x] = e - y; y = e + 1; }
+    const thin = (i) => !outer[i] && !ink[i] && ((hr[i] >= lr && vr[i] <= mt) || (vr[i] >= lr && hr[i] <= mt));
+    // Un filet blanc droit et long entre deux traits noirs est une gouttière, même enfermée entre d'autres cases
+    if (bg > 200) for (const vert of [true, false]) {
+      const A1 = vert ? H : W, B1 = vert ? W : H, at = vert ? (a, c) => a * W + c : (a, c) => c * W + a, run = vert ? vr : hr, thk = vert ? hr : vr, need = H * 0.2;
+      for (let c = 3; c < B1 - 3; c++) for (let a = 0; a < A1;) {
+        const i = at(a, c), n = run[i]; if (!n) { a++; continue; }
+        if (n >= need && !outer[i]) { let s0 = 0, s1 = 0; for (let k = a; k < a + n; k++) { const t = thk[at(k, c)]; if (t < 2 || t > mt) continue; let u = c, v = c; while (u > 0 && !ink[at(k, u)]) u--; while (v < B1 - 1 && !ink[at(k, v)]) v++; for (let z = u; z > Math.max(0, u - 4); z--) if (L[at(k, z)] < 80) { s0++; break; } for (let z = v; z < Math.min(B1, v + 4); z++) if (L[at(k, z)] < 80) { s1++; break; } }
+          let df = 0, th = 0; for (let k = a; k < a + n; k++) { df += Math.abs(L[at(k, c)] - bg); if (Math.abs(thk[at(k, c)] - thk[at(a + (n >> 1), c)]) <= 1) th++; }
+          if (s0 > n * 0.88 && s1 > n * 0.88 && df < n * 10 && th > n * 0.85) for (let k = a; k < a + n; k++) outer[at(k, c)] = 1; }
+        a += n;
+      }
+    }
+    qh = 0; qt = 0; for (let i = 0; i < N; i++) if (outer[i]) { const x = i % W; if ((x > 0 && !outer[i - 1]) || (x < W - 1 && !outer[i + 1]) || (i >= W && !outer[i - W]) || (i < N - W && !outer[i + W])) q[qt++] = i; }
+    while (qh < qt) { const i = q[qh++], x = i % W, y = (i - x) / W; for (let v = Math.max(0, y - 2); v <= Math.min(H - 1, y + 2); v++) for (let u = Math.max(0, x - 2); u <= Math.min(W - 1, x + 2); u++) { const k = v * W + u; if (thin(k) && qt < N) { outer[k] = 1; q[qt++] = k; } } }
+  }
   const mask = new Uint8Array(N);
   for (let i = 0; i < N; i++) mask[i] = outer[i] ? 0 : 1;
   const sum = integral(mask);
@@ -252,9 +272,11 @@ function findCells(d, W, H, P, bub, inner) { // inner : page détourée, dont le
   };
   let lnH = null, lnV = null, gtH = null, gtV = null;
   let fmH = null, fmV = null;
+  const prepFrames = () => { fmH = frameMap(true); fmV = frameMap(false); lnH = lines(true); lnV = lines(false); gtH = lines(true, 1); gtV = lines(false, 1); };
+  const white = (h, t, c0, c1) => { let n = 0; for (let k = c0; k < c1; k++) for (let z = -3; z < 4; z++) { const i = h ? (t + z) * W + k : k * W + t + z; if (i >= 0 && i < N && !ink[i]) { n++; break; } } return n > (c1 - c0) * 0.55; };
   // Le meilleur trait de séparation du bloc, s'il le traverse presque entièrement ; les bulles posées dessus ne comptent pas contre lui
   function splitFrame(b, S) {
-    if (!fmH) { fmH = frameMap(true); fmV = frameMap(false); lnH = lines(true); lnV = lines(false); gtH = lines(true, 1); gtV = lines(false, 1); }
+    if (!fmH) prepFrames();
     let best = null; const tj = Math.max(5, H * 0.012);
     const E = [true, false].map((h) => {
       const [x0, y0, x1, y1] = b, a0 = h ? y0 : x0, a1 = h ? y1 : x1, span = a1 - a0, len = h ? x1 - x0 : y1 - y0, lo = Math.max(4, Math.round(span * 0.08));
@@ -270,8 +292,19 @@ function findCells(d, W, H, P, bub, inner) { // inner : page détourée, dont le
       }
       return ends;
     });
+    // Une gouttière blanche entre par les deux côtés du bloc à la même hauteur ; un personnage la cache au milieu : c'est une vraie séparation
+    for (const h of [true, false]) {
+      const [x0, y0, x1, y1] = b, a0 = h ? y0 : x0, a1 = h ? y1 : x1, c0 = h ? x0 : y0, c1 = h ? x1 : y1, len = c1 - c0, lo = Math.max(4, (a1 - a0) * 0.08), sg = (h ? gtH : gtV).filter((l) => l.p > a0 + lo && l.p < a1 - lo && l.a1 > c0 && l.a0 < c1);
+      for (const l of sg) {
+        if (l.a0 > c0 + len * 0.07 + 3) continue;
+        const g = sg.filter((q) => Math.abs(q.p - l.p) < tj).sort((p, q) => p.a0 - q.a0); let e = c0, cov = 0; for (const q of g) { const s = Math.max(e, q.a0), t = Math.min(c1, q.a1); if (t > s) { cov += t - s; e = t; } }
+        if (e < c1 - len * 0.07 - 3 || cov < len * (g[0].a0 < c0 + len * 0.04 + 3 && e > c1 - len * 0.04 - 3 ? 0.6 : 0.8)) continue;
+        const p0 = Math.min(...g.map((q) => q.b0)), p1 = Math.max(...g.map((q) => q.b1)), sc = 1 + cov / len; if (!best || sc > best.sc) best = { h, c: Math.round((p0 + p1) / 2), sc, soft: false };
+      }
+    }
     // Un rectangle déjà net, où aucune gouttière n'entre : on ne le recoupe que sur un vrai trait, de bord à bord
-    const clean = !E[0].length && !E[1].length && S(b[0], b[1], b[2], b[3]) > rArea(b) * 0.985;
+    const ci = Math.round(H * 0.009), cb = [b[0] + ci, b[1] + ci, b[2] - ci, b[3] - ci]; // (le bord même du bloc peut garder un filet de gouttière, si la page est un peu de travers)
+    const clean = !E[0].length && !E[1].length && (S(b[0], b[1], b[2], b[3]) > rArea(b) * 0.985 || (cb[2] > cb[0] && cb[3] > cb[1] && S(...cb) > rArea(cb) * 0.994));
     for (const h of [true, false]) {
       const f = h ? fmH : fmV, [x0, y0, x1, y1] = b, a0 = h ? y0 : x0, a1 = h ? y1 : x1, span = a1 - a0, len = h ? x1 - x0 : y1 - y0, lo = Math.max(4, Math.round(span * 0.08));
       const on = (t) => (h ? f.S(x0, t, x1, t + 1) : f.S(t, y0, t + 1, y1)), op = (t) => (h ? f.O(x0, t, x1, t + 1) : f.O(t, y0, t + 1, y1));
@@ -288,15 +321,57 @@ function findCells(d, W, H, P, bub, inner) { // inner : page détourée, dont le
         if (!clean && v < need && v > 0.72) { let lg = 0; for (const l of h ? lnH : lnV) if (Math.abs(l.p - t) <= 2.5) { const u = Math.min(l.a1, h ? x1 : y1) - Math.max(l.a0, h ? x0 : y0); if (u > len * 0.13) lg += u; } if (lg > len * 0.62) need = 0.72; } // deux ou trois longs traits bien alignés
         if (v < need && v > 0.1 && ends.some((e) => Math.abs(e - t) < tj)) need = 0.1;
         if (v >= need && bub.some((o) => { const q = o.b, e = h ? [q[1], q[3], q[0], q[2]] : [q[0], q[2], q[1], q[3]]; return Math.min(Math.abs(e[0] - t), Math.abs(e[1] - t)) < tj * 0.8 && Math.min(e[3], h ? x1 : y1) - Math.max(e[2], h ? x0 : y0) > len * 0.6; })) need = 2; // le bord d'un cartouche n'est pas un bord de case
+        // sur papier blanc, un simple trait qui traverse un bloc net (porte, poteau) ne suffit pas : il faut du blanc le long du trait
+        if (clean && v >= need && bg > 205 && !noPaper && !white(h, t, h ? x0 : y0, h ? x1 : y1)) need = 2;
         if (t < a1 - lo && v >= need) { if (!run) run = { a: t, v: 0, c: t, soft: true }; if (v >= (op(t) > len * 0.12 ? 0.86 : 0.93) || need <= 0.1) run.soft = false; if (v > run.v) { run.v = v; run.c = t; run.d = t; } else if (v === run.v) run.d = t; run.b = t; continue; }
         if (run) { const c = Math.round((run.c + run.d) / 2), sc = run.v + (h ? 0.05 : 0); if (run.b - run.a < Math.max(H, W) * 0.045 && (!best || sc > best.sc)) best = { h, c, sc, soft: run.soft || clean }; run = null; }
       }
     }
     if (!best) return null;
     const [x0, y0, x1, y1] = b, two = best.h ? [[x0, y0, x1, best.c + 1], [x0, best.c, x1, y1]] : [[x0, y0, best.c + 1, y1], [best.c, y0, x1, y1]];
+    if (best.sc < 1.55 && two.some((s) => s[2] - s[0] < W * 0.085)) return null; // une bande aussi fine n'est une case que si une vraie gouttière la borde
     return two.every((s) => rArea(s) >= (best.soft ? N * (clean ? 0.045 : 0.035) : minA * 1.2) && s[2] - s[0] >= minW && s[3] - s[1] >= minH) ? two : null;
   }
 
+  // Une case plus étroite posée entre deux plus larges, sur le blanc : la silhouette du bloc se resserre des deux côtés à la même hauteur
+  function splitStep(b, h) {
+    const [x0, y0, x1, y1] = b, a0 = h ? y0 : x0, a1 = h ? y1 : x1, c0 = h ? x0 : y0, c1 = h ? x1 : y1, len = c1 - c0, n = a1 - a0, lo = new Int32Array(n), hi = new Int32Array(n), at = h ? (a, c) => a * W + c : (a, c) => c * W + a;
+    if (n < 40 || len < 40 || bg < 205 || noPaper) return null;
+    for (let a = 0; a < n; a++) { let u = c0, v = c1 - 1; while (u < c1 && !mask[at(a0 + a, u)]) u++; while (v > c0 && !mask[at(a0 + a, v)]) v--; lo[a] = u; hi[a] = v; }
+    const d = 4, jump = len * 0.05, win = Math.max(4, H * 0.016), cand = [];
+    const ev = []; for (const [arr, sg] of [[lo, 1], [hi, -1]]) { let last = -99; for (let a = d; a < n - d; a++) { const j = (arr[a + d] - arr[a - d]) * sg; if (Math.abs(j) > jump && a - last > d * 3) { let k = a, bj = Math.abs(j); for (let q = a; q < Math.min(n - d, a + d * 2); q++) { const z = Math.abs(arr[q + 1] - arr[q]); if (z > jump * 0.6) { k = q + 1; break; } } ev.push({ a: k, s: Math.sign(j), l: sg > 0, j: bj }); last = a; } } }
+    for (const p of ev) for (const q of ev) if (p.l && !q.l && p.s === q.s && Math.abs(p.a - q.a) <= win) {
+      const t = p.s > 0 ? Math.max(p.a, q.a) : Math.min(p.a, q.a); if (t < n * 0.05 || t > n * 0.95) continue;
+      cand.push({ t, s: p.s, sc: p.j + q.j });
+    }
+    for (const c of cand.sort((p, q) => q.sc - p.sc).slice(0, 4)) { const r = stepAt(b, h, c, lo, hi, at, d, jump); if (r) return r; }
+    return null;
+  }
+  function stepAt(b, h, best, lo, hi, at, d, jump) {
+    const [x0, y0, x1, y1] = b, a0 = h ? y0 : x0, a1 = h ? y1 : x1, c0 = h ? x0 : y0, c1 = h ? x1 : y1, len = c1 - c0, n = a1 - a0;
+    // côté étroit : son étendue, et son propre bord, un peu à l'intérieur de la case large s'il est posé dessus
+    const nar = best.s > 0 ? [best.t + d, Math.min(n, best.t + d + Math.round(H * 0.05))] : [Math.max(0, best.t - d - Math.round(H * 0.05)), best.t - d], mid = (arr) => Array.from(arr.subarray(nar[0], nar[1])).sort((p, q) => p - q)[(nar[1] - nar[0]) >> 1];
+    if (nar[1] - nar[0] < 6) return null;
+    const u = mid(lo), v = mid(hi) + 1; if (v - u < len * 0.2 || u - c0 < jump * 0.8 || c1 - v < jump * 0.8) return null;
+    if (!fmH) prepFrames();
+    const f = h ? fmH : fmV, m = (v - u) * 0.06, on = (t) => (h ? f.S(u + m | 0, t, v - m | 0, t + 1) : f.S(t, u + m | 0, t + 1, v - m | 0)) / ((v - m | 0) - (u + m | 0)); let e = a0 + best.t, bv = 0.45;
+    for (let k = 1; k < H * 0.05; k++) { const t = a0 + best.t - best.s * k; if (t <= a0 || t >= a1) break; const w = on(t); if (w > bv) { bv = w; e = t; } }
+    // la case large doit montrer son trait de bord, de part et d'autre de la case étroite
+    const rim = (p, q) => { let mx = 0; for (let t = Math.max(a0, a0 + best.t - 7); t < Math.min(a1, a0 + best.t + 8); t++) { let c = 0; for (let k = p; k < q; k++) for (let z = -1; z < 2; z++) { const i = at(t + z, k); if (i >= 0 && i < N && L[i] < 90) { c++; break; } } if (c > mx) mx = c; } return mx / Math.max(1, q - p); };
+    if (rim(c0 + 3, u - 3) < 0.7 || rim(v + 3, c1 - 3) < 0.7) return null;
+    const cut1 = a0 + best.t, wide = best.s > 0 ? (h ? [x0, y0, x1, cut1] : [x0, y0, cut1, y1]) : (h ? [x0, cut1, x1, y1] : [cut1, y0, x1, y1]);
+    const rest = best.s > 0 ? (h ? [x0, e, x1, y1] : [e, y0, x1, y1]) : (h ? [x0, y0, x1, e + 1] : [x0, y0, e + 1, y1]);
+    // le morceau étroit est isolé jusqu'à la prochaine marche ; ce qui suit repart en découpe
+    let k = best.t + best.s * d * 2; while (k > 0 && k < n && lo[k] > u - jump * 0.6 && hi[k] < v + jump * 0.6) k += best.s;
+    { let ok = 0, m = 0; for (let z = best.t + best.s * d; z > 0 && z < n && (z - k) * best.s < 0; z += best.s) { m++; if (Math.abs(lo[z] - u) < W * 0.008 && Math.abs(hi[z] + 1 - v) < W * 0.008) ok++; } if (ok < m * 0.75) return null; } // ses côtés sont droits : une case, pas une silhouette
+    const far = k <= 0 ? a0 : k >= n ? a1 : a0 + k, parts = [wide];
+    if (k <= 0 || k >= n) parts.push(h ? [u, rest[1], v, rest[3]] : [rest[0], u, rest[2], v]);
+    else { // la case étroite touche une autre case large : son bord de ce côté aussi
+      let e2 = far + best.s * Math.abs(e - cut1), b2 = 0.45; for (let z = 1; z < H * 0.05; z++) { const t = far + best.s * z; if (t <= a0 || t >= a1) break; const w = on(t); if (w > b2) { b2 = w; e2 = t; } }
+      const s0 = Math.min(e, e2), s1 = Math.max(e, e2) + 1; parts.push(h ? [u, s0, v, s1] : [s0, u, s1, v]); parts.push(best.s > 0 ? (h ? [x0, far, x1, y1] : [far, y0, x1, y1]) : (h ? [x0, y0, x1, far + 1] : [x0, y0, far + 1, y1]));
+    }
+    return parts.every((r) => rArea(r) >= minA * 1.2 && r[2] - r[0] >= minW && r[3] - r[1] >= minH) ? parts : null;
+  }
   const minGap = Math.max(2, Math.round(Math.min(W, H) * P.gap));
   const minW = W * 0.06, minH = H * 0.04, minA = N * P.minA, bigA = N * 0.25;
   function trim(b, S) {
@@ -373,7 +448,7 @@ function findCells(d, W, H, P, bub, inner) { // inner : page détourée, dont le
     if (depth < 10) {
       for (const tf of tols) {
         if (noPaper && tf > P.tol * 0.6) break;
-        if (onMask && tf > P.tol * 1.01 && !framed) { framed = true; const two = area > minA * 3 && splitFrame(b, S); if (two) { for (const s of two) cut(s, depth + 1, S, gap, out, M); return; } }
+        if (onMask && tf > P.tol * 1.01 && !framed) { framed = true; const two = area > N * 0.12 && (splitStep(b, true) || splitStep(b, false)) || (area > minA * 3 && splitFrame(b, S)); if (two) { for (const s of two) cut(s, depth + 1, S, gap, out, M); return; } }
         for (const axis of ['h', 'v']) {
           const segs = split(b, axis, tf, S, gap).filter((s) => (s[2] - s[0]) * (s[3] - s[1]) >= minA * (tf > 0.25 ? 1.5 : 0.5));
           if (segs.length > 1) { for (const s of segs) cut(s, depth + 1, S, gap, out, M); return; }
@@ -444,6 +519,12 @@ function findCells(d, W, H, P, bub, inner) { // inner : page détourée, dont le
     }
   }
   if (boxes.length < 2 || boxes.length > 40 || covered(boxes) < P.cover) return [];
+  // Tenue du découpage : part du contour des cases posée sur du papier ou sur un trait de cadre (les bords de la page ne comptent pas)
+  { let ok = 0, all = 0; const near = (h, t, c) => { for (let z = -4; z < 5; z++) { const i = h ? (t + z) * W + c : c * W + t + z; if (i >= 0 && i < N && (outer[i] || (fmH && (h ? fmH.Z : fmV.Z)[i]))) return 1; } return 0; };
+    for (const b of boxes) for (const h of [true, false]) for (const t of h ? [b[1], b[3]] : [b[0], b[2]]) { if (t < 5 || t > (h ? H : W) - 6) continue; for (let c = h ? b[0] : b[1]; c < (h ? b[2] : b[3]); c += 3) { all++; ok += near(h, t, c); } }
+    boxes.hold = all ? ok / all : 1; }
+  // Couverture, illustration : pas de texte, des bords qui ne tiennent pas ou presque rien de couvert ; la page reste entière
+  if (bub.length < 2 && (boxes.hold < 0.7 || covered(boxes) < 0.45)) return [];
   boxes.slanted = slanted; return boxes;
 }
 // Une case contenue dans une autre disparaît

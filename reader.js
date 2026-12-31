@@ -14,7 +14,7 @@ function freeCanvas(cv) { if (cv && cv !== S.cvEl) { cv.width = 1; cv.height = 1
 function getPage(i) {
   if (S.cache.has(i)) { const v = S.cache.get(i); S.cache.delete(i); S.cache.set(i, v); return v; }
   const src = S.src;
-  const p = (async () => { const cv = await src.render(i, targetWidth()); return { cv, det: await detectAsync(cv), list: null }; })();
+  const p = (async () => { const cv = await src.render(i, targetWidth()); const det = await detectAsync(cv); if (i === 0 && det.bub.length < 3) det.boxes = []; /* la couverture reste entière */ return { cv, det, list: null }; })();
   S.cache.set(i, p);
   p.catch(() => S.cache.delete(i));
   while (S.cache.size > CACHE_MAX) {
@@ -43,7 +43,7 @@ function relist(keep) { // même page, étapes refaites (écran tourné, sens ch
   pg.list = flatten(pg.det, S.rtl, pg.cv.width, pg.cv.height, readView()); S.panel = Math.max(0, pg.list.findIndex((r) => r.c <= c && r.c2 >= c));
 }
 let vwas = '';
-addEventListener('resize', () => { if (typeof VIEW === 'undefined' || VIEW !== 'read' || !S.cur || S.mode === 'text') return; const k = stage.clientWidth + 'x' + stage.clientHeight; if (k === vwas) return; vwas = k; relist(true); show(false); paintMini(false); });
+addEventListener('resize', () => { if (typeof VIEW === 'undefined' || VIEW !== 'read' || !S.cur || S.mode === 'text') return; const k = stage.clientWidth + 'x' + stage.clientHeight; if (k === vwas) return; vwas = k; relist(true); show(false); paintPageMini(false); });
 async function goPage(i, at, dir) {
   if (!S.src) return;
   i = Math.max(0, Math.min(S.src.numPages - 1, i));
@@ -67,7 +67,7 @@ async function goPage(i, at, dir) {
     const dx = dir ? (dir > 0 ? 1 : -1) * (S.rtl ? -1 : 1) * 36 : 0;
     flip.animate([{ opacity: 0, transform: 'translateX(' + dx + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }
-  paintMini(true);
+  paintPageMini(true);
   if (S.tome) setPos(S.tome.id, i, S.src.numPages);
   setTimeout(() => { if (S.src && tok === S.token && i + 1 < S.src.numPages) getPage(i + 1).catch(() => {}); }, 80);
 }
@@ -87,7 +87,7 @@ function show(anim) {
   if (!anim) { void layer.offsetWidth; layer.style.transition = ''; hole.style.transition = ''; }
   readerEl.classList.toggle('page-mode', S.mode === 'page' || pg.list.length < 2);
   updateReaderUI();
-  paintMini(false);
+  paintPageMini(false);
   placeSides();
 }
 let sharpEl = $('#sharp'), sharpTimer = 0, sharpTok = 0;
@@ -110,7 +110,7 @@ function scheduleSharp(r, s, anim) {
 
 /* Aperçu de la page (tablette) : où se trouve la case en cours */
 const mini = $('#mini'), miniCv = $('canvas', mini), miniBox = $('i', mini);
-function paintMini(redraw) {
+function paintPageMini(redraw) {
   const pg = S.cur; if (!pg || innerWidth < 700) return;
   if (redraw) {
     const w = 184, h = Math.round(pg.cv.height * w / pg.cv.width);
@@ -120,6 +120,8 @@ function paintMini(redraw) {
   const r = pg.list[S.panel] || { x: 0, y: 0, w: pg.cv.width, h: pg.cv.height };
   const k = 100 / pg.cv.width, kh = 100 / pg.cv.height;
   Object.assign(miniBox.style, { left: (r.x * k) + '%', top: (r.y * kh) + '%', width: (r.w * k) + '%', height: (r.h * kh) + '%' });
+  // L'aperçu s'efface quand la case passe dessous : il ne doit jamais cacher un dessin ou une bulle
+  const v = S.view; if (v) mini.classList.toggle('over', v.tx + (r.x + r.w) * v.s > mini.offsetLeft - 6 && v.ty + (r.y + r.h) * v.s > mini.offsetTop - 6 && v.ty + r.y * v.s < mini.offsetTop + mini.offsetHeight + 6);
 }
 
 function updateReaderUI() {
