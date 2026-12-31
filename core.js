@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '5.4.1';
+const VERSION = '5.5.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -57,7 +57,7 @@ function toast(msg, ms = 2800) {
 }
 
 /* Réglages de l'appli, gardés sur l'appareil */
-const SET_DEFAULT = { sync: true, mode: 'panel', dirManga: 'rtl', dirComics: 'ltr', anim: true, autoFs: false, hint: true, quality: 'std', cut: 'normal', keep: 2, wifi: false, theme: 'dark', paper: 'black',
+const SET_DEFAULT = { sync: true, mode: 'panel', dirManga: 'rtl', dirComics: 'ltr', anim: true, autoFs: false, hint: true, quality: 'std', cut: 'normal', closeup: true, keep: 2, wifi: false, theme: 'dark', paper: 'black',
   textSize: 20, textFont: 'serif', textJustify: false, speed: 1, transcribe: true, wordSync: true, asrModel: 'auto', skipBack: 15, skipFwd: 30 };
 const SET = { ...SET_DEFAULT, ...ls.get('cpc:set', {}) };
 function setSet(k, v) { SET[k] = v; ls.set('cpc:set', SET); }

@@ -855,6 +855,7 @@ function renderSettings() {
     segRow('dirManga', 'Sens des mangas', [['rtl', 'Manga'], ['ltr', 'BD']]) +
     segRow('dirComics', 'Sens des comics', [['rtl', 'Manga'], ['ltr', 'BD']]) +
     segRow('cut', 'Découpe des cases', [['large', 'Large'], ['normal', 'Normale'], ['fine', 'Fine']], CUT_TXT[SET.cut]) +
+    sw('closeup', 'S’approcher des petites bulles', 'Quand le texte d’une case reste trop petit à l’écran, un gros plan suit la case entière') +
     sw('anim', 'Glisser d’une case à l’autre', 'Petite animation entre deux cases') + sw('autoFs', 'Ouvrir en plein écran') + sw('hint', 'Montrer l’aide des gestes') +
     '</div><span class="foot">Le sens se règle aussi série par série, avec le bouton « BD / Manga » sur la page de la série et dans le lecteur.</span></div>';
   const livres = '<div class="group"><h2>Livres</h2><div class="cell">' +
@@ -917,6 +918,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['5.5.0', 'Case par case, refait : chaque case est montrée en entier, sans bulle coupée. Une bulle posée entre deux cases ? Les deux cases s’affichent ensemble. Les cases collées, les gouttières penchées, les pages à contour noir et les doubles pages sont bien mieux reconnues. Quand les barres sont affichées, la case se cale entre elles. Et si le texte reste trop petit (sur téléphone surtout), un gros plan sur les bulles suit la case entière : ça se règle dans Réglages, Lecture.'],
   ['5.4.1', 'Livres range tes sagas à part : Harry Potter et The Witcher ont chacun leur bloc, avec leurs tomes dans l’ordre.'],
   ['5.4.0', 'Chaque univers s’ouvre sur « À la une » : ta lecture en cours, des idées prises dans ton Drive et tes guides avec leur avancement. « Séries » réunit toutes tes séries, avec tes collections en filtres.'],
   ['5.3.1', 'Marvel, DC et Star Wars ont leur logo : sur les cases, en titre de leur page et dans les petites icônes du haut.'],

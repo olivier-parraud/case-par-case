@@ -547,7 +547,7 @@ async function bookCached(t) {
 }
 function bookAsk(msg, move) {
   if (!BOOKW.w) {
-    BOOKW.w = new Worker('booktext.js?v=' + VERSION);
+    BOOKW.w = new Worker('booktext.js?v=2');
     BOOKW.w.onmessage = (e) => { const m = e.data, q = BOOKW.wait.get(m.id); if (!q) return; if (m.paras) { q.paras(m.paras); return; } BOOKW.wait.delete(m.id); m.err ? q.rej(new Error(m.err)) : q.res(m); };
     BOOKW.w.onerror = () => { for (const q of BOOKW.wait.values()) q.rej(new Error('worker')); BOOKW.wait.clear(); BOOKW.w = null; };
   }

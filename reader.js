@@ -14,7 +14,7 @@ function freeCanvas(cv) { if (cv && cv !== S.cvEl) { cv.width = 1; cv.height = 1
 function getPage(i) {
   if (S.cache.has(i)) { const v = S.cache.get(i); S.cache.delete(i); S.cache.set(i, v); return v; }
   const src = S.src;
-  const p = (async () => { const cv = await src.render(i, targetWidth()); return { cv, det: detect(cv), list: null }; })();
+  const p = (async () => { const cv = await src.render(i, targetWidth()); return { cv, det: await detectAsync(cv), list: null }; })();
   S.cache.set(i, p);
   p.catch(() => S.cache.delete(i));
   while (S.cache.size > CACHE_MAX) {
@@ -30,6 +30,20 @@ function setRLoad(msg) {
   if (!msg) { el.hidden = true; return; }
   loadTimer = setTimeout(() => { $('span:last-child', el).textContent = msg; el.hidden = false; }, el.hidden ? 160 : 0);
 }
+// La place à l'écran, et la taille en dessous de laquelle des lettres ne se lisent plus (en points)
+const stageM = (vw) => Math.min(14, vw * 0.025);
+const readView = () => ({ w: stage.clientWidth, h: stage.clientHeight, m: stageM(stage.clientWidth), min: SET.closeup ? 7 : 0, good: 9.4 });
+// Barres affichées : la case se cale entre elles, rien n'est caché dessous
+function barInsets(vh) {
+  if (S.mode !== 'panel' || S.immersive || readerEl.classList.contains('bare')) return { t: 0, b: 0 };
+  const t = $('#rtop').offsetHeight, b = $('#rbot').offsetHeight; return { t: Math.min(t, vh * 0.16), b: Math.min(b, vh * 0.26) };
+}
+function relist(keep) { // même page, étapes refaites (écran tourné, sens changé) : on reste sur la même case
+  const pg = S.cur; if (!pg) return; const c = keep && pg.list && pg.list[S.panel] ? pg.list[S.panel].c : 1;
+  pg.list = flatten(pg.det, S.rtl, pg.cv.width, pg.cv.height, readView()); S.panel = Math.max(0, pg.list.findIndex((r) => r.c <= c && r.c2 >= c));
+}
+let vwas = '';
+addEventListener('resize', () => { if (typeof VIEW === 'undefined' || VIEW !== 'read' || !S.cur || S.mode === 'text') return; const k = stage.clientWidth + 'x' + stage.clientHeight; if (k === vwas) return; vwas = k; relist(true); show(false); paintMini(false); });
 async function goPage(i, at, dir) {
   if (!S.src) return;
   i = Math.max(0, Math.min(S.src.numPages - 1, i));
@@ -40,7 +54,7 @@ async function goPage(i, at, dir) {
   catch (e) { if (tok === S.token) { setRLoad(null); toast("Impossible d'afficher la page " + (i + 1) + '.'); } return; }
   if (tok !== S.token) return;
   setRLoad(null);
-  pg.list = flatten(pg.det, S.rtl, pg.cv.width, pg.cv.height);
+  pg.list = flatten(pg.det, S.rtl, pg.cv.width, pg.cv.height, readView());
   S.page = i; S.cur = pg;
   S.panel = at === 'last' ? pg.list.length - 1 : 0;
   if (S.cvEl !== pg.cv) {
@@ -61,10 +75,9 @@ function show(anim) {
   const pg = S.cur; if (!pg) return;
   const full = { x: 0, y: 0, w: pg.cv.width, h: pg.cv.height };
   const r = S.mode === 'page' ? full : (pg.list[S.panel] || full);
-  const vw = stage.clientWidth, vh = stage.clientHeight, m = Math.min(14, vw * 0.025);
-  const fitPage = Math.min((vw - 2 * m) / full.w, (vh - 2 * m) / full.h);
-  const s = Math.min((vw - 2 * m) / r.w, (vh - 2 * m) / r.h, fitPage * 4);
-  const tx = vw / 2 - (r.x + r.w / 2) * s, ty = vh / 2 - (r.y + r.h / 2) * s;
+  const vw = stage.clientWidth, m = stageM(vw), bar = barInsets(stage.clientHeight), vh = stage.clientHeight - bar.t - bar.b;
+  const s = Math.min((vw - 2 * m) / r.w, (vh - 2 * m) / r.h, maxScale(full.w, full.h, vw - 2 * m, vh - 2 * m));
+  const tx = vw / 2 - (r.x + r.w / 2) * s, ty = bar.t + vh / 2 - (r.y + r.h / 2) * s;
   hideSharp(); scheduleSharp(r, s, anim);
   const tr = anim ? '' : 'none';
   layer.style.transition = tr; hole.style.transition = tr;
@@ -111,9 +124,9 @@ function paintMini(redraw) {
 
 function updateReaderUI() {
   const text = S.mode === 'text' && TV.bk;
-  const n = text ? TV.count : S.src ? S.src.numPages : 1, k = S.cur ? S.cur.list.length : 1, cur = text ? TV.page : S.page;
+  const n = text ? TV.count : S.src ? S.src.numPages : 1, k = S.cur ? S.cur.list.length : 1, st = S.cur && S.cur.list[S.panel], cur = text ? TV.page : S.page;
   $('#pos').textContent = 'Page ' + (cur + 1) + ' / ' + n;
-  $('#count').textContent = text ? Math.round(100 * (cur + 1) / n) + ' %' : S.mode === 'page' || k < 2 ? plural(k, 'case') : 'Case ' + (S.panel + 1) + ' / ' + k;
+  $('#count').textContent = text ? Math.round(100 * (cur + 1) / n) + ' %' : S.mode === 'page' || k < 2 || !st || !st.n ? plural(st && st.n || k, 'case') : (st.c2 > st.c ? 'Cases ' + st.c + (st.c2 > st.c + 1 ? ' à ' : ' et ') + st.c2 : 'Case ' + st.c) + ' / ' + st.n;
   const rtl = S.rtl && !text;
   const sl = $('#slider'); sl.max = n; sl.value = cur + 1; sl.dir = rtl ? 'rtl' : 'ltr';
   sl.style.setProperty('--p', (n > 1 ? (cur / (n - 1)) * 100 : 100) + '%');
@@ -176,14 +189,17 @@ async function setMode(m) {
 function setRtl(v) {
   if (S.rtl === v) return;
   S.rtl = v; setRtlPref(S.tome && S.tome.s, v);
-  if (S.cur) { S.cur.list = flatten(S.cur.det, v, S.cur.cv.width, S.cur.cv.height); S.panel = 0; }
+  if (S.cur) relist(false);
   show(true);
   toast(v ? 'Sens manga : de droite à gauche' : 'Sens BD : de gauche à droite');
 }
 
 /* Commandes escamotables */
 let chromeT = 0;
-function showChrome(on) { readerEl.classList.toggle('bare', !on); clearTimeout(chromeT); if (on) requestAnimationFrame(() => { paintSegs(readerEl); markStrip(false); }); }
+function showChrome(on) {
+  const was = readerEl.classList.contains('bare'); readerEl.classList.toggle('bare', !on); clearTimeout(chromeT);
+  if (was === on && S.cur && S.cur.list && S.mode === 'panel' && !S.immersive && !zoomed()) show(true); // la case reprend toute la place, ou se cale entre les barres
+  if (on) requestAnimationFrame(() => { paintSegs(readerEl); markStrip(false); }); }
 function toggleChrome() { showChrome(readerEl.classList.contains('bare')); }
 function hideChromeSoon(ms) { clearTimeout(chromeT); if (S.immersive || readerEl.classList.contains('strip-open')) return; chromeT = setTimeout(() => showChrome(false), ms || 2600); }
 
@@ -191,7 +207,7 @@ function hideChromeSoon(ms) { clearTimeout(chromeT); if (S.immersive || readerEl
    (titre, toutes les pages sur une ligne, bouton pour sortir du plein écran) et la croix en haut à droite. */
 const canNativeFs = !!(document.documentElement.requestFullscreen) && !(IOS && innerWidth < 700);
 function enterFs() {
-  S.immersive = true; readerEl.classList.add('immersive'); showChrome(false);
+  S.immersive = true; readerEl.classList.add('immersive'); showChrome(false); if (S.cur && S.mode === 'panel' && !zoomed()) show(true);
   if (canNativeFs && !document.fullscreenElement) { try { const p = document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
   if (S.src && stripFor !== S.src) buildStrip();
   hint('Touche la planche pour voir les pages. Les bords noirs tournent les pages.', 2800);
