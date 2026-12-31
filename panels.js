@@ -275,7 +275,7 @@ function findCells(d, W, H, P, bub, inner) { // inner : page détourée, dont le
   const prepFrames = () => { fmH = frameMap(true); fmV = frameMap(false); lnH = lines(true); lnV = lines(false); gtH = lines(true, 1); gtV = lines(false, 1); };
   const white = (h, t, c0, c1) => { let n = 0; for (let k = c0; k < c1; k++) for (let z = -3; z < 4; z++) { const i = h ? (t + z) * W + k : k * W + t + z; if (i >= 0 && i < N && !ink[i]) { n++; break; } } return n > (c1 - c0) * 0.55; };
   // Le meilleur trait de séparation du bloc, s'il le traverse presque entièrement ; les bulles posées dessus ne comptent pas contre lui
-  function splitFrame(b, S) {
+  function splitFrame(b, S, hard) {
     if (!fmH) prepFrames();
     let best = null; const tj = Math.max(5, H * 0.012);
     const E = [true, false].map((h) => {
@@ -327,7 +327,7 @@ function findCells(d, W, H, P, bub, inner) { // inner : page détourée, dont le
         if (run) { const c = Math.round((run.c + run.d) / 2), sc = run.v + (h ? 0.05 : 0); if (run.b - run.a < Math.max(H, W) * 0.045 && (!best || sc > best.sc)) best = { h, c, sc, soft: run.soft || clean }; run = null; }
       }
     }
-    if (!best) return null;
+    if (!best || (hard && best.sc < 1.55)) return null; // morceau aux bords penchés : seules de vraies gouttières le recoupent
     const [x0, y0, x1, y1] = b, two = best.h ? [[x0, y0, x1, best.c + 1], [x0, best.c, x1, y1]] : [[x0, y0, best.c + 1, y1], [best.c, y0, x1, y1]];
     if (best.sc < 1.55 && two.some((s) => s[2] - s[0] < W * 0.085)) return null; // une bande aussi fine n'est une case que si une vraie gouttière la borde
     return two.every((s) => rArea(s) >= (best.soft ? N * (clean ? 0.045 : 0.035) : minA * 1.2) && s[2] - s[0] >= minW && s[3] - s[1] >= minH) ? two : null;
@@ -399,18 +399,18 @@ function findCells(d, W, H, P, bub, inner) { // inner : page détourée, dont le
   }
   // Une coupe passerait au milieu d'un texte ?
   const inText = (b, axis, t) => bub.some((o) => (axis === 'h' ? o.t[1] < t - o.h * 0.6 && o.t[3] > t + o.h * 0.6 && o.t[0] < b[2] && o.t[2] > b[0] : o.t[0] < t - o.h * 0.6 && o.t[2] > t + o.h * 0.6 && o.t[1] < b[3] && o.t[3] > b[1]));
-  // Gouttière penchée : on cherche la pente (jusqu'à 7°) où une bande presque vide traverse tout le bloc
+  // Gouttière penchée : on cherche la pente (jusqu'à 11°) où une bande presque vide traverse tout le bloc ; en biseau, elle peut se fermer à un bout
   function splitSlant(b, axis, tolFrac, M, gap) {
     const [x0, y0, x1, y1] = b, h = axis === 'h', a0 = h ? y0 : x0, a1 = h ? y1 : x1, c0 = h ? x0 : y0, c1 = h ? x1 : y1, cc = (c0 + c1) / 2, span = a1 - a0, full = Math.ceil((c1 - c0) / 2);
-    let best = null; const cnt = new Uint16Array(span), len = new Uint16Array(span);
-    for (let sl = -0.12; sl <= 0.121; sl += 0.015) {
-      if (Math.abs(sl) < 0.01) continue; cnt.fill(0); len.fill(0);
-      for (let c = c0; c < c1; c += 2) { const o = Math.round(sl * (c - cc)); for (let t = Math.max(0, -o), e = Math.min(span, span - o); t < e; t++) { const a = a0 + t + o; len[t]++; if (M[h ? a * W + c : c * W + a]) cnt[t]++; } }
-      let run = 0;
+    let best = null; const cnt = new Uint16Array(span), len = new Uint16Array(span), cA = new Uint16Array(span), cB = new Uint16Array(span), e0 = c0 + (c1 - c0) * 0.17, e1 = c1 - (c1 - c0) * 0.17;
+    for (let sl = -0.195; sl <= 0.1951; sl += 0.015) {
+      if (Math.abs(sl) < 0.01) continue; cnt.fill(0); len.fill(0); cA.fill(0); cB.fill(0);
+      for (let c = c0; c < c1; c += 2) { const o = Math.round(sl * (c - cc)); for (let t = Math.max(0, -o), e = Math.min(span, span - o); t < e; t++) { const a = a0 + t + o; len[t]++; if (M[h ? a * W + c : c * W + a]) { cnt[t]++; if (c >= e0) cA[t]++; if (c < e1) cB[t]++; } } }
+      let run = 0, wd = 0;
       for (let t = Math.round(span * 0.1); t < span * 0.9; t++) {
-        if (len[t] >= full * 0.97 && cnt[t] <= len[t] * tolFrac) { run++; continue; }
-        if (run >= gap && (!best || run > best.run)) best = { run, sl, t: a0 + t - run / 2 - 0.5 };
-        run = 0;
+        if (len[t] >= full * 0.97 && (cnt[t] <= len[t] * tolFrac || Math.min(cA[t], cB[t]) <= 1)) { run++; if (cnt[t] > len[t] * tolFrac) wd++; continue; }
+        if (run >= (wd ? 1 : gap) && (!best || run > best.run)) best = { run, sl, t: a0 + t - run / 2 - 0.5 };
+        run = wd = 0;
       }
     }
     if (!best) return null;
@@ -448,7 +448,7 @@ function findCells(d, W, H, P, bub, inner) { // inner : page détourée, dont le
     if (depth < 10) {
       for (const tf of tols) {
         if (noPaper && tf > P.tol * 0.6) break;
-        if (onMask && tf > P.tol * 1.01 && !framed) { framed = true; const two = area > N * 0.12 && (splitStep(b, true) || splitStep(b, false)) || (area > minA * 3 && splitFrame(b, S)); if (two) { for (const s of two) cut(s, depth + 1, S, gap, out, M); return; } }
+        if (onMask && tf > P.tol * 1.01 && !framed) { framed = true; const two = area > N * 0.12 && (splitStep(b, true) || splitStep(b, false)) || (area > minA * 3 && splitFrame(b, S, M !== mask)); if (two) { for (const s of two) cut(s, depth + 1, S, gap, out, M); return; } }
         for (const axis of ['h', 'v']) {
           const segs = split(b, axis, tf, S, gap).filter((s) => (s[2] - s[0]) * (s[3] - s[1]) >= minA * (tf > 0.25 ? 1.5 : 0.5));
           if (segs.length > 1) { for (const s of segs) cut(s, depth + 1, S, gap, out, M); return; }
@@ -459,7 +459,7 @@ function findCells(d, W, H, P, bub, inner) { // inner : page détourée, dont le
         }
       }
       if (onMask && !framed && area > minA * 3) { const two = splitFrame(b, S); if (two) { for (const s of two) cut(s, depth + 1, S, gap, out, M); return; } }
-      if (onMask && area > minA * 2.2) for (const axis of ['h', 'v']) {
+      if (onMask && M === mask && area > minA * 2.2) for (const axis of ['h', 'v']) {
         const two = splitLine(b, axis);
         if (two && two.every((s) => (s[2] - s[0]) * (s[3] - s[1]) >= minA)) { for (const s of two) cut(s, depth + 1, S, gap, out, M); return; }
       }
