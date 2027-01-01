@@ -799,3 +799,46 @@ livresBody = function (list, cur) {
   const rest = L.filter((s) => !sagaOf5(s)), au = rest.filter((s) => s.audio), ro = rest.filter((s) => !s.audio);
   return hero + sag.map(block).join('') + (au.length ? gridSec(sag.length ? 'Autres livres audio' : 'Livres audio', au, '', 'sqg') : '') + (ro.length ? gridSec(sag.length && !names.length ? 'Autres romans' : 'Romans', ro) : '');
 };
+
+/* ---------- Pastille « lu » ----------
+   Sur chaque couverture qui ouvre un tome : un rond vide, coché quand il est lu. Un toucher le marque, un autre revient en arrière. */
+const LUSEL5 = '.ctcard, .citem, .snit, .tcov, .mhit, .hxm, .hxr', isLu5 = (id) => isDone(TOMES.get(id), POS[id]); let luT5 = 0;
+function luId5(b) {
+  let id = b.dataset.open;
+  if (!id && b.dataset.series && b.matches('.ctcard')) { const s = seriesOf(b.dataset.series); if (s && s.tomes.length === 1) id = s.tomes[0].id; } // un dossier d'un seul tome
+  const t = id && TOMES.get(id); return t && !isAudio(t) ? id : '';
+}
+function luDraw5(el, on) { el.setAttribute('aria-pressed', on); el.title = on ? 'Lu. Toucher pour le remettre à lire' : 'Marquer comme lu'; el.setAttribute('aria-label', el.title); }
+function luPaint5(root) {
+  const R = root || document, l = $$(LUSEL5, R); if (R.matches && R.matches(LUSEL5)) l.push(R);
+  for (const b of l) {
+    const id = luId5(b), c = id && $('.cov', b); if (!c || $('.lu5', c)) continue;
+    for (const o of $$('.snok, .mhck', b)) o.remove();
+    const el = document.createElement('span'); el.className = 'lu5'; el.dataset.lu = id; el.setAttribute('role', 'button'); el.tabIndex = 0; el.innerHTML = ICX.check;
+    luDraw5(el, isLu5(id)); c.append(el);
+  }
+}
+const _hydrateLu5 = hydrateCovers;
+hydrateCovers = function (root) { _hydrateLu5(root); luPaint5(root); };
+function luToggle5(id) {
+  const on = !isLu5(id); markRead(id, on);
+  for (const el of $$('.lu5')) if (el.dataset.lu === id) luDraw5(el, on);
+  if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {}
+  const p = POS[id]; toast(on ? 'Marqué comme lu' : p ? 'Remis en cours, page ' + (p.p + 1) : 'Remis à lire');
+  clearTimeout(luT5); luT5 = setTimeout(luRefresh5, 600);
+}
+// Les compteurs, la suite à lire et les barres de la page suivent, sans bouger de place
+function luRefresh5() {
+  luT5 = 0; const v = $('#v-' + VIEW); if (!v || !VKEEP.has(VIEW)) return;
+  const y = v.scrollTop, nth = (e) => $$('*', v).filter((x) => x.className === e.className).indexOf(e), rows = $$('*', v).filter((e) => e.scrollLeft > 0).map((e) => [e.className, nth(e), e.scrollLeft]);
+  const q = ($('#mhq', v) || {}).value || '', f = document.activeElement, id = f && f.matches('.lu5') ? f.dataset.lu : '';
+  apply(route());
+  if (q && $('#mhq', v)) { $('#mhq', v).value = q; mhFilter(v); }
+  for (const [c, i, x] of rows) { const e = $$('*', v).filter((z) => z.className === c)[i]; if (e) e.scrollLeft = x; }
+  v.scrollTop = y;
+  if (id) { const e = $$('.lu5', v).find((z) => z.dataset.lu === id); if (e) e.focus({ preventScroll: true }); }
+}
+// avant tout le monde : toucher la pastille n'ouvre pas le tome
+addEventListener('click', (e) => { const el = e.target.closest && e.target.closest('.lu5'); if (!el) return; e.stopImmediatePropagation(); e.preventDefault(); luToggle5(el.dataset.lu); }, true);
+addEventListener('keydown', (e) => { if (!(e.key === 'Enter' || e.key === ' ') || !e.target.matches || !e.target.matches('.lu5')) return; e.stopImmediatePropagation(); e.preventDefault(); luToggle5(e.target.dataset.lu); }, true);
+addEventListener('pointerdown', () => { if (luT5) { clearTimeout(luT5); luT5 = setTimeout(luRefresh5, 600); } }, true); // on ne refait pas la page sous le doigt

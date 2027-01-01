@@ -85,8 +85,10 @@ function nextTome(s) {
     const p = POS[last.id];
     const au = isAudio(last);
     if (!isDone(last, p)) return { t: last, p, label: au ? 'Reprendre l’écoute' : 'Continuer' };
-    const i = s.tomes.indexOf(last), nt = s.tomes[i + 1];
+    // le suivant pas encore lu ; sinon un plus ancien resté de côté
+    const i = s.tomes.indexOf(last), todo = (t) => !isDone(t, POS[t.id]), nt = s.tomes.slice(i + 1).find(todo);
     if (nt) return { t: nt, p: POS[nt.id] || null, label: au ? 'Chapitre suivant' : 'Tome suivant' };
+    const old = au ? null : s.tomes.find(todo); if (old) return { t: old, p: POS[old.id] || null, label: POS[old.id] ? 'Continuer' : 'Commencer' };
     return { t: s.tomes[0], p: null, label: au ? 'Réécouter' : 'Relire', done: true };
   }
   return { t: s.tomes[0], p: null, label: isAudio(s.tomes[0]) ? 'Écouter' : 'Commencer' };
@@ -918,6 +920,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
+  ['5.6.0', 'Une petite pastille sur chaque couverture : touche-la pour marquer un comics, un manga ou un livre comme lu, touche-la encore pour revenir en arrière (tu retrouves la page où tu en étais). Les compteurs, la suite à lire et tes autres appareils suivent.'],
   ['5.5.2', 'Case par case, refait : chaque case est montrée en entier, sans bulle coupée. Une bulle posée entre deux cases ? Les deux cases s’affichent ensemble. Les cases collées, les gouttières très fines ou penchées, les pages à contour noir, les cases posées par-dessus d’autres et les doubles pages sont bien mieux reconnues. La couverture reste entière, et le petit aperçu de page (en bas à droite, sur ordinateur et tablette) remarche. Quand les barres sont affichées, la case se cale entre elles. Et si le texte reste trop petit (sur téléphone surtout), un gros plan sur les bulles suit la case entière : ça se règle dans Réglages, Lecture.'],
   ['5.4.1', 'Livres range tes sagas à part : Harry Potter et The Witcher ont chacun leur bloc, avec leurs tomes dans l’ordre.'],
   ['5.4.0', 'Chaque univers s’ouvre sur « À la une » : ta lecture en cours, des idées prises dans ton Drive et tes guides avec leur avancement. « Séries » réunit toutes tes séries, avec tes collections en filtres.'],

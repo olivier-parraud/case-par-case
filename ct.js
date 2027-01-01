@@ -172,7 +172,7 @@ function tomeCard(t, s, sub) {
     '<span class="t">' + esc(s.title !== t.title ? s.title : t.title) + '</span><span class="s">' + esc(sub || t.title) + '</span></button>';
 }
 function lastTouchedSeries(list) {
-  const lt = new Map(list.map((s) => [s.id, lastTouched(s)]));
+  const lt = new Map(list.map((s) => { const t = lastTouched(s); return [s.id, t > 1e9 ? t : 0]; })); // un « lu » coché à la main n'est pas une lecture : la série garde sa place
   return list.slice().sort((a, b) => (lt.get(b.id) - lt.get(a.id)) || natural(a.title, b.title));
 }
 function progressInfo(t, p) {

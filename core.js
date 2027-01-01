@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '5.5.2';
+const VERSION = '5.6.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -662,9 +662,23 @@ let POS = ls.get('cpc:pos', {});     // tomeId -> { p, n, t }
 let PREFS = ls.get('cpc:prefs', {}); // seriesId -> { rtl, t }
 let TYPES = ls.get('cpc:types', {}); // seriesId -> { type: 'manga' | 'comics', t } (choix fait à la main)
 let WISH = ls.get('cpc:wish', {});   // clé catalogue -> { key, title, type, who, year, cover, c1, c2, t, del }
+let UNREAD = ls.get('cpc:unread', {}); // tomeId -> { t, n } (« lu » retiré à la main)
 let syncT = 0, syncing = false, lastSync = ls.get('cpc:lastSync', 0);
 function dirty() { ls.set('cpc:dirty', true); clearTimeout(syncT); syncT = setTimeout(syncProgress, 4000); }
-function setPos(id, p, n) { POS[id] = { p, n, t: Date.now() }; ls.set('cpc:pos', POS); dirty(); }
+function setPos(id, p, n) {
+  // rouvrir un tome déjà lu pour y jeter un œil ne le remet pas « en cours » : il faut le relire pour de bon
+  const o = POS[id], t = TOMES.get(id); if (o && t && !isAudio(t) && n > 8 && p < 3 && isDone(t, o)) return;
+  POS[id] = { p, n, t: Date.now() }; ls.set('cpc:pos', POS); dirty();
+}
+/* Marquer un tome comme lu, ou revenir en arrière. L'heure avance d'un cran seulement : la synchro voit le changement,
+   mais « Tu en es là » reste sur ta vraie dernière lecture. m garde la page où tu en étais. */
+function markRead(id, on) {
+  const o = POS[id], u = UNREAD[id], t = Math.max(o ? o.t : 0, u ? u.t : 0) + 1;
+  if (on) { const n = (o && o.n) || (u && u.n) || 1; POS[id] = { p: n - 1, n, t, ...(o ? { m: [o.p, o.n] } : {}) }; delete UNREAD[id]; }
+  else if (o && o.m) POS[id] = { p: o.m[0], n: o.m[1], t };
+  else if (o) { delete POS[id]; UNREAD[id] = { t, n: o.n }; }
+  ls.set('cpc:pos', POS); ls.set('cpc:unread', UNREAD); dirty();
+}
 function setType(sid, type) { if (!sid) return; TYPES[sid] = { type, t: Date.now() }; ls.set('cpc:types', TYPES); dirty(); }
 function setWish(item, on) {
   const k = item.key; WISH[k] = on ? { ...item, t: Date.now(), del: false } : { key: k, t: Date.now(), del: true };
@@ -687,22 +701,26 @@ async function syncProgress() {
       const j = await (await api('files?spaces=appDataFolder&fields=files(id)&q=' + encodeURIComponent("name='progress.json'"))).json();
       id = j.files && j.files[0] ? j.files[0].id : null;
     }
-    let remote = { pos: {}, prefs: {}, types: {}, wish: {} };
+    let remote = { pos: {}, prefs: {}, types: {}, wish: {}, unread: {} };
     if (id) {
       try { remote = await (await api(`files/${id}?alt=media`)).json(); }
       catch (e) { if (e.status === 404) id = null; else throw e; }
     }
-    const [pos, a1, b1] = merge(POS, (remote && remote.pos) || {});
+    let [pos, a1, b1] = merge(POS, (remote && remote.pos) || {});
     const [prefs, a2, b2] = merge(PREFS, (remote && remote.prefs) || {});
     const [types, a3, b3] = merge(TYPES, (remote && remote.types) || {});
     const [wish, a4, b4] = merge(WISH, (remote && remote.wish) || {});
-    if (a1 || a2 || a3 || a4) {
-      POS = pos; PREFS = prefs; TYPES = types; WISH = wish;
+    // un « lu » retiré sur un appareil l'est partout, sauf si le tome a été relu depuis
+    const [unread, a5, b5] = merge(UNREAD, (remote && remote.unread) || {});
+    for (const k in unread) if (pos[k]) { if (pos[k].t > unread[k].t) delete unread[k]; else { if (remote.pos && remote.pos[k]) b1 = true; delete pos[k]; } }
+    a1 = Object.keys({ ...pos, ...POS }).some((k) => pos[k] !== POS[k]);
+    if (a1 || a2 || a3 || a4 || a5) {
+      POS = pos; PREFS = prefs; TYPES = types; WISH = wish; UNREAD = unread; ls.set('cpc:unread', UNREAD);
       ls.set('cpc:pos', POS); ls.set('cpc:prefs', PREFS); ls.set('cpc:types', TYPES); ls.set('cpc:wish', WISH);
       if (VIEW !== 'read') render();
     }
-    if (b1 || b2 || b3 || b4 || !id) {
-      const body = JSON.stringify({ pos, prefs, types, wish });
+    if (b1 || b2 || b3 || b4 || b5 || !id) {
+      const body = JSON.stringify({ pos, prefs, types, wish, unread });
       if (id) await api(`files/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body }, UPLOAD);
       else {
         const mp = '--cpcb\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({ name: 'progress.json', parents: ['appDataFolder'] }) +
