@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true';
-const VERSION = '5.6.1';
+const VERSION = '5.6.2';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -978,12 +978,12 @@ function pageAhead(n, load, onFail) {
     return cache.get(i);
   };
   const src = imageSource(n, (i) => { const p = get(i); get(i + 1); get(i + 2); return p; });
-  src.remote = true;
+  src.remote = true; src.forget = () => { cache.clear(); order.length = 0; };
   return src;
 }
-/* Lire un gros CBR page par page. Un RAR n'a pas de sommaire : il faut sauter d'en-tête en en-tête. Pour aller vite, plusieurs lecteurs
-   partent en même temps de points répartis dans le fichier (chacun cherche le premier en-tête valide, somme de contrôle à l'appui),
-   puis on vérifie que la chaîne est complète du début à la fin. rd(a, b) lit des octets, sur le Drive ou sur l'appareil. */
+/* Lire un gros CBR sans l'attendre en entier. Un RAR n'a pas de sommaire, et Google Drive répond lentement aux petites demandes (une demi-seconde
+   chacune) mais envoie vite les gros morceaux : le fichier arrive donc d'un trait, et chaque page se lit dès qu'elle est là. Le sommaire trouvé
+   en chemin est gardé : la fois suivante, chaque page est demandée directement. rd(a, b) lit des octets, reçus ou déjà sur l'appareil. */
 const RAR4SIG = [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00];
 function rarVint(b, p) { let v = 0, m = 1; for (let i = p; i < b.length && i < p + 10; i++) { v += (b[i] & 0x7f) * m; m *= 128; if (!(b[i] & 0x80)) return [v, i + 1]; } return [-1, b.length + 1]; }
 // Un en-tête à la position p : { type, len, data, … }, ou null s'il n'est pas valide
@@ -1011,33 +1011,20 @@ function rarHead(b, p, v5) {
   [ci, q] = rarVint(h, q); q = rarVint(h, q)[1]; [nl, q] = rarVint(h, q);
   return { type: 'file', len, data, name: new TextDecoder().decode(h.subarray(q, q + nl)), dir: !!(ff & 1), cut: !!(flags & 0x18), solid: !!(ci & 64), store: ((ci >> 7) & 7) === 0 };
 }
-async function rarIndex(rd, size, readers, onp) {
-  const sig = await rd(0, 8), v5 = sig[6] === 1; if (RAR4SIG.some((x, i) => sig[i] !== x && !(i === 6 && v5))) return null;
-  const seen = new Map(), t0 = v5 ? 8 : 7, N = Math.max(1, readers), edge = (k) => (k >= N ? size : t0 + Math.floor((size - t0) * k / N)); let stop = null, got = 0;
-  const at = async (o) => { if (!seen.has(o)) { let b = await rd(o, Math.min(size, o + 512)), h = rarHead(b, 0, v5); if (!h && b.length >= 512) { b = await rd(o, Math.min(size, o + 2048)); h = rarHead(b, 0, v5); } seen.set(o, h); } return seen.get(o); };
-  const walk = async (o, end) => { while (o < end && !stop) { const h = await at(o); if (!h) return; if (h.solid || h.multi || h.crypt || h.cut) { stop = true; return; } const nx = o + h.len + h.data; got += Math.min(nx, end) - o; if (onp) onp(Math.min(1, got / size)); if (h.type === 'end') return; o = nx; } };
-  const find = async (o, end) => {
-    for (let a = o; a < end && a < o + 24e6 && !stop; a += 7e5) {
-      const b = await rd(a, Math.min(size, a + 7e5 + 2048)), n = Math.min(b.length - 7, 7e5);
-      for (let i = 0; i < n; i++) {
-        if (v5 ? !(b[i + 5] === 2 || b[i + 6] === 2) : !(b[i + 2] === 0x74 && b[i + 6] < 8 && b[i + 25] >= 0x30 && b[i + 25] <= 0x35)) continue;
-        const h = rarHead(b, i, v5); if (h && h.type === 'file' && a + i + h.len + h.data <= size) { seen.set(a + i, h); return a + i; }
-      }
-    }
-    return end;
-  };
-  await Promise.all(Array.from({ length: N }, async (_, k) => walk(k ? await find(edge(k), edge(k + 1)) : t0, edge(k + 1))));
-  if (stop) return null;
-  // la chaîne complète, depuis le début : ce que les lecteurs ont trouvé est repris, le reste est lu
+const rarBad = (h) => !h || h.solid || h.multi || h.crypt || h.cut; // page par page impossible (archive solide, chiffrée, en plusieurs volumes)
+const rarImg = (h) => h.type === 'file' && !h.dir && IMG_RE.test(h.name) && !/(^|\/)(__MACOSX|\.)/.test(h.name);
+const rarV5 = (sig) => (RAR4SIG.every((x, i) => sig[i] === x || (i === 6 && sig[i] === 1)) ? sig[6] === 1 : null);
+const rarSort = (ents) => ents.sort((a, b) => natural(a.name, b.name));
+async function rarIndex(rd, size) {
+  const v5 = rarV5(await rd(0, 8)); if (v5 === null) return null;
   const ents = []; let head = null;
-  for (let o = t0; o < size;) {
-    const h = await at(o); if (!h || h.solid || h.multi || h.crypt || h.cut) return null;
+  for (let o = v5 ? 8 : 7; o < size;) {
+    const h = rarHead(await rd(o, Math.min(size, o + 2048)), 0, v5); if (rarBad(h)) return null;
     if (h.type === 'end') break; if (h.type === 'main') head = [0, o + h.len];
-    if (h.type === 'file' && !h.dir && IMG_RE.test(h.name) && !/(^|\/)(__MACOSX|\.)/.test(h.name) && o + h.len + h.data <= size) ents.push({ name: h.name, o, len: h.len, data: h.data, store: h.store });
+    if (rarImg(h) && o + h.len + h.data <= size) ents.push({ name: h.name, o, len: h.len, data: h.data, store: h.store });
     o += h.len + h.data;
   }
-  if (!head || !ents.length) return null;
-  return { size, v5, head, ents: ents.sort((a, b) => natural(a.name, b.name)) };
+  return head && ents.length ? { size, v5, head, ents: rarSort(ents) } : null;
 }
 // Une page : telle quelle si elle est rangée sans compression, sinon seule dans une petite archive que l'UnRAR officiel ouvre
 async function rarPage(rd, idx, i) {
@@ -1049,14 +1036,51 @@ async function rarPage(rd, idx, i) {
   const u = await unrarOpen(await new Blob([idx.top, body, end]).arrayBuffer()); return new Blob([await u.get(u.names[0])], { type });
 }
 async function rangeRarSource(t, onFail, onp) {
-  const size = await fileSize(t), key = 'rar:' + t.id;
+  const size = await fileSize(t), key = 'rar:' + t.id, idx = await idbGet('trans', key).catch(() => null);
+  if (!idx || idx.size !== size) return streamRarSource(t, size, key, onFail, onp);
   const rd = async (a, b, k = 0) => { try { return await readRange(t, a, b); } catch (e) { if (e instanceof NeedAuth || k >= 2) throw e; await sleep(600 * (k + 1)); return rd(a, b, k + 1); } };
-  const sig = await rd(0, 4); if (sig[0] === 0x50 && sig[1] === 0x4b) return rangeZipSource(t, onFail); // un « .cbr » qui est en fait un zip
-  let idx = await idbGet('trans', key).catch(() => null);
-  if (!idx || idx.size !== size) { idx = await rarIndex(rd, size, Math.max(1, Math.min(14, Math.round(size / 15e6))), onp); if (idx) idbPut('trans', key, { size, v5: idx.v5, head: idx.head, ents: idx.ents }).catch(() => {}); }
-  if (!idx) throw new Error('rar');
   const p0 = rarPage(rd, idx, 0); await p0; // une première page qui ne s'ouvre pas : on passe au téléchargement complet
   return pageAhead(idx.ents.length, (i) => (i ? rarPage(rd, idx, i) : p0), onFail);
+}
+// Le fichier arrive d'un trait ; les pages sont rendues au fur et à mesure. Complet, il reste sur l'appareil comme les autres tomes ouverts.
+async function streamRarSource(t, size, key, onFail, onp) {
+  const parts = [], ents = [], wait = []; let got = 0, tail = [], held = 0, next = 0, v5 = null, head = null, done = false, err = null, stopped = false; const ctl = new AbortController();
+  const fold = () => { if (held) { parts.push({ o: got - held, n: held, b: new Blob(tail) }); tail = []; held = 0; } };
+  const rd = async (a, b) => { if (b > got - held) fold(); const l = []; for (const p of parts) { const x = Math.max(a, p.o), y = Math.min(b, p.o + p.n); if (x < y) l.push(p.b.slice(x - p.o, y - p.o)); } return new Uint8Array(await new Blob(l).arrayBuffer()); };
+  const idx = { size, get v5() { return v5; }, get head() { return head; }, ents };
+  const wake = () => { for (let i = wait.length - 1; i >= 0; i--) { const w = wait[i], e = ents[w.i]; if (err) { wait.splice(i, 1); w.no(err); } else if (e && got >= e.o + e.len + e.data) { wait.splice(i, 1); w.ok(); } else if (done) { wait.splice(i, 1); w.no(new Error('page')); } } };
+  const ready = (i) => new Promise((ok, no) => { wait.push({ i, ok, no }); wake(); });
+  const scan = async () => {
+    if (v5 === null && got >= 8) { v5 = rarV5(await rd(0, 8)); if (v5 === null) throw new Error('rar'); next = v5 ? 8 : 7; }
+    while (v5 !== null && next < size && got >= Math.min(size, next + 2048)) {
+      const h = rarHead(await rd(next, Math.min(size, next + 2048)), 0, v5); if (rarBad(h)) throw new Error('rar');
+      if (h.type === 'end') { next = size; break; } if (h.type === 'main') head = [0, next + h.len];
+      if (rarImg(h)) { if (ents.length && natural(ents[ents.length - 1].name, h.name) > 0) src.mixed = true; ents.push({ name: h.name, o: next, len: h.len, data: h.data, store: h.store }); }
+      next += h.len + h.data;
+    }
+  };
+  const src = pageAhead(1e9, (i) => ready(i).then(() => rarPage(rd, idx, i)), onFail), hint = (POS[t.id] || {}).n || 0;
+  Object.defineProperty(src, 'numPages', { get: () => (done ? ents.length : Math.max(ents.length + 3, hint > 1 ? hint : Math.round(size / (ents.length > 4 ? next / ents.length : 1.3e6)))) });
+  src.growing = true; src.destroy = () => { if (!done && got < size / 2) { stopped = true; ctl.abort(); } }; // plus de la moitié est là : le reste arrive et le tome est gardé
+  const run = async () => {
+    for (let k = 0; got < size;) {
+      try {
+        const r = await api('files/' + t.id + '?alt=media&supportsAllDrives=true', { signal: ctl.signal, ...(got ? { headers: { Range: 'bytes=' + got + '-' } } : {}) }), q = r.body.getReader();
+        if (got && r.status === 200) { let skip = got; while (skip > 0) { const { done: e, value } = await q.read(); if (e) throw new Error('coupé'); if (value.length > skip) { tail.push(value.subarray(skip)); held += value.length - skip; got += value.length - skip; } skip -= value.length; } }
+        for (;;) { const { done: e, value } = await q.read(); if (e) break; tail.push(value); held += value.length; got += value.length; k = 0; if (held > 4e6) fold(); await scan(); wake(); if (onp) onp(got / size, src); }
+        if (got < size) throw new Error('coupé');
+      } catch (e) { if (stopped || e instanceof NeedAuth || e.message === 'rar' || k >= 4) throw e; await sleep(700 * ++k); }
+    }
+    fold(); await scan(); if (!head || !ents.length) throw new Error('rar');
+    done = true; src.growing = false;
+    if (src.mixed) { const was = ents.map((e) => e.name); rarSort(ents); src.order = (i) => ents.findIndex((e) => e.name === was[i]); src.forget(); } // pages rangées dans le désordre : on remet tout en place à la fin
+    wake(); if (onp) onp(1, src);
+    idbPut('trans', key, { size, v5, head, ents: ents.slice() }).catch(() => {});
+    try { await putLocal(t.id, { kind: 'rar', blobs: [new Blob(parts.map((p) => p.b))] }, false); persist(); await evict(t.id); const l = await getLocal(t.id); if (l && l.blobs[0].size === size) parts.splice(0, parts.length, { o: 0, n: size, b: l.blobs[0] }); } catch (e) {} // lu depuis l'appareil, plus rien en mémoire
+  };
+  run().catch((e) => { if (stopped) return; err = e; wake(); if (src.up && onFail) onFail(e); });
+  await ready(0).then(() => rarPage(rd, idx, 0)); src.up = true; // rien de lisible : l'appli passe au téléchargement complet
+  return src;
 }
 // Couverture d'un CBR (RAR 4) sans le télécharger : on saute d'en-tête en en-tête pour lister les pages,
 // on ne télécharge que la première, et on la décompresse en la plaçant seule dans une petite archive.
@@ -1306,7 +1330,7 @@ async function openSource(title, data) {
   // RAR : UnRAR officiel d'abord (il lit tout), libarchive pour le reste (7z…)
   if (kind === 'rar') {
     try { // page par page aussi : un CBR de 300 Mo n'est jamais chargé en entier en mémoire
-      const rd = async (a, b) => new Uint8Array(await blob.slice(a, b).arrayBuffer()), idx = await rarIndex(rd, blob.size, 1);
+      const rd = async (a, b) => new Uint8Array(await blob.slice(a, b).arrayBuffer()), idx = await rarIndex(rd, blob.size);
       if (idx) { await rarPage(rd, idx, 0); return imageSource(idx.ents.length, (i) => rarPage(rd, idx, i)); }
     } catch (e) {}
     try {

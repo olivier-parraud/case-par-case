@@ -920,7 +920,7 @@ function applyTheme() {
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'auto') applyTheme(); });
 const NEWS = [
-  ['5.6.1', 'Les gros CBR (Infinity, Secret Wars, les Avengers de Hickman…) s’ouvrent page par page, sans télécharger tout le fichier avant. Leurs pages ne se bloquent plus en cours de lecture. Et la page Infinity ouvre ton album au lieu du petit magazine n° 1.'],
+  ['5.6.2', 'Les gros CBR (Infinity, Secret Wars, les Avengers de Hickman…) se lisent pendant qu’ils arrivent, sans attendre tout le fichier. Leurs pages ne se bloquent plus en cours de lecture. Et la page Infinity ouvre ton album au lieu du petit magazine n° 1.'],
   ['5.6.0', 'Une petite pastille sur chaque couverture : touche-la pour marquer un comics, un manga ou un livre comme lu, touche-la encore pour revenir en arrière (tu retrouves la page où tu en étais). Les compteurs, la suite à lire et tes autres appareils suivent.'],
   ['5.5.2', 'Case par case, refait : chaque case est montrée en entier, sans bulle coupée. Une bulle posée entre deux cases ? Les deux cases s’affichent ensemble. Les cases collées, les gouttières très fines ou penchées, les pages à contour noir, les cases posées par-dessus d’autres et les doubles pages sont bien mieux reconnues. La couverture reste entière, et le petit aperçu de page (en bas à droite, sur ordinateur et tablette) remarche. Quand les barres sont affichées, la case se cale entre elles. Et si le texte reste trop petit (sur téléphone surtout), un gros plan sur les bulles suit la case entière : ça se règle dans Réglages, Lecture.'],
   ['5.4.1', 'Livres range tes sagas à part : Harry Potter et The Witcher ont chacun leur bloc, avec leurs tomes dans l’ordre.'],

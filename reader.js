@@ -44,6 +44,14 @@ function relist(keep) { // même page, étapes refaites (écran tourné, sens ch
 }
 let vwas = '';
 addEventListener('resize', () => { if (typeof VIEW === 'undefined' || VIEW !== 'read' || !S.cur || S.mode === 'text') return; const k = stage.clientWidth + 'x' + stage.clientHeight; if (k === vwas) return; vwas = k; relist(true); show(false); paintPageMini(false); });
+// Un gros CBR arrive pendant qu'on lit : si on attend une page, on voit où il en est ; à la fin, le vrai nombre de pages s'affiche
+function arriving(p, src) {
+  if (S.src !== src) return;
+  const el = $('#rload'); if (!el.hidden && p < 1) $('span:last-child', el).textContent = 'Le tome arrive, ' + Math.round(p * 100) + ' %';
+  if (p < 1 || !S.cur) return;
+  if (src.order) { const k = src.order(S.page); S.cache.clear(); if (k >= 0) S.page = k; }
+  if (S.tome) setPos(S.tome.id, S.page, src.numPages); updateReaderUI();
+}
 async function goPage(i, at, dir) {
   if (!S.src) return;
   i = Math.max(0, Math.min(S.src.numPages - 1, i));
@@ -127,7 +135,7 @@ function paintPageMini(redraw) {
 function updateReaderUI() {
   const text = S.mode === 'text' && TV.bk;
   const n = text ? TV.count : S.src ? S.src.numPages : 1, k = S.cur ? S.cur.list.length : 1, st = S.cur && S.cur.list[S.panel], cur = text ? TV.page : S.page;
-  $('#pos').textContent = 'Page ' + (cur + 1) + ' / ' + n;
+  $('#pos').textContent = 'Page ' + (cur + 1) + ' / ' + (!text && S.src && S.src.growing ? '…' : n);
   $('#count').textContent = text ? Math.round(100 * (cur + 1) / n) + ' %' : S.mode === 'page' || k < 2 || !st || !st.n ? plural(st && st.n || k, 'case') : (st.c2 > st.c ? 'Cases ' + st.c + (st.c2 > st.c + 1 ? ' à ' : ' et ') + st.c2 : 'Case ' + st.c) + ' / ' + st.n;
   const rtl = S.rtl && !text;
   const sl = $('#slider'); sl.max = n; sl.value = cur + 1; sl.dir = rtl ? 'rtl' : 'ltr';
@@ -139,7 +147,7 @@ function updateReaderUI() {
   const one = S.series && S.series.tomes.length === 1 && S.tome && S.tome.title === 'Livre complet';
   $('#sKick').textContent = S.tome && !one ? fullTitle(S.tome) : '';
   $('#sTitle').textContent = S.series ? S.series.title : S.tome ? fullTitle(S.tome) : '';
-  $('#sPage').textContent = 'Page ' + (cur + 1) + ' sur ' + n;
+  $('#sPage').textContent = 'Page ' + (cur + 1) + (!text && S.src && S.src.growing ? '' : ' sur ' + n);
   markStrip(true);
   paintSegs(readerEl);
 }
@@ -282,7 +290,7 @@ async function openTome(id, at) {
   // gros CBZ ou CBR (les intégrales font plusieurs centaines de Mo) : lecture page par page, sans attendre tout le fichier
   if (!data && !src && (t.kind === 'zip' || t.kind === 'rar') && (t.size || 0) > 60e6 && navigator.onLine && tokenOk()) {
     try {
-      src = await (t.kind === 'rar' ? rangeRarSource : rangeZipSource)(t, (err) => { if (err instanceof NeedAuth && S.tome === t) { toast('Session Google expirée, reconnexion…'); setTimeout(() => login(true, { v: 'read', t: id }), 800); } }, (p) => { if (tok === S.token) setRLoad('Ouverture ' + Math.round(p * 100) + ' %'); });
+      src = await (t.kind === 'rar' ? rangeRarSource : rangeZipSource)(t, (err) => { if (err instanceof NeedAuth && S.tome === t) { toast('Session Google expirée, reconnexion…'); setTimeout(() => login(true, { v: 'read', t: id }), 800); } }, (p, s) => arriving(p, s));
       if (tok !== S.token) return;
     } catch (e) {
       if (tok !== S.token) return;
