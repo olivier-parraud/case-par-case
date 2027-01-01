@@ -279,10 +279,10 @@ async function openTome(id, at) {
       src = null; // repli : téléchargement complet ci-dessous
     }
   }
-  // gros CBZ (les intégrales font plusieurs centaines de Mo) : lecture page par page, sans attendre tout le fichier
-  if (!data && !src && t.kind === 'zip' && (t.size || 0) > 60e6 && navigator.onLine && tokenOk()) {
+  // gros CBZ ou CBR (les intégrales font plusieurs centaines de Mo) : lecture page par page, sans attendre tout le fichier
+  if (!data && !src && (t.kind === 'zip' || t.kind === 'rar') && (t.size || 0) > 60e6 && navigator.onLine && tokenOk()) {
     try {
-      src = await rangeZipSource(t, (err) => { if (err instanceof NeedAuth && S.tome === t) { toast('Session Google expirée, reconnexion…'); setTimeout(() => login(true, { v: 'read', t: id }), 800); } });
+      src = await (t.kind === 'rar' ? rangeRarSource : rangeZipSource)(t, (err) => { if (err instanceof NeedAuth && S.tome === t) { toast('Session Google expirée, reconnexion…'); setTimeout(() => login(true, { v: 'read', t: id }), 800); } }, (p) => { if (tok === S.token) setRLoad('Ouverture ' + Math.round(p * 100) + ' %'); });
       if (tok !== S.token) return;
     } catch (e) {
       if (tok !== S.token) return;
